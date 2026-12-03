@@ -17,6 +17,18 @@
 4. Identificar riesgos, limitaciones, deuda técnica, pruebas existentes y preguntas para el propietario.
 5. Producir una base revisable para decidir el alcance de la reconstrucción. El baseline de arquitectura aprobado por el propietario el 2026-12-02 se registra en «Decisiones técnicas y justificación»; los detalles no aprobados siguen pendientes.
 
+## Visión de producto
+
+La aplicación actual es una primera versión básica y una referencia funcional para comprender el producto; no es el modelo definitivo que la nueva Cromify deba reproducir. La aspiración es construir una plataforma completa y moderna para muchos coleccionistas.
+
+La visión contempla, sin decidir aquí funcionalidades concretas ni prioridades:
+
+1. Evaluar las funcionalidades actuales y migrar las que se decida conservar.
+2. Rediseñar integralmente la UX/UI y mejorar los flujos.
+3. Incorporar nuevas funcionalidades y permitir la evolución del producto.
+4. Preparar la arquitectura para crecer en usuarios y capacidades, evitando complejidad prematura.
+5. Utilizar Vercel como plataforma de despliegue inicial.
+
 ## Alcance
 
 - Inspección estática del código, estructura, historial y documentación existentes.
@@ -62,25 +74,27 @@ Las Issues #2–#8 se mantienen **abiertas**. Estos estados de Project se consul
 
 La auditoría inicial documentó el sistema existente sin elegir arquitectura. Posteriormente, el propietario aprobó expresamente el 2026-12-02 el siguiente baseline para la nueva Cromify:
 
-| Área | Decisión aprobada |
+| Área | Estado y dirección |
 |---|---|
 | Frontend | Angular moderno con TypeScript, componentes standalone, Angular Router y Signals. |
 | Aplicación | Una única aplicación con zona pública y zona privada. |
-| Backend inicial | Supabase: PostgreSQL, Auth, Storage y Realtime. |
+| Backend inicial | Supabase (PostgreSQL, Auth, Storage y Realtime) es la propuesta inicial; la decisión definitiva de backend queda pendiente. |
 | Despliegue | Vercel. |
 | Django/Python | No se incorpora inicialmente; podrá reconsiderarse si aparecen necesidades justificadas. |
 | React/Next.js | Descartados para esta reconstrucción. |
 
-**Motivos del baseline:** Angular y TypeScript ofrecen una base de componentes con tipado; standalone evita hacer de los NgModules un requisito estructural, Angular Router permite organizar la navegación de las zonas pública y privada y Signals aporta un modelo de estado reactivo. Una sola aplicación conserva una unidad de despliegue. Supabase cubre inicialmente datos relacionales, autenticación, archivos y eventos en tiempo real sin añadir un servicio Django/Python paralelo antes de que exista una necesidad justificada. Vercel mantiene la plataforma de despliegue prevista. Se descarta React/Next.js para mantener una sola elección de framework frontend.
+**Motivos del baseline aprobado:** Angular y TypeScript ofrecen una base de componentes con tipado; standalone evita hacer de los NgModules un requisito estructural, Angular Router permite organizar la navegación de las zonas pública y privada y Signals aporta un modelo de estado reactivo. Una sola aplicación conserva una unidad de despliegue. Vercel es la plataforma de despliegue inicial. Se descarta React/Next.js para mantener una sola elección de framework frontend.
 
-Esta decisión fija la dirección aprobada, pero **no autoriza iniciar la implementación** ni determina versiones concretas, modelo de datos, políticas RLS, estrategia de autenticación/autorización, configuración de entornos, estructura detallada de rutas, pruebas, CI o configuración de despliegue. Esos detalles se concretarán en la planificación correspondiente y no se presuponen aquí.
+**Propuesta de backend:** Supabase podría cubrir datos relacionales, autenticación, archivos y eventos en tiempo real sin añadir un servicio Django/Python paralelo antes de que exista una necesidad justificada. Su selección como backend inicial sigue siendo una propuesta, no una decisión definitiva.
+
+La dirección aprobada fija Angular + TypeScript, una aplicación con zonas pública y privada, y Vercel como plataforma inicial; **no autoriza iniciar la implementación** ni determina versiones concretas, modelo de datos, políticas RLS, estrategia de autenticación/autorización, configuración de entornos, estructura detallada de rutas, pruebas, CI o configuración de despliegue. La propuesta de backend y esos detalles requieren confirmación o planificación posterior y no se presuponen aquí.
 
 ## Criterios de aceptación
 
 - El conjunto de documentos de `docs/auditoria-inicial/` explica cómo funciona el sistema y relaciona los flujos con la arquitectura y la persistencia, no solo enumera archivos.
 - Cada hallazgo distingue evidencia del repositorio, resultado previo resumido, inferencia y aspecto no verificado.
 - Se documentan autenticación, roles, permisos, RLS, tablas, relaciones, funciones, triggers, vistas, Storage, Realtime e integraciones, señalando el origen y los límites de la evidencia.
-- Se documentan funcionalidades actuales que deben considerarse para conservar, sin aprobar cambios o exclusiones.
+- Se documentan las funcionalidades actuales como referencia para decidir cuáles conservar y migrar, sin asumir su migración completa ni aprobar cambios o exclusiones.
 - Se registran despliegue, variables (sin secretos), riesgos, problemas, deuda técnica, pruebas y carencias.
 - Se registra explícitamente el estado de los resultados de las 13 consultas Supabase y no se inventan los datos ausentes.
 - Los Issues de la fase incluyen alcance, criterios verificables, dependencias, pruebas, prioridad, Labels y Milestone.
