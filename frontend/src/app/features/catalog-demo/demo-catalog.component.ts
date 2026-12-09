@@ -1,9 +1,11 @@
 import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { demoAlbums } from './demo-albums';
 
 @Component({
   selector: 'app-demo-catalog',
   standalone: true,
+  imports: [RouterLink],
   template: `
     <section aria-labelledby="catalog-heading">
       <h2 id="catalog-heading">Catálogo de demostración</h2>
@@ -13,9 +15,9 @@ import { demoAlbums } from './demo-albums';
       <ul class="album-list">
         @for (album of albums; track album.id) {
           <li>
-            <article>
+            <a class="album-link" [routerLink]="['/albums', album.id]">
               <h3>{{ album.title }}</h3>
-            </article>
+            </a>
           </li>
         }
       </ul>
@@ -35,15 +37,20 @@ import { demoAlbums } from './demo-albums';
         list-style: none;
       }
 
-      article {
+      .album-link {
+        display: block;
         height: 100%;
         padding: 1rem;
         border: 1px solid #5f6368;
         border-radius: 0.375rem;
+        color: inherit;
+        text-decoration: none;
       }
 
       h3 {
         margin: 0;
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
       }
     `
   ]
