@@ -3,6 +3,7 @@ import { AdministrationShellComponent } from './core/shells/administration-shell
 import { PrivateShellComponent } from './core/shells/private-shell.component';
 import { PublicShellComponent } from './core/shells/public-shell.component';
 import { ZonePlaceholderComponent } from './core/shells/zone-placeholder.component';
+import { DemoCatalogComponent } from './features/catalog-demo/demo-catalog.component';
 
 export const routes: Routes = [
   {
@@ -34,7 +35,7 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        component: ZonePlaceholderComponent
+        component: DemoCatalogComponent
       }
     ]
   },
