@@ -2,9 +2,9 @@
 
 ## Estado y propósito
 
-Documento de resultado de **F1-03 / B-03**, para decisión del propietario. Define una arquitectura viable para el alcance V1 aprobado y un modelo conceptual inicial que permita evolucionar el catálogo y las colecciones sin mezclar responsabilidades.
+Documento de resultado de **F1-03 / B-03**. Define una arquitectura viable para el alcance V1 aprobado y el modelo conceptual del catálogo y las colecciones, incorporando las decisiones de producto aprobadas.
 
-**Recomendaciones no equivalen a decisiones aprobadas.** Angular moderno + TypeScript, componentes standalone, Angular Router, Signals, una sola aplicación pública/privada y Vercel como despliegue inicial son el baseline aprobado. Supabase sigue siendo una alternativa propuesta; ni este documento ni la comparación siguiente la seleccionan definitivamente. No incluye código, configuración de servicios, políticas RLS finales, esquema SQL ni migraciones.
+Angular moderno + TypeScript, componentes standalone, Angular Router, Signals, una sola aplicación pública/privada y Vercel como despliegue inicial son el baseline aprobado. Supabase/PostgreSQL es el backend previsto para Kromly en su conjunto: catálogo, colecciones y servicios asociados. RLS es un requisito de protección; las políticas concretas, la autenticación y los demás detalles operativos siguen pendientes de diseño. Este documento no define el esquema SQL ni las migraciones, y no incluye código ni configuración de servicios.
 
 ## Referencias
 
@@ -16,12 +16,15 @@ Documento de resultado de **F1-03 / B-03**, para decisión del propietario. Defi
 
 ## Resumen ejecutivo
 
-1. **Aplicación:** una SPA Angular, organizada por funcionalidades y con límites explícitos entre interfaz, lógica de aplicación y acceso a datos. Una zona pública atiende acceso y enlaces públicos; la zona privada gestiona colecciones; la administración manual del catálogo queda separada.
+1. **Aplicación:** una SPA Angular, organizada por funcionalidades y con límites explícitos entre interfaz, lógica de aplicación y acceso a datos. Una zona pública atiende acceso y enlaces públicos; la zona privada gestiona colecciones; la administración del catálogo queda separada.
 2. **Despliegue:** Vercel para la aplicación web y previews; mantener desarrollo, preview y producción separados. No se propone cambiar el proveedor inicial.
-3. **Backend:** recomendación candidata: evaluar primero Supabase por su PostgreSQL gestionado y por reunir Auth y Storage en una oferta adecuada al modelo relacional. Mantener como alternativa una composición de servicios gestionados y como alternativa de mayor control un backend propio. La decisión corresponde al propietario.
-4. **Datos:** separar catálogo global y registros personales de cada usuario. Las colecciones referencian identidades maestras estables; las correcciones del catálogo no alteran automáticamente los registros personales.
-5. **Reglas no cerradas:** recomendar una representación de cantidad por cromo, pero no fijar su semántica. Estados, transiciones, cantidades, permisos, privacidad, categorías y unicidad de colección requieren confirmación antes de implementación.
-6. **Comparación:** calcularla como lectura derivada de dos colecciones del mismo álbum, emparejadas por identidad estable del cromo; no persistir ni aplicar cambios de inventario. La autorización para consultar los datos de la otra persona sigue pendiente.
+3. **Backend:** Supabase/PostgreSQL es la arquitectura prevista para Kromly en su conjunto: catálogo, colecciones y servicios asociados. RLS debe proteger datos y operaciones; las políticas concretas, la autenticación y los detalles operativos quedan para el diseño técnico.
+4. **Datos y separación de dominios:** separar claramente el catálogo compartido (administrado por la plataforma) de las colecciones personales de cada usuario. Las colecciones personales referencian identidades maestras estables; las modificaciones del catálogo nunca sobrescriben el estado personal de los cromos de cada usuario.
+5. **Usuarios, roles y permisos:** modelo de tres niveles (**Superadministrador (Power)**, **Administrador** y **Usuario normal**). La interfaz muestra opciones según el rol, pero la seguridad real se impone en Supabase mediante RLS y controles de backend; ningún usuario puede modificar sus propios permisos ni elevar su rol.
+6. **Catálogo flexible:** un mismo modelo admite cromos en la raíz y secciones opcionales anidadas; la numeración visible no define identidad ni orden. Los datos de contenido se separan de páginas y posiciones físicas.
+7. **Reglas no cerradas:** estados, transiciones y cantidades de colección, campos definitivos, unicidad de numeración, variantes en colecciones y la distinción exacta entre colección de plataforma y colección personal requieren confirmación antes de implementación.
+8. **Creación y publicación:** las vías manual, importada y asistida por IA alimentan el mismo borrador y flujo de revisión. Solo un administrador (o superadministrador) aprueba y publica; la IA no puede hacerlo.
+9. **Comparación y consulta de faltas:** calcularlas como lectura derivada entre usuarios de un mismo álbum, emparejadas por identidad estable del cromo; no persistir ni aplicar cambios de inventario. Un usuario normal puede consultar las faltas de otros usuarios en un mismo álbum cuando estos permitan compartir esa información, como apoyo al intercambio y sin mensajería, chat ni foro.
 
 ## Arquitectura general recomendada
 
@@ -35,14 +38,14 @@ Navegador
        └─ Adaptador de acceso a datos
              │
              ▼
-       Backend elegido (pendiente de aprobación)
+       Supabase/PostgreSQL previsto (RLS para autorización)
          ├─ Identidad y sesión
          ├─ Autorización e integridad de dominio
          ├─ Persistencia relacional del catálogo y colecciones
          └─ Almacenamiento de imágenes de catálogo, si se aprueba
 
 Vercel: entrega de la aplicación y previews; no se le atribuye lógica de dominio
-         ni se considera elegido un backend por desplegar el frontend allí.
+         ni sustituye Supabase/PostgreSQL como backend previsto.
 ```
 
 La aplicación presenta la experiencia y coordina operaciones; el backend elegido es la autoridad para identidad, permisos, integridad y acceso a datos. La interfaz nunca es la única barrera de autorización. Las operaciones privilegiadas no deben exponerse desde el navegador ni depender de secretos incorporados en la aplicación.
@@ -71,7 +74,7 @@ app/
     collections/         colecciones, cromos, faltantes y repetidos
     sharing/             privacidad por colección y vistas de enlaces públicos
     comparison/          lectura comparativa entre colecciones
-    catalog-admin/       administración manual de álbumes, secciones y cromos
+    catalog-admin/       administración manual, importación y propuestas de álbumes
   app.routes.ts          composición de rutas públicas y privadas
 ```
 
@@ -98,111 +101,130 @@ Es una guía, no una obligación de crear una carpeta por cada vista. Cada funci
 - Aplicación nueva e independiente de la histórica, con la misma SPA pública/privada.
 - Vercel es la plataforma inicial aprobada para la aplicación. Mantener separados desarrollo, preview y producción, sus datos y credenciales.
 - El backend debe soportar relaciones consistentes entre catálogo, cuentas y colecciones; autorización por usuario y rol; enlaces de lectura pública delimitada; y consultas comparativas sin escrituras.
-- Versionar cambios de persistencia en migraciones una vez aprobado un backend relacional. Las migraciones, tablas, endpoints y políticas concretas quedan fuera de B-03.
+- Versionar cambios de persistencia en migraciones de PostgreSQL. Las migraciones, tablas, endpoints y políticas RLS concretas quedan fuera de este modelo conceptual.
 - Supabase Realtime no es requisito funcional para V1; no habilitarlo por disponibilidad del proveedor. Evaluar más adelante solo ante un caso de uso que lo necesite.
 - Si se requiere una operación privilegiada que no pueda autorizarse con permisos del backend, ejecutarla en un componente servidor controlado y mantener sus secretos fuera del navegador; decidir proveedor y patrón solo cuando haya ese caso de uso.
 
 ## Comparación de alternativas de backend
 
-La comparación es cualitativa. Sin datos de tráfico, presupuesto, experiencia operativa o requisitos de recuperación, no se asignan costes, SLA ni estimaciones.
+La comparación siguiente conserva el análisis cualitativo de alternativas realizado anteriormente. La decisión vigente para Kromly en su conjunto es Supabase/PostgreSQL, con RLS como requisito de autorización. Sin datos de tráfico, presupuesto, experiencia operativa o requisitos de recuperación, no se asignan costes, SLA ni estimaciones.
 
 | Alternativa | Adecuación al producto | Ventajas | Costes, riesgos y operación |
 |---|---|---|---|
-| **Supabase: PostgreSQL + Auth + Storage y servicios integrados** | Alta para el modelo relacional de álbumes, colecciones y cromos; puede servir al frontend Angular y a vistas públicas/privadas. | Reduce trabajo inicial de ensamblar identidad, base de datos y ficheros; PostgreSQL soporta relaciones y consultas derivadas; permite aplicar autorización en el backend. Mantiene una ruta de salida mediante exportación de datos PostgreSQL, aunque APIs y Auth generan dependencia. | La configuración de permisos requiere diseño y pruebas rigurosas; RLS solo aplica si se elige Supabase y no se define aquí. El cliente puede quedar acoplado a sus SDK/API; hay que verificar límites, costes, copias, restauración, regiones y condiciones de portabilidad con información vigente antes de contratar. Realtime añade complejidad sin necesidad V1 demostrada. |
+| **Supabase: PostgreSQL + Auth + Storage y servicios integrados** | Adecuada para el modelo relacional de álbumes, colecciones y cromos. | PostgreSQL soporta relaciones y consultas derivadas; RLS proporciona la frontera de autorización requerida para el acceso desde cliente. | RLS requiere diseño y pruebas rigurosas, que no se definen aquí. Hay que verificar límites, costes, copias, restauración, regiones y condiciones de portabilidad. Realtime no es requisito funcional V1. |
 | **Servicios gestionados compuestos**: PostgreSQL gestionado, identidad y almacenamiento de objetos de proveedores elegidos por separado | Alta, si se conserva PostgreSQL y se diseña una autoridad clara para autorización. | Permite elegir cada servicio por adecuación y sustituir una pieza sin cambiar toda la plataforma; conserva un modelo relacional apto para el dominio. | Más integración, configuración y supervisión entre proveedores; las identidades, permisos, logs, copias y manejo de errores atraviesan varios sistemas. Mayor carga operativa y más puntos de fallo; portabilidad no es automática y el coste total puede ser menos evidente. |
 | **API/backend propio con servicios gestionados**: lógica de dominio en un servicio del proyecto más PostgreSQL y almacenamiento seleccionados | Alta en control de reglas y permisos, pero no justificada para comenzar sin necesidades que lo exijan. | Centraliza casos de uso, autorización y validación de dominio detrás de una API propia; reduce el acceso directo del cliente a datos y facilita contratos de API estables. Una futura implementación puede mantenerse en TypeScript si el propietario la aprueba. | El equipo debe construir y operar API, autenticación/integración, validación, observabilidad y despliegues además de la aplicación; más componentes, latencia y mantenimiento desde el inicio. No se incorpora Django/Python ni se selecciona framework en esta propuesta. |
 
-### Recomendación para decisión
+### Decisión vigente y límites
 
-**Recomiendo someter Supabase como opción preferida para V1, sin aprobarlo todavía**, con estas condiciones:
+Supabase/PostgreSQL es el backend previsto para Kromly en su conjunto: catálogo, colecciones y servicios asociados. RLS es obligatorio para proteger permisos en backend. Las políticas concretas, la autenticación y los demás detalles operativos siguen pendientes de diseño. La interfaz Angular puede ofrecer navegación y feedback, pero nunca sustituye las políticas. Las alternativas de la tabla quedan como referencia, no como decisiones abiertas de producto.
 
-1. Confirmar con datos actuales la adecuación de costes, límites, regiones, copias/restauración y portabilidad antes de adoptar el proveedor.
-2. Diseñar y probar la autorización en el backend para los casos de colecciones privadas, enlaces públicos, comparación y administración; no considerar el guard de Angular suficiente.
-3. Usar PostgreSQL como fuente de verdad relacional y mantener el acceso desde Angular encapsulado por funcionalidad. No exponer claves privilegiadas en cliente.
-4. Empezar con Auth y Storage solo en los casos incluidos en V1; dejar Realtime e integraciones para una necesidad aprobada.
-5. Mantener las reglas de dominio documentadas y las migraciones versionadas para facilitar una salida gradual si el proveedor deja de ser adecuado.
-
-La recomendación equilibra un equipo que debe construir una plataforma nueva con un dominio naturalmente relacional y un alcance V1 acotado. La alternativa compuesta es razonable si se requiere control contractual o separación de proveedores que Supabase no satisfaga. Una API propia debe reconsiderarse si las reglas, el aislamiento, las integraciones o el volumen de operaciones privilegiadas hacen insuficientes las capacidades gestionadas; no se propone como requisito inicial.
-
-**Decisión pendiente del propietario:** aprobar Supabase bajo estas condiciones, seleccionar otra alternativa o pedir información adicional. Hasta entonces el backend permanece como bloqueo para implementar componentes que dependan de él; no se debe asumir una selección tácita.
+El diseño de políticas por tabla y operación, la asignación técnica de roles, las migraciones y la verificación de costes, límites, regiones, copias/restauración y portabilidad se concretarán antes de desplegar servicios. No exponer claves privilegiadas en cliente. Realtime e integraciones no son requisitos V1.
 
 ## Modelo conceptual de datos
 
 ### Principios
 
-1. Los elementos del catálogo son datos maestros comunes; los estados y cantidades son datos privados de una persona y de una colección.
+1. Los elementos del catálogo compartido (álbumes, cromos y colecciones administradas por la plataforma) son datos maestros comunes; los estados y cantidades personales son datos propios de cada usuario y de su colección personal.
 2. Cada entidad tiene una identidad interna estable que no depende de su nombre visible, posición o número impreso.
-3. Las relaciones de una colección apuntan a identidades del catálogo. Editar el catálogo no actualiza ni sobrescribe automáticamente los estados personales.
-4. La comparación se calcula a partir de dos colecciones autorizadas y no produce escrituras ni una entidad de intercambio.
-5. Privacidad de colección, acceso de administrador y visibilidad del perfil son conceptos diferentes y se autorizan por separado.
+3. Las relaciones de una colección personal apuntan a identidades del catálogo. Editar el catálogo no sobrescribe ni altera el estado personal de los cromos de cada usuario.
+4. La consulta de faltas de otros usuarios en un mismo álbum y la comparación se calculan a partir de colecciones autorizadas cuando el titular permite compartir esa información; no producen escrituras ni incluyen mensajería, conversaciones privadas, chat ni foro.
+5. Privacidad / permiso para compartir faltas, rol de plataforma (**Superadministrador (Power)**, **Administrador**, **Usuario normal**) y visibilidad del perfil son conceptos diferentes y se autorizan por separado en backend.
 
 ### Entidades y relaciones
 
 | Entidad conceptual | Contenido y relaciones | Estado / decisiones pendientes |
 |---|---|---|
-| **Cuenta de autenticación** | Identidad gestionada por el proveedor aprobado; identificador de sujeto estable. Credenciales y mecanismos de acceso pertenecen al proveedor, no al modelo de perfil de Cromify. Una cuenta puede tener un perfil. | Proveedor, métodos de acceso, recuperación, borrado y exportación de cuenta quedan pendientes. |
-| **Perfil de usuario** | Datos personales mínimos necesarios para la experiencia. Relación 1:1 con una cuenta. No es el lugar para guardar estados de colección ni datos públicos por defecto. | Campos, edición y visibilidad no están aprobados; no requerir nombre público para compartir una lista. |
-| **Rol / asignación de rol** | Rol representa una capacidad del sistema; asignación vincula una cuenta con un rol. Una cuenta puede tener varios roles y un rol puede aplicarse a varias cuentas. | Propuesta conceptual: rol de coleccionista y rol con permisos de administración de catálogo. Nombres, granularidad, asignación, alcance y aprobadores quedan pendientes; no heredar el rol histórico por email. |
-| **Álbum** | Elemento de catálogo identificable. Tiene datos descriptivos aprobados y puede tener una o más secciones. Sus datos y recursos de portada pertenecen al catálogo compartido. | Campos obligatorios, fuentes, licencias y reglas de edición quedan pendientes. Evitar introducir editorial, edición o variante como requisito sin aprobación. |
-| **Sección** | Agrupación ordenada de cromos dentro de un álbum. Cada sección pertenece a un álbum; un álbum puede contener varias secciones. | Orden y campos descriptivos deben aprobarse. La necesidad de álbumes sin secciones explícitas debe resolverse antes de fijar restricciones. |
-| **Categoría** | Clasificación del catálogo, distinta conceptualmente de la agrupación de cromos que representa una sección. Puede clasificar álbumes o secciones según la decisión del propietario. | Recomendación: no convertirla en requisito obligatorio ni duplicar datos de sección. Definir qué clasifica y su cardinalidad antes de implementar B-08; no inferirlo del uso histórico indistinto de «categoría/sección». |
-| **Cromo** | Elemento maestro que pertenece a una sección y, por esa relación, a un álbum. Contiene identidad estable, numeración/identificador visible y los datos descriptivos aprobados. Puede referenciar una imagen del catálogo. | Recomiendo un identificador interno inmutable y conservar numeración como atributo, no como identidad. Regla de unicidad de numeración, duplicados, orden, imágenes y contenido quedan pendientes. |
-| **Colección personal** | Asociación de una cuenta con un álbum; contiene los registros personales de cromos. Un usuario puede tener colecciones para varios álbumes; un álbum puede tener colecciones de varios usuarios. | Recomendación V1: como máximo una colección por cuenta y álbum. El propietario debe confirmar si se necesitan varias colecciones para el mismo álbum; ediciones/variantes podrían cambiar esa cardinalidad. |
-| **Registro personal de cromo** | Relación entre una colección y un cromo del mismo álbum. Contiene el valor personal usado para derivar faltantes/tengo/repetidos; no copia campos del catálogo. Una colección puede tener muchos registros y cada registro pertenece a un solo cromo de catálogo. Se recomienda como máximo un registro por pareja colección-cromo. | Recomendación para discusión: un valor de cantidad poseída no negativo por registro y derivar «me falta» (cero), «lo tengo» (una) y «repetido» (más de una). No es decisión de producto: confirmar semántica, valor inicial, transiciones, cantidades y si se requiere estado no registrado antes de implementar. |
-| **Privacidad de colección** | Propiedad individual de cada colección que define si puede leerse públicamente. No controla visibilidad del perfil ni concede acceso a las demás colecciones del usuario. | V1 contempla pública/privada por colección. Valor por defecto, efecto de cambiarla y autorización asociada requieren aprobación. |
-| **Enlace compartido** | Recurso que apunta a una colección y limita la vista a colección completa, faltantes o repetidos. La colección ya identifica el álbum, por lo que no se duplica como entidad independiente del catálogo. | Recomiendo separar el enlace de la colección para poder representar alcance y ciclo de vida. La generación de URL no vuelve pública por sí sola una colección privada. Caducidad, revocación, regeneración y si la visibilidad pública basta o exige un enlace activo deben decidirse. |
-| **Imagen / recurso del catálogo** | Referencia a un recurso administrado del catálogo, asociada al álbum o cromo; el binario puede residir en almacenamiento de objetos si se aprueba. | Proveedor, formatos, licencias, límites y reemplazo de imágenes pendientes. No almacenar binarios como parte de las reglas de colección. |
+| **Cuenta de autenticación** | Identidad gestionada por el proveedor aprobado (Supabase Auth); identificador de sujeto estable. Credenciales y mecanismos de acceso pertenecen al proveedor, no al modelo de perfil de Kromly. Una cuenta tiene un perfil y exactamente un rol efectivo, mutuamente excluyente. | Proveedor, métodos de acceso, recuperación, borrado y exportación de cuenta quedan pendientes. |
+| **Perfil de usuario** | Datos personales mínimos necesarios para la experiencia. Relación 1:1 con una cuenta. No es el lugar para guardar estados de colección, permisos ni roles administrativos. | Campos, edición y visibilidad no están aprobados; no requerir nombre público para compartir una lista. |
+| **Rol y permisos de plataforma** | Cada cuenta tiene exactamente un único rol efectivo (no se acumulan roles). Modelo de tres niveles:<br>1. **Superadministrador (Power):** tiene todos los permisos; puede nombrar y revocar administradores normales; puede haber varios superadministradores de confianza; su alta y la de otros superadministradores se realiza exclusivamente mediante scripts SQL en la base de datos.<br>2. **Administrador:** es nombrado y revocado por un superadministrador; puede crear, consultar, editar y eliminar álbumes, cromos y colecciones administradas por la plataforma; nunca puede nombrar, revocar ni elevar roles de administrador o superadministrador.<br>3. **Usuario normal:** consulta los álbumes publicados del catálogo compartido, se une a colecciones, crea y gestiona su colección personal y los estados de sus cromos, y puede consultar las faltas de otros usuarios en un mismo álbum cuando estos permitan compartir esa información; no tiene acceso a opciones de administración.<br>Ningún usuario puede modificar sus propios permisos ni elevar su rol. | La interfaz Angular muestra u oculta opciones según el rol, pero la seguridad real se impone en Supabase mediante RLS y controles de backend. Quedan pendientes el esquema técnico de asignación de roles y las políticas RLS concretas por tabla y operación (no se diseñan migraciones SQL todavía). |
+| **Colección administrada por la plataforma** | Entidad o agrupación del catálogo compartido que los administradores (y superadministradores) pueden crear, consultar, editar y eliminar, y a la que los usuarios normales pueden unirse. | **Distinción pendiente:** queda por concretar en producto si una «colección administrada por la plataforma» representa una agrupación/serie por encima de los álbumes o una vista/agrupación equivalente a álbumes coleccionables publicados. Documentado como ambiguo pendiente de cierre para no inventar reglas. |
+| **Álbum** | Elemento compartido identificable con una identidad interna estable y datos descriptivos aprobados. Un mismo modelo admite álbumes sencillos, medios y complejos, con o sin secciones, cromos directos y estructura física opcional. Sus portadas y recursos visuales pertenecen al catálogo. | Los campos obligatorios definitivos, fuentes, licencias y reglas de edición siguen pendientes. No añadir campos temáticos obligatorios. |
+| **Elemento de estructura del álbum** | Nodo ordenado que pertenece a un álbum y puede tener una sección padre. Tiene identidad estable, tipo sección/cromo y orden independiente del código impreso. Los nodos raíz pueden ser cromos o secciones, incluso coexistir; una sección puede contener cromos y subsecciones. | La jerarquía, la opcionalidad de secciones y la coexistencia están aprobadas. La forma de presentar el orden y las validaciones de integridad se concretan en el diseño técnico. |
+| **Sección / subsección** | Tipo de elemento de estructura con una relación opcional a una sección padre. Así se modelan niveles jerárquicos sin un modelo distinto por complejidad; no se exige crear secciones. | Los nombres y campos descriptivos obligatorios no están fijados. No se incorpora un sistema de categorías paralelo a las secciones; solo se reconsiderará si aparece una necesidad concreta. |
+| **Cromo** | Tipo de elemento de estructura con un identificador interno estable, independiente de su identificador visible. El código visible se conserva como texto para soportar numeración numérica, alfabética o personalizada; el orden del nodo es independiente. Puede ser normal o especial, con rareza y variantes opcionales. | Campos obligatorios definitivos, reglas de unicidad/duplicidad del código y semántica de rareza/variantes quedan pendientes. |
+| **Variante de cromo** | Distinción opcional vinculada a un cromo, con identidad propia si el catálogo necesita representar variantes distintas. No es obligatoria para crear cromos o álbumes. | No está decidido si una variante es un elemento coleccionable independiente ni cómo se refleja en estados personales. |
+| **Página y posición física** | Representan la disposición física separada del árbol de contenido. Una página pertenece al álbum; contiene posiciones ordenables con geometría y tamaño. Las posiciones pueden asociarse a cromos o variantes y representar huecos sin asociación. | Dimensiones, sistema de coordenadas, relación entre posiciones y cromos, páginas dobles, rotaciones y composiciones especiales siguen pendientes. |
+| **Propuesta de catálogo** | Vincula un álbum en borrador con su vía de creación (manual, importación o asistencia de IA) y los materiales aportados. La importación valida ficheros y presenta los datos para revisión. La IA puede investigar o preparar propuestas, no aprobar ni publicar. Las tres vías usan el mismo modelo y convergen en borrador → revisión/corrección por administrador → aprobación → publicación. | Formatos y plantillas de importación y extracción automática por IA/OCR/reconocimiento no están definidos. |
+| **Colección personal** | Espacio privado de una cuenta vinculado conceptualmente a un álbum publicado; contiene los registros personales que apuntan a identidades estables de cromos de ese álbum. Separada claramente del catálogo compartido. | La cardinalidad de colecciones personales por cuenta y álbum, así como la relación exacta con la «colección administrada por la plataforma», siguen pendientes. |
+| **Registro personal de cromo** | Relación entre una colección personal y un cromo del álbum correspondiente. Guarda el estado/cantidad personal sin copiar los datos maestros. Las modificaciones al catálogo nunca sobrescriben el estado personal de los cromos de cada usuario. | Semántica, estados, cantidades, valor inicial y tratamiento de variantes en la colección siguen pendientes; confirmar antes de implementar B-07. |
+| **Privacidad de colección y permiso de faltas** | Propiedad/autorización individual de la colección personal que define si puede leerse públicamente o si el usuario permite compartir sus **faltas** con otros usuarios en un mismo álbum. No concede acceso a las demás colecciones del usuario ni modifica permisos de rol. | V1 contempla pública/privada por colección y compartición de faltas para intercambio. Valor por defecto, granularidad y revocación requieren aprobación. |
+| **Consulta de faltas (intercambio)** | Lectura derivada sobre el mismo álbum que permite a un usuario normal consultar las faltas de otros usuarios cuando estos han permitido compartir esa información. Funcionalidad de apoyo al intercambio **sin mensajería, sin chat, sin conversaciones privadas ni foro** en el alcance actual. | Pendiente definir el nivel de detalle visible (solo lista de faltas vs. cruce con repetidos), la forma de descubrimiento de usuarios en el álbum y las políticas RLS exactas (sin diseño SQL todavía). |
+| **Enlace compartido** | Recurso que apunta a una colección personal y limita la vista a colección completa, faltantes o repetidos. La colección ya identifica el álbum, por lo que no se duplica como entidad independiente del catálogo. | Recomiendo separar el enlace de la colección para poder representar alcance y ciclo de vida. La generación de URL no vuelve pública por sí sola una colección privada. Caducidad, revocación, regeneración y si la visibilidad pública basta o exige un enlace activo deben decidirse. |
+| **Recurso visual del catálogo** | Referencia opcional a una portada, imagen de cromo/variante o recurso visual de página. Los recursos pertenecen al catálogo, no a las colecciones personales. | Proveedor, formatos, licencias, límites y reemplazo de recursos siguen pendientes. No almacenar binarios como parte de las reglas de colección. |
 
 ### Relaciones resumidas
 
 ```text
 Cuenta ── 1:1 ── Perfil
-Cuenta ── N:M ── Rol (mediante asignación)
+Cuenta ── N:1 ── Rol efectivo (exactamente uno: superadmin | admin | user; mutuamente excluyentes)
+  - superadmin: alta exclusiva vía scripts SQL; nombra/revoca admin
+  - admin: nombrado/revocado por superadmin; gestiona catálogo compartido
+  - user: catálogo publicado, colecciones personales y consulta de faltas
 
-Álbum ── 1:N ── Sección ── 1:N ── Cromo
-Categoría ── clasificación de álbum/sección (relación exacta pendiente)
+Catálogo compartido (administrado por admin / superadmin):
+  Colección de plataforma ── (relación exacta con Álbum pendiente)
+  Álbum ── 0:N ── Elemento raíz (orden común)
+  Sección ── 0:N ── Elemento hijo (solo una sección puede ser padre)
+  Elemento ── tipo sección o cromo
+  Álbum ── 0:N ── Página ── 0:N ── Posición ── asociación a cromo/variante
+  Propuesta de catálogo ── Álbum en borrador
 
-Cuenta ── 1:N ── Colección ── N:1 ── Álbum
-Colección ── 1:N ── Registro personal de cromo ── N:1 ── Cromo
-Colección ── 1:1 ── Privacidad (o atributo conceptual equivalente)
-Enlace compartido ── N:1 ── Colección + alcance de vista
+Dominio personal (propio de cada usuario; separado del catálogo):
+  Cuenta ── 1:N ── Colección personal ── N:1 ── Álbum (vínculo conceptual; relación con colección de plataforma pendiente)
+  Colección personal ── 1:N ── Registro personal de cromo ── N:1 ── Cromo
+  Colección personal ── 1:1 ── Privacidad y permiso de compartir faltas
+  Enlace compartido ── N:1 ── Colección personal + alcance de vista
 
-Comparación = consulta derivada de dos colecciones autorizadas del mismo álbum;
-              no es una entidad de intercambio ni modifica registros personales.
+Consulta de faltas / comparación = lectura derivada de colecciones autorizadas del mismo álbum
+  cuando el titular permite compartir esa información; sin mensajería, chat ni foro
+  y sin mutar registros personales.
 ```
 
-La forma física de representar roles, privacidad, enlaces e imágenes se decide con el backend aprobado. El diagrama expresa dependencias del dominio, no tablas ni cardinalidades finales allí donde se han marcado pendientes.
+El diagrama expresa el modelo conceptual, no tablas ni migraciones. RLS debe proteger las operaciones de catálogo, roles y colecciones personales en Supabase; las políticas concretas, las migraciones de estas nuevas entidades y las cardinalidades marcadas como pendientes se definirán en el diseño técnico y funcional.
 
 ### Separación catálogo / datos personales
 
-- El catálogo mantiene álbumes, secciones, categorías, cromos, numeraciones e imágenes compartidas.
-- Cada colección guarda solo la asociación de una persona con un álbum y sus registros personales de cromos, además de su configuración de privacidad.
-- Una corrección de nombre, portada, orden o descripción actualiza la fuente maestra que consultan las colecciones. No reescribe cantidades o estados personales.
+- El catálogo compartido mantiene álbumes, secciones, cromos, códigos visibles, imágenes compartidas y las colecciones administradas por la plataforma. No se incorpora un sistema de categorías paralelo a las secciones; solo se reconsiderará si aparece una necesidad concreta.
+- **Distinción pendiente sobre «colección»:** los administradores pueden crear, consultar, editar y eliminar colecciones administradas por la plataforma, y los usuarios normales pueden unirse a colecciones, consultar los álbumes publicados y crear y gestionar su colección personal y los estados de sus cromos. Queda pendiente de cerrar en producto si la «colección administrada por la plataforma» es una agrupación superior al álbum o coincide con el concepto de álbum coleccionable publicado al que el usuario se une; se documenta como ambigüedad abierta antes de diseñar tablas o migraciones.
+- La estructura ordenada de contenido no depende de la numeración visible. Páginas y posiciones físicas se representan por separado y pueden omitirse si el álbum no las necesita.
+- Crear manualmente, importar o recibir asistencia de IA produce el mismo tipo de álbum en borrador; solo un administrador (o superadministrador) puede revisar, aprobar y publicar.
+- Cada colección personal guarda solo la asociación de una persona con un álbum publicado y sus registros personales de cromos, además de su configuración de privacidad y permiso para compartir faltas. La relación con una posible colección administrada por la plataforma queda pendiente.
+- Los usuarios normales solo consultan álbumes publicados y gestionan sus propios registros personales; no crean ni modifican la estructura del catálogo ni las colecciones administradas por la plataforma.
+- Una corrección de nombre, portada, orden o descripción en el catálogo actualiza la fuente maestra que consultan las colecciones personales. **Nunca sobrescribe ni modifica el estado personal de los cromos de cada usuario.**
 - Un cambio que retire o sustituya un cromo necesita una política de integridad y revisión: no borrar silenciosamente el referente de registros personales. Decidir si se archiva, redirige o bloquea la edición antes de implementar borrados.
 - No se crea una copia completa del álbum/cromo por usuario. Evita divergencia del catálogo y permite administración centralizada.
 
-### Comparación informativa sin mutación
+### Consulta de faltas y comparación informativa sin mutación
 
-Con el mismo identificador de álbum, el backend obtiene únicamente los registros personales autorizados de la persona A y de la persona B y alinea cada par por la identidad estable del cromo:
+Con el mismo identificador de álbum, el backend obtiene únicamente los registros personales autorizados de los usuarios participantes y los alinea por la identidad estable del cromo:
 
-- **A ofrece a B:** cromos con sobrantes de A que B necesita.
-- **B ofrece a A:** cromos con sobrantes de B que A necesita.
-- Presentar ambos sentidos independientemente; cada uno puede contener coincidencias o no.
-- Cantidades visibles derivan de las reglas aprobadas para registros personales.
-- El resultado es una vista calculada para esa solicitud; no se guarda un inventario fusionado ni se actualizan registros.
+- **Consulta de faltas entre usuarios:** un usuario normal puede consultar las faltas de otros usuarios en un mismo álbum únicamente cuando esos usuarios permitan compartir esa información. Se concibe como una funcionalidad de apoyo al intercambio **sin mensajería, sin conversaciones privadas, sin chat y sin foro** en el alcance actual.
+- **Lectura comparativa (A y B):**
+  - **A ofrece a B:** cromos con sobrantes de A que B necesita.
+  - **B ofrece a A:** cromos con sobrantes de B que A necesita.
+  - Presentar ambos sentidos independientemente; cada uno puede contener coincidencias o no.
+- Cantidades y estados visibles derivan de las reglas aprobadas para registros personales.
+- El resultado es una vista calculada para esa solicitud; no se guarda un inventario fusionado ni se actualizan registros personales.
 
-La comparación no implica consentimiento para exponer la colección ni que cualquier usuario autenticado pueda leer los datos de cualquier otro. Antes de implementarla, el propietario debe aprobar cómo se identifica a la contraparte y qué permiso/consentimiento habilita la lectura comparativa, además de qué datos y cantidades puede ver cada participante. Esto es un bloqueo de autorización para B-10, no una decisión que se resuelva en Angular.
+La existencia de esta funcionalidad no implica exposición automática de la colección ni que cualquier usuario autenticado pueda leer los datos de cualquier otro. Antes de implementarla, el propietario debe aprobar el mecanismo exacto de permiso/consentimiento para compartir faltas, qué datos mínimos se muestran para el intercambio sin mensajería y cómo se aplica en RLS. Esto es un bloqueo de autorización para B-10, no una decisión que se resuelva en Angular.
 
 ## Seguridad, privacidad y operación inicial
 
 ### Identidad y autorización
 
-- Usar la identidad administrada por el backend elegido; vincular perfil y registros al identificador estable de la cuenta autenticada.
-- Aplicar mínimo privilegio y denegación por defecto para acceso a datos personales y herramientas de administración.
-- Separar controles para: leer/escribir colección propia; leer una vista compartida permitida; consultar comparación en condiciones aprobadas; gestionar catálogo como rol autorizado.
-- Validar permisos en el backend en cada operación, incluyendo escrituras. La visibilidad de botones y los guards solo mejoran el flujo.
-- La asignación de roles administrativos requiere una autoridad y un procedimiento aprobados; no habilitar privilegios por un atributo de perfil o email sin autorización.
-- No definir ahora políticas RLS. Si se selecciona Supabase, evaluar RLS para toda tabla accesible desde el cliente, con permisos explícitos por operación y pruebas negativas de acceso cruzado.
+- Usar la identidad administrada por Supabase Auth; vincular perfil, roles y registros personales al identificador estable de la cuenta autenticada.
+- Aplicar mínimo privilegio y denegación por defecto para acceso a datos personales, consulta de faltas de terceros y herramientas de administración.
+- **Modelo de tres niveles de rol:**
+  - **Superadministrador (Power):** tiene todos los permisos; puede nombrar y revocar administradores normales; pueden existir varios superadministradores de confianza; su alta y la de otros superadministradores se realiza **exclusivamente mediante scripts SQL en la base de datos**.
+  - **Administrador:** es nombrado y revocado por un superadministrador; puede crear, consultar, editar y eliminar álbumes, cromos y colecciones administradas por la plataforma; nunca puede nombrar, revocar ni elevar roles de administrador o superadministrador.
+  - **Usuario normal:** puede consultar los álbumes publicados del catálogo compartido, unirse a colecciones, crear y gestionar su colección personal y los estados de sus cromos, y consultar las faltas de otros usuarios en un mismo álbum cuando estos permitan compartir esa información; no tiene acceso a las opciones de administración.
+- **Inmutabilidad de privilegios propios:** ningún usuario puede modificar sus propios permisos ni elevar su rol.
+- **Interfaz vs. seguridad real:** Angular debe mostrar u ocultar opciones de navegación y acciones según el rol del usuario, pero la seguridad real debe imponerse en Supabase mediante RLS y controles de backend. No confiar nunca en guards, rutas o controles ocultos en cliente.
+- Separar controles para: leer/escribir colección personal propia; leer una vista compartida permitida; consultar faltas de otros usuarios en el mismo álbum cuando lo permitan; gestionar el catálogo como administrador o superadministrador; y nombrar/revocar administradores exclusivamente como superadministrador.
+- Validar permisos en el backend en cada operación, incluyendo escrituras.
+- No habilitar privilegios administrativos por un atributo editable del perfil o email en cliente.
+- Las políticas RLS finales y migraciones de estas nuevas entidades no se diseñan en este documento. Deben cubrir cada tabla accesible desde el cliente, con permisos explícitos por operación y pruebas negativas de acceso cruzado y escalado de privilegios antes de publicar datos.
 
 ### Enlaces públicos y datos personales
 
@@ -230,8 +252,8 @@ Diseñar límites de dominio y relaciones estables ahora; adoptar más infraestr
 | Microservicios, colas, eventos y múltiples APIs | El dominio inicial puede mantenerse como una aplicación y un backend gestionado; separar cuando equipos, volumen o necesidades de aislamiento lo justifiquen. |
 | API propia | Reconsiderar si reglas de dominio complejas, operaciones privilegiadas o contratos estables requieren una capa servidor propia. |
 | Búsqueda global e índices especializados | No es requisito V1; empezar con la consulta básica del catálogo. |
-| Ediciones, variantes y catálogo avanzado | B-19; añadir solo tras una necesidad funcional y decisión sobre identidad del álbum/cromo. |
-| IA/importación automática, integraciones y notificaciones | Complementarias o futuras; requieren fuentes, derechos, controles y caso de uso aprobado. |
+| Reglas aún no aprobadas del catálogo | El modelo flexible, códigos visibles, cromos especiales, rarezas/variantes opcionales y representación física son V1. No cerrar campos obligatorios, unicidad de códigos ni detalles de geometría hasta aprobarlos. |
+| Importación y asistencia de IA | Las tres vías de creación y su flujo común de borrador, revisión, aprobación y publicación están aprobados. Formatos, plantillas y extracción automática/OCR/reconocimiento quedan pendientes; la IA no aprueba ni publica. |
 | PWA, almacenamiento offline y sincronización de conflictos | Fuera de V1; exige decisiones de privacidad en caché y resolución de escrituras concurrentes. |
 | Métricas ampliadas y escalado anticipado | Establecer primero observabilidad y mediciones de operación; no inventar presupuestos o umbrales. |
 | Migración de cuentas o colecciones de la aplicación histórica | No está aprobada por el alcance; requiere análisis separado de calidad, identidad, consentimiento y correspondencia del catálogo. |
@@ -240,23 +262,28 @@ Diseñar límites de dominio y relaciones estables ahora; adoptar más infraestr
 
 | Tema | Recomendación | Estado / impacto |
 |---|---|---|
-| Backend | Supabase como alternativa preferida para la V1, sujeta a evaluación vigente de coste, límites, operación, recuperación y permisos. | **Aprobación del propietario pendiente.** Bloquea preparar la plataforma y controles concretos de B-04/B-16; no impide revisar este modelo conceptual. |
-| Modelo base | Álbum → secciones → cromos, con IDs internos estables; categorías como clasificación no obligatoria hasta aclarar su semántica; colección personal referenciada al catálogo. | **Aprobación conceptual pendiente.** Necesaria antes de B-07/B-08; no es un diseño físico. |
+| Backend y autorización | Supabase/PostgreSQL previsto para Kromly en su conjunto: catálogo, colecciones y servicios asociados; las reglas de permisos se aplican mediante RLS. | **Decisión de producto aprobada.** Políticas concretas por tabla/operación, autenticación, asignación de roles y demás detalles operativos siguen pendientes del diseño técnico. |
+| Modelo base | Un álbum flexible con cromos y secciones opcionales jerárquicas, orden independiente del código visible, atributos especiales/rareza/variantes opcionales y disposición física separada. | **Decisión conceptual aprobada.** El esquema SQL y las restricciones físicas no se definen aquí. |
 | Cantidad y estado | Recomendar un único valor de cantidad por cromo y derivar etiquetas visuales, sujeto a confirmar reglas de producto. | **Decisión funcional pendiente / bloqueo de B-07.** Resolver ausencia de registro, transiciones, cantidades y repetidos. |
 | Cardinalidad de colección | Una colección por usuario y álbum como hipótesis V1. | **Confirmación pendiente.** Revisar si pueden coexistir colecciones del mismo álbum o varias ediciones. |
-| Autorización de roles | Roles asignados explícitamente y comprobados en backend, con mínimo privilegio. | **Matriz concreta pendiente.** Necesaria antes de administración de B-08 y accesos privados. |
-| Enlaces y comparación | Enlaces acotados por colección y vista; comparación derivada y sin mutaciones. | **Reglas pendientes.** Definir visibilidad por defecto, ciclo de vida/revocación de enlace y permiso/consentimiento para comparar antes de B-10. |
-| Categorías/ediciones | Mantener sección como agrupación de cromos y categoría como clasificación distinta; no añadir edición/variante por defecto. | **Semántica de categorías y necesidad de extensiones pendientes.** La decisión sobre ediciones/variantes corresponde a B-19. |
+| Administración del catálogo y roles | Modelo de tres niveles (**Superadministrador (Power)**, **Administrador**, **Usuario normal**): alta de superadministradores solo vía scripts SQL; nombramiento/revocación de administradores solo por superadministrador; administradores gestionan catálogo y colecciones de plataforma sin poder elevar o gestionar roles administrativos; usuarios normales consultan los álbumes publicados del catálogo compartido, crean y gestionan su colección personal y los estados de sus cromos, y consultan faltas compartidas; ningún usuario puede modificar sus propios permisos. | **Decisión de producto aprobada.** Asignación técnica de roles, RPC de gestión de administradores y políticas RLS concretas pendientes de diseño técnico (sin migraciones SQL todavía). |
+| Distinción colección de plataforma vs. personal | Separación estricta entre catálogo compartido y colecciones personales de cada usuario. | **Distinción pendiente.** Concretar en producto si la «colección administrada por la plataforma» a la que se unen los usuarios es una agrupación superior a los álbumes o coincide con el álbum publicado. |
+| Enlaces, comparación y consulta de faltas | Enlaces acotados por colección y vista; consulta de faltas de otros usuarios en un mismo álbum cuando permitan compartir esa información, orientada a intercambio **sin mensajería, chat, conversaciones privadas ni foro**. | **Alcance base aprobado; reglas operativas pendientes.** Definir visibilidad por defecto, ciclo de vida/revocación de enlace, permiso/consentimiento para compartir faltas y detalle visible antes de B-10. |
+| Importación y asistencia de IA | Entrada manual, importada o asistida converge al borrador y a revisión/corrección, aprobación y publicación por administrador. | **Flujo aprobado.** Formatos/plantillas, materiales aceptados y extracción automática por IA/OCR siguen pendientes; la IA no aprueba ni publica. |
+| Disposición física | Páginas, posiciones, huecos, tamaños y composiciones están separados del árbol de contenido. | **Requisito de modelo aprobado.** Dimensiones/coordenadas, páginas dobles, rotaciones y composiciones especiales pendientes. |
+| Identificadores, rarezas y variantes | ID interno estable; código impreso independiente; cromos normales/especiales y rarezas/variantes opcionales. | **Capacidades aprobadas.** Campos obligatorios, duplicidades de código y tratamiento de variantes en colecciones pendientes. |
 | Perfil y acceso | Proveedor y campos mínimos según las necesidades aprobadas. | **Pendiente de B-05/B-03.** No diseñar perfil público como requisito. |
 | Operación | Entornos aislados y migraciones versionadas; definir copias, monitoreo y recuperación antes de producción. | **Propuesta de base; proveedor, retención, RTO/RPO y procedimiento requieren decisión.** |
 
-No hay bloqueo para entregar esta recomendación conceptual. Sí hay decisiones que deben aprobarse antes de implementar el backend, los permisos, B-07, B-08 o B-10. No empezar esas decisiones técnicas por inferencia ni convertir las recomendaciones de este documento en elecciones del propietario.
+El modelo conceptual refleja las decisiones aprobadas. Las reglas que permanecen pendientes deben cerrarse antes de implementar las partes que dependen de ellas; no inferir valores ni convertir las recomendaciones anteriores en decisiones nuevas.
 
 ## Verificaciones documentales realizadas
 
 - Comparación de alternativas alineada con alcance, permisos, entornos, recuperación, observabilidad, crecimiento, costes conocidos, portabilidad y capacidades operativas; sin cifras inventadas.
 - Arquitectura consistente con Angular moderno + TypeScript, standalone, Router, Signals, una SPA pública/privada y Vercel inicial; React/Next.js y Django/Python no se incorporan.
-- Entidades mínimas y relaciones conceptuales descritas; datos de catálogo separados de registros personales.
-- Cambios del catálogo no reescriben estados personales; reglas de borrado/archivo identificadas como pendientes.
-- La comparación se define como lectura derivada sin mutación; autorización para leer datos de otra persona queda pendiente.
-- No se eligió backend, no se fijaron políticas RLS, no se definió SQL, ni se accedió a servicios externos o se ejecutaron cambios de infraestructura.
+- Entidades mínimas y relaciones conceptuales descritas; catálogo compartido (incluyendo colecciones administradas por la plataforma) separado de colecciones personales, con distinción pendiente documentada.
+- Modelo de usuarios y permisos de tres niveles (Superadministrador (Power), Administrador y Usuario normal) documentado, incluyendo alta exclusiva de superadministradores vía SQL, prohibición de auto-elevación de permisos e imposición real mediante RLS y controles de backend.
+- Cambios del catálogo no sobrescriben ni reescriben el estado personal de los cromos de cada usuario; reglas de borrado/archivo identificadas como pendientes.
+- La consulta de faltas y la comparación se definen como lectura derivada sin mutación ni mensajería (sin chat, conversaciones privadas ni foro), sujeta a que el usuario titular permita compartir sus faltas.
+- Las vías manual, importada y asistida por IA convergen en un borrador; aprobación y publicación son operaciones administrativas, nunca automáticas por IA.
+- Supabase/PostgreSQL y RLS son la arquitectura prevista y el requisito de autorización; no se definieron políticas RLS, SQL ni migraciones, ni se accedió a servicios externos o se ejecutaron cambios de infraestructura.
