@@ -28,6 +28,7 @@ import { DemoCollectionStore, StickerPending } from './demo-collection-store';
 import { DemoFavoritesStore } from './demo-favorites-store';
 import { getDemoAlbumPages } from './demo-album-pages';
 import { DemoAlbumBookComponent } from './demo-album-book.component';
+import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 import { DemoTradesComponent } from './demo-trades.component';
 
 const NEW_TRADE = '__new';
@@ -64,7 +65,7 @@ interface SectionNode {
 @Component({
   selector: 'app-demo-collection',
   standalone: true,
-  imports: [RouterLink, NgTemplateOutlet, DemoAlbumBookComponent, DemoTradesComponent],
+  imports: [RouterLink, NgTemplateOutlet, DemoAlbumBookComponent, DemoStickerFaceComponent, DemoTradesComponent],
   template: `
     <section aria-labelledby="collection-heading">
       @if (album(); as currentAlbum) {
@@ -197,7 +198,7 @@ interface SectionNode {
         }
 
         @if (mode() === 'album' && pages().length > 0) {
-          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" (quantityChange)="change($event.id, $event.delta)" (owned)="markOwned($event)" (missing)="markMissing($event)" />
+          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event)" (missing)="markMissing($event)" />
         } @else {
           <div class="toolbar">
             @if (isEditable()) {
@@ -396,17 +397,7 @@ interface SectionNode {
                     }
 
                     <div class="body">
-                      <div class="art" [style.opacity]="!isEditable() || stateOf(sticker.id) === 'owned' ? 1 : 0.4">
-                        <span class="art-code" aria-hidden="true">{{ sticker.visibleCode ?? '–' }}</span>
-                      </div>
-
-                      <p class="meta">
-                        <span class="num">{{ sticker.visibleCode ?? '–' }}</span>
-                        @if (pendingOf(sticker.id); as pending) {
-                          <span class="dot" role="img" [style.background]="pending.color" [attr.title]="'Cambio con ' + pending.name" [attr.aria-label]="'Cambio con ' + pending.name"></span>
-                        }
-                        <span class="name">{{ sticker.title }}</span>
-                      </p>
+                      <app-demo-sticker-face [sticker]="sticker" [dimmed]="isEditable() && stateOf(sticker.id) !== 'owned'" [pending]="pendingOf(sticker.id)" />
 
                       @if (isEditable()) {
                       <div class="qty">
@@ -861,57 +852,6 @@ interface SectionNode {
         min-width: 0;
       }
 
-      .art {
-        grid-area: art;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        aspect-ratio: 3 / 4;
-        max-height: 8.5rem;
-        background: repeating-linear-gradient(45deg, #f1f3f4, #f1f3f4 6px, #e3e5e8 6px, #e3e5e8 12px);
-        border-radius: 0.5rem;
-        transition: opacity 0.15s;
-      }
-
-      .art-code {
-        font-size: 1.5rem;
-        font-weight: 800;
-        color: #3c4043;
-      }
-
-      .meta {
-        grid-area: meta;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0 0.375rem;
-        margin: 0;
-        line-height: 1.25;
-      }
-
-      .num {
-        font-size: 0.9375rem;
-        font-weight: 800;
-      }
-
-      .name {
-        flex: 1 1 100%;
-        order: 3;
-        font-size: 0.8125rem;
-        overflow-wrap: anywhere;
-        color: #3c4043;
-      }
-
-      .dot {
-        display: inline-block;
-        width: 0.75rem;
-        height: 0.75rem;
-        border: 2px solid #fff;
-        border-radius: 50%;
-        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
-      }
-
       .qty {
         grid-area: action;
         display: flex;
@@ -1134,12 +1074,6 @@ interface SectionNode {
           grid-template-columns: 6rem minmax(0, 1fr);
           grid-template-areas: 'art meta' 'art action';
           align-items: start;
-        }
-
-        .art {
-          grid-row: 1 / 3;
-          max-height: none;
-          height: 100%;
         }
       }
 
@@ -1466,6 +1400,8 @@ export class DemoCollectionComponent {
   }
 
   /** Cambio pendiente del cromo (si está «Conseguido»). */
+  protected readonly pendingFn = (id: string): StickerPending | undefined => this.pendingOf(id);
+
   pendingOf(id: string): StickerPending | undefined {
     return this.isEditable() ? this.store.pendingBySticker().get(id) : undefined;
   }

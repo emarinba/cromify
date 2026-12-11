@@ -19,6 +19,8 @@ export interface DemoSticker {
   readonly sortOrder: number;
   readonly visibleCode: string | null;
   readonly title: string;
+  /** Foto opcional del cromo; si no existe (o falla) se muestra un placeholder. */
+  readonly photoUrl?: string;
   /** Propiedades opcionales (p. ej. rareza). Solo los álbumes que las definen ofrecen filtros por ellas. */
   readonly attributes?: Readonly<Record<string, string>>;
 }

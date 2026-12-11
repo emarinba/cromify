@@ -1,15 +1,11 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { AlbumPage } from './demo-album-pages';
-
-/** Cambio de repetidos (nunca del ejemplar del álbum). */
-export interface QuantityChange {
-  readonly id: string;
-  readonly delta: 1 | -1;
-}
+import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 
 @Component({
   selector: 'app-demo-album-book',
   standalone: true,
+  imports: [DemoStickerFaceComponent],
   template: `
     @if (page(); as current) {
       <div class="book">
@@ -35,66 +31,41 @@ export interface QuantityChange {
               @if (slot.sticker; as sticker) {
                 <div
                   class="space"
-                  [class.owned]="isEditable() && isOwned(sticker.id) && extraOf(sticker.id) === 0 && !isObtained(sticker.id)"
-                  [class.duplicate]="isEditable() && isOwned(sticker.id) && extraOf(sticker.id) > 0 && !isObtained(sticker.id)"
-                  [class.incoming]="isEditable() && isObtained(sticker.id)"
+                  [attr.data-state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
                   [style.grid-column]="slot.col + ' / span ' + slot.cols"
                   [style.grid-row]="slot.row + ' / span ' + slot.rows"
                 >
-                  @if (isEditable() && isObtained(sticker.id)) {
-                    <span class="incoming-tag" aria-label="Conseguido, pendiente de recibir">
-                      <span aria-hidden="true">⇩</span>
-                    </span>
-                  }
-                  <span class="num">{{ sticker.visibleCode ?? '–' }}</span>
+                  <app-demo-sticker-face
+                    class="compact"
+                    [sticker]="sticker"
+                    [dimmed]="isEditable() && stateOf(sticker.id) !== 'owned'"
+                    [pending]="pendingOf()(sticker.id)"
+                  />
                   @if (isEditable()) {
-                  <span class="state">
-                    {{ stateLabel(sticker.id) }}
                     @if (extraOf(sticker.id) > 0) {
-                      +{{ extraOf(sticker.id) }}
+                      <span class="extra" [attr.aria-label]="extraOf(sticker.id) + ' repetidos'">+{{ extraOf(sticker.id) }}</span>
                     }
-                  </span>
-                  <div class="controls">
-                    <button
-                      type="button"
-                      class="step"
-                      [disabled]="!isEditable()"
-                      [attr.aria-pressed]="!isOwned(sticker.id) && !isObtained(sticker.id)"
-                      [attr.aria-label]="isObtained(sticker.id) ? 'Volver a «Me falta»: ' + sticker.title : 'Me falta ' + sticker.title"
-                      (click)="missing.emit(sticker.id)"
-                    >
-                      ✕
-                    </button>
-                    <button
-                      type="button"
-                      class="step"
-                      [disabled]="!isEditable() || isObtained(sticker.id) || extraOf(sticker.id) === 0"
-                      [attr.aria-label]="'Quitar un repetido de ' + sticker.title"
-                      (click)="quantityChange.emit({ id: sticker.id, delta: -1 })"
-                    >
-                      −
-                    </button>
-                    <output [attr.aria-label]="'Repetidos de ' + sticker.title">{{ extraOf(sticker.id) }}</output>
-                    <button
-                      type="button"
-                      class="step"
-                      [disabled]="!isEditable() || !isOwned(sticker.id) || isObtained(sticker.id)"
-                      [attr.aria-label]="'Añadir un repetido de ' + sticker.title"
-                      (click)="quantityChange.emit({ id: sticker.id, delta: 1 })"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      class="step"
-                      [disabled]="!isEditable()"
-                      [attr.aria-pressed]="isOwned(sticker.id) && !isObtained(sticker.id)"
-                      [attr.aria-label]="isObtained(sticker.id) ? 'Recibido, lo tengo: ' + sticker.title : 'Lo tengo ' + sticker.title"
-                      (click)="owned.emit(sticker.id)"
-                    >
-                      ✓
-                    </button>
-                  </div>
+                    <div class="controls">
+                      <button
+                        type="button"
+                        class="step miss"
+                        [attr.aria-pressed]="stateOf(sticker.id) === 'missing'"
+                        [attr.aria-label]="isObtained(sticker.id) ? 'Volver a «Me falta»: ' + sticker.title : 'Me falta ' + sticker.title"
+                        (click)="missing.emit(sticker.id)"
+                      >
+                        ✕
+                      </button>
+                      <span class="state">{{ stateLabel(sticker.id) }}</span>
+                      <button
+                        type="button"
+                        class="step have"
+                        [attr.aria-pressed]="stateOf(sticker.id) === 'owned'"
+                        [attr.aria-label]="isObtained(sticker.id) ? 'Recibido, lo tengo: ' + sticker.title : 'Lo tengo ' + sticker.title"
+                        (click)="owned.emit(sticker.id)"
+                      >
+                        ✓
+                      </button>
+                    </div>
                   }
                 </div>
               } @else {
@@ -112,10 +83,9 @@ export interface QuantityChange {
 
         <ul class="legend" aria-label="Leyenda">
           @if (isEditable()) {
-            <li><span class="key pending"></span> Me falta</li>
+            <li><span class="key missing"></span> Me falta</li>
             <li><span class="key owned"></span> Lo tengo</li>
-            <li><span class="key duplicate"></span> Lo tengo con repetidos</li>
-            <li><span class="key incoming" aria-hidden="true">⇩</span> Conseguido (por recibir)</li>
+            <li><span class="key incoming"></span> Conseguido (por recibir)</li>
           }
           <li><span class="key blank"></span> Espacio sin cromo</li>
         </ul>
@@ -126,7 +96,13 @@ export interface QuantityChange {
     `
       :host {
         display: block;
-        --unit: 4rem;
+        --unit: 4.75rem;
+        --missing: #c5221f;
+        --missing-bg: #fdecea;
+        --owned: #0b6b3a;
+        --owned-bg: #e6f4ea;
+        --obtained: #e65100;
+        --obtained-bg: #fff3e6;
       }
 
       .book {
@@ -184,45 +160,40 @@ export interface QuantityChange {
         position: relative;
         display: flex;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.125rem;
+        gap: 0.25rem;
         min-width: 0;
+        min-height: 0;
         padding: 0.25rem;
         color: #202124;
         background: #fff;
-        border: 2px dashed #80868b;
-        border-radius: 0.25rem;
+        border: 2px solid #bdc1c6;
+        border-radius: 0.5rem;
       }
 
-      .space.owned {
-        color: #0b3d22;
-        background: #d9efe0;
-        border: 2px solid #0b6b3a;
-        box-shadow: inset 0 0 0 3px #fff;
+      .space[data-state='missing'] {
+        background: var(--missing-bg);
+        border-color: #f0b4b1;
       }
 
-      .space.duplicate {
-        color: #4a2a00;
-        background: #ffe9b8;
-        border: 2px solid #b06000;
-        box-shadow: inset 0 0 0 3px #fff, 3px 3px 0 #b06000;
+      .space[data-state='owned'] {
+        background: var(--owned-bg);
+        border-color: #a8d5b8;
       }
 
-      .space.incoming {
-        background: #fff1e0;
-        border: 2px solid #e65100;
+      .space[data-state='obtained'] {
+        background: var(--obtained-bg);
+        border-color: var(--obtained);
       }
 
-      .incoming-tag {
+      .extra {
         position: absolute;
-        inset-block-start: 0.125rem;
-        inset-inline-end: 0.125rem;
-        padding: 0 0.3125rem;
-        font-size: 0.6875rem;
-        font-weight: 700;
+        inset-block-start: 0.25rem;
+        inset-inline-end: 0.25rem;
+        padding: 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 800;
         color: #fff;
-        background: #e65100;
+        background: var(--owned);
         border-radius: 999px;
       }
 
@@ -231,50 +202,50 @@ export interface QuantityChange {
         border-radius: 0.25rem;
       }
 
-      .num {
-        font-size: 1.5rem;
-        font-weight: 800;
-        line-height: 1;
-      }
-
-      .state {
-        font-size: 0.8125rem;
-        font-weight: 600;
-      }
-
       .controls {
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
-        justify-content: center;
+        justify-content: space-between;
         gap: 0.25rem;
+        flex: 0 0 auto;
       }
 
-      .controls output {
-        min-width: 1.5rem;
+      .state {
+        font-size: 0.75rem;
         font-weight: 700;
         text-align: center;
       }
 
       .step {
         width: 2.75rem;
-        height: 2.75rem;
+        height: 2.25rem;
         padding: 0;
         font: inherit;
-        font-size: 1.25rem;
+        font-size: 1.125rem;
         line-height: 1;
-        color: #202124;
+        color: #fff;
         cursor: pointer;
         touch-action: manipulation;
-        background: #fff;
-        border: 1px solid #5f6368;
+        border: 0;
         border-radius: 0.375rem;
+        opacity: 0.35;
       }
 
-      .step:disabled {
-        color: #80868b;
-        cursor: not-allowed;
-        border-color: #bdc1c6;
+      .step[aria-pressed='true'] {
+        opacity: 1;
+      }
+
+      .step:hover,
+      .step:focus-visible {
+        opacity: 0.8;
+      }
+
+      .step.miss {
+        background: var(--missing);
+      }
+
+      .step.have {
+        background: var(--owned);
       }
 
       .folio {
@@ -300,31 +271,23 @@ export interface QuantityChange {
         width: 0.875rem;
         height: 0.875rem;
         vertical-align: -0.125rem;
-        border: 2px dashed #80868b;
+        border: 2px solid #bdc1c6;
         background: #fff;
       }
 
-      .key.owned {
-        background: #d9efe0;
-        border: 2px solid #0b6b3a;
+      .key.missing {
+        background: var(--missing-bg);
+        border-color: #f0b4b1;
       }
 
-      .key.duplicate {
-        background: #ffe9b8;
-        border: 2px solid #b06000;
+      .key.owned {
+        background: var(--owned-bg);
+        border-color: #a8d5b8;
       }
 
       .key.incoming {
-        width: auto;
-        height: auto;
-        padding: 0 0.3125rem;
-        font-size: 0.6875rem;
-        font-weight: 700;
-        line-height: 1.25;
-        color: #fff;
-        background: #e65100;
-        border: 0;
-        border-radius: 999px;
+        background: var(--obtained-bg);
+        border-color: var(--obtained);
       }
 
       .key.blank {
@@ -334,11 +297,7 @@ export interface QuantityChange {
 
       @media (min-width: 40rem) {
         :host {
-          --unit: 4.5rem;
-        }
-
-        .num {
-          font-size: 1.75rem;
+          --unit: 5.25rem;
         }
       }
     `
@@ -354,8 +313,8 @@ export class DemoAlbumBookComponent {
   readonly obtainedIds = input<ReadonlySet<string>>(new Set());
   /** `true` si el álbum está asociado: solo entonces se muestran estados, cantidades y acciones personales. */
   readonly isEditable = input(true);
-  /** + / − sobre los repetidos. */
-  readonly quantityChange = output<QuantityChange>();
+  /** Cambio pendiente por cromo (mismo dato que la vista de fichas). */
+  readonly pendingOf = input<(id: string) => { readonly name: string; readonly color: string } | undefined>(() => undefined);
   /** ✓: lo tengo (o recibido). */
   readonly owned = output<string>();
   /** ✕: me falta (o quitar del cambio). */
@@ -378,6 +337,11 @@ export class DemoAlbumBookComponent {
 
   isObtained(id: string): boolean {
     return this.obtainedIds().has(id);
+  }
+
+  stateOf(id: string): 'missing' | 'owned' | 'obtained' {
+    if (this.isObtained(id)) return 'obtained';
+    return this.isOwned(id) ? 'owned' : 'missing';
   }
 
   stateLabel(id: string): string {
