@@ -10,6 +10,7 @@ export type UiStateKind = 'loading' | 'empty' | 'error' | 'success';
       [attr.data-state]="kind()"
       [attr.role]="kind() === 'error' ? 'alert' : 'status'"
       [attr.aria-live]="kind() === 'error' ? 'assertive' : 'polite'"
+      aria-atomic="true"
     >
       {{ message() }}
     </p>

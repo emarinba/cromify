@@ -6,7 +6,7 @@ import { RouterOutlet } from '@angular/router';
   standalone: true,
   imports: [RouterOutlet],
   template: `
-    <main>
+    <main id="main-content" tabindex="-1">
       <h1>Zona pública</h1>
       <router-outlet />
     </main>

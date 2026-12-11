@@ -1,0 +1,411 @@
+import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { demoAlbums } from './demo-albums';
+import { DemoCollectionStore, DemoTrade } from './demo-collection-store';
+import { DemoSticker, getDemoAlbumContent } from './demo-stickers';
+
+interface ItemView {
+  readonly id: string;
+  readonly sticker: DemoSticker | undefined;
+}
+
+interface TradeView {
+  readonly trade: DemoTrade;
+  readonly pending: readonly ItemView[];
+  readonly received: readonly ItemView[];
+  readonly total: number;
+}
+
+interface AlbumGroup {
+  readonly albumId: string;
+  readonly title: string;
+  readonly active: readonly TradeView[];
+  readonly done: readonly TradeView[];
+}
+
+/**
+ * Cambios pendientes: botón + panel modal. Con `albumId` muestra solo los de ese álbum («Cambios de este álbum»);
+ * sin él, todos agrupados por álbum («Cambios en marcha»). Ambos usan los mismos datos y operaciones del store.
+ * Aquí se consulta y se confirma la recepción de los cromos «Conseguidos»; marcarlos se hace desde la colección.
+ */
+@Component({
+  selector: 'app-demo-trades',
+  standalone: true,
+  template: `
+    <button type="button" class="open" (click)="show()">
+      {{ label() }}
+      <span class="badge" [attr.title]="badgeText()" [attr.aria-label]="badgeText()">{{ pendingTotal() }}</span>
+    </button>
+
+    <dialog #dialog class="panel" [attr.aria-labelledby]="headingId" (click)="backdrop($event)">
+      <div class="inner">
+        <div class="head">
+          <h3 [id]="headingId">{{ label() }}</h3>
+          <button type="button" class="close" (click)="hide()">Cerrar</button>
+        </div>
+
+        @if (message(); as current) {
+          <p class="message" role="status">{{ current }}</p>
+        }
+
+        @if (groups().length === 0) {
+          <p class="empty">No hay cambios en marcha.</p>
+        }
+
+        @for (group of groups(); track group.albumId) {
+          <section class="group" [attr.aria-label]="group.title">
+            @if (!albumId()) {
+              <h4>{{ group.title }}</h4>
+            }
+            @for (view of group.active; track view.trade.id) {
+              <article class="trade" [style.--trade]="view.trade.color">
+                <header>
+                  <h5>
+                    <span class="dot" aria-hidden="true"></span>
+                    {{ view.trade.name }}
+                  </h5>
+                  <p class="count">{{ view.pending.length }} por recibir de {{ view.total }}</p>
+                  @if (view.pending.length > 1) {
+                    <button type="button" class="primary" (click)="receiveAll(view.trade)">Marcar todo como recibido</button>
+                  }
+                </header>
+                @if (view.total === 0) {
+                  <p class="empty">Todavía no hay cromos en este cambio.</p>
+                }
+                <ul>
+                  @for (item of view.pending; track item.id) {
+                    <li>
+                      <span class="what">
+                        <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
+                      </span>
+                      <span class="status">Conseguido</span>
+                      <button
+                        type="button"
+                        (click)="receive(view.trade.id, item.id)"
+                        [attr.aria-label]="'Marcar como recibido ' + item.sticker?.title + ' de ' + view.trade.name"
+                      >
+                        Recibido
+                      </button>
+                      <button
+                        type="button"
+                        class="remove"
+                        (click)="remove(view.trade.id, item.id)"
+                        [attr.aria-label]="'Quitar de este cambio ' + item.sticker?.title + ' (' + view.trade.name + ')'"
+                      >
+                        Quitar de este cambio
+                      </button>
+                    </li>
+                  }
+                  @for (item of view.received; track item.id) {
+                    <li class="done">
+                      <span class="what">
+                        <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
+                      </span>
+                      <span class="status">✓ Recibido</span>
+                    </li>
+                  }
+                </ul>
+              </article>
+            }
+            @if (group.done.length > 0) {
+              <details class="finished">
+                <summary>Completados ({{ group.done.length }})</summary>
+                @for (view of group.done; track view.trade.id) {
+                  <p class="finished-item" [style.--trade]="view.trade.color">
+                    <span class="dot" aria-hidden="true"></span>
+                    {{ view.trade.name }} · {{ view.total }} cromos recibidos
+                  </p>
+                }
+              </details>
+            }
+          </section>
+        }
+      </div>
+    </dialog>
+  `,
+  styles: [
+    `
+      :host {
+        display: inline-block;
+      }
+
+      button {
+        min-height: 2.75rem;
+        padding: 0 1rem;
+        font: inherit;
+        color: #202124;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: #fff;
+        border: 1px solid #5f6368;
+        border-radius: 999px;
+      }
+
+      .primary {
+        color: #fff;
+        background: #1a3d7c;
+        border-color: #1a3d7c;
+      }
+
+      .badge {
+        display: inline-block;
+        min-width: 1.5rem;
+        margin-inline-start: 0.375rem;
+        padding: 0 0.375rem;
+        font-size: 0.875rem;
+        text-align: center;
+        background: #e8eaed;
+        border-radius: 999px;
+      }
+
+      .panel {
+        width: min(42rem, calc(100vw - 1rem));
+        max-height: calc(100dvh - 1rem);
+        padding: 0;
+        color: #202124;
+        border: 1px solid #5f6368;
+        border-radius: 0.75rem;
+      }
+
+      .inner {
+        padding: 1rem;
+      }
+
+      .panel::backdrop {
+        background: rgba(0, 0, 0, 0.5);
+      }
+
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+
+      .head h3 {
+        margin: 0;
+      }
+
+      .new {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 0.5rem;
+        margin-block: 1rem;
+      }
+
+      .new label {
+        display: flex;
+        flex: 1 1 12rem;
+        flex-direction: column;
+        gap: 0.25rem;
+        font-weight: 600;
+      }
+
+      .new input {
+        min-height: 2.75rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        border: 1px solid #5f6368;
+        border-radius: 0.375rem;
+      }
+
+      .empty {
+        color: #3c4043;
+      }
+
+      .group h4 {
+        margin: 1.25rem 0 0.5rem;
+      }
+
+      .trade {
+        margin-block: 0.75rem;
+        padding: 0.75rem;
+        border: 1px solid #bdc1c6;
+        border-inline-start: 8px solid var(--trade);
+        border-radius: 0.5rem;
+      }
+
+      .trade header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1rem;
+      }
+
+      .trade h5 {
+        flex: 1 1 8rem;
+        margin: 0;
+        font-size: 1.0625rem;
+      }
+
+      .dot {
+        display: inline-block;
+        width: 0.75rem;
+        height: 0.75rem;
+        margin-inline-end: 0.25rem;
+        background: var(--trade);
+        border-radius: 50%;
+      }
+
+      .count {
+        margin: 0;
+        color: #3c4043;
+      }
+
+      .part {
+        margin-block-start: 0.75rem;
+      }
+
+      .part h6 {
+        margin: 0 0 0.25rem;
+        font-size: 0.9375rem;
+      }
+
+      .trade ul {
+        margin: 0.5rem 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .trade li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        padding-block: 0.25rem;
+        border-block-start: 1px solid #e8eaed;
+      }
+
+      .what {
+        flex: 1 1 8rem;
+        overflow-wrap: anywhere;
+      }
+
+      .status {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+
+      .warn {
+        color: #c5221f;
+      }
+
+      .message {
+        padding: 0.5rem 0.75rem;
+        font-weight: 600;
+        background: #fff1cc;
+        border-radius: 0.375rem;
+      }
+
+      .new select {
+        min-height: 2.75rem;
+        padding: 0 0.5rem;
+        font: inherit;
+        border: 1px solid #5f6368;
+        border-radius: 0.375rem;
+      }
+
+      .done {
+        color: #3c4043;
+      }
+
+      .finished {
+        margin-block-start: 0.75rem;
+      }
+
+      .finished-item {
+        margin: 0.25rem 0;
+      }
+    `
+  ]
+})
+export class DemoTradesComponent {
+  protected readonly store = inject(DemoCollectionStore);
+  /** Si se indica, solo se muestran los intercambios de ese álbum. */
+  readonly albumId = input<string | null>(null);
+  readonly label = input('Cambios en marcha');
+
+  private static counter = 0;
+  protected readonly headingId = `trades-heading-${DemoTradesComponent.counter++}`;
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly opener = signal<HTMLElement | null>(null);
+  protected readonly message = signal<string | null>(null);
+
+  private readonly scoped = computed(() => {
+    const id = this.albumId();
+    return this.store.trades().filter((trade) => !id || trade.albumId === id);
+  });
+
+  protected readonly pendingTotal = computed(() =>
+    this.scoped().reduce((sum, trade) => sum + trade.items.filter((item) => item.status === 'pending').length, 0)
+  );
+  protected readonly doneTotal = computed(() =>
+    this.scoped().reduce((sum, trade) => sum + trade.items.filter((item) => item.status === 'received').length, 0)
+  );
+
+  /** Qué cuenta la insignia: cromos conseguidos pendientes de recibir, del álbum o de todos. */
+  protected badgeText(): string {
+    const n = this.pendingTotal();
+    return `${n} ${n === 1 ? 'cromo conseguido pendiente' : 'cromos conseguidos pendientes'} de recibir ${
+      this.albumId() ? 'en este álbum' : 'en todos los álbumes'
+    }`;
+  }
+
+  protected readonly groups = computed<readonly AlbumGroup[]>(() => {
+    const scopedId = this.albumId();
+    const trades = this.scoped();
+    const albums = scopedId ? demoAlbums.filter((album) => album.id === scopedId) : demoAlbums;
+    return albums
+      .map((album) => {
+        const stickers = new Map(getDemoAlbumContent(album.id).stickers.map((sticker) => [sticker.id, sticker]));
+        const views = trades
+          .filter((trade) => trade.albumId === album.id)
+          .map<TradeView>((trade) => {
+            const lookup = (status: 'pending' | 'received'): ItemView[] =>
+              trade.items
+                .filter((item) => item.status === status)
+                .map((item) => ({ id: item.id, sticker: stickers.get(item.stickerId) }));
+            const pending = lookup('pending');
+            return { trade, pending, received: lookup('received'), total: trade.items.length };
+          });
+        return {
+          albumId: album.id,
+          title: album.title,
+          active: views.filter((view) => view.pending.length > 0 || view.total === 0),
+          done: views.filter((view) => view.pending.length === 0 && view.total > 0)
+        };
+      })
+      .filter((group) => group.active.length > 0 || group.done.length > 0);
+  });
+
+  protected receive(tradeId: string, itemId: string): void {
+    this.message.set(null);
+    this.store.receiveItem(tradeId, itemId);
+  }
+
+  protected receiveAll(trade: DemoTrade): void {
+    const result = this.store.receiveAll(trade.id);
+    this.message.set(`${trade.name}: ${result.completed} ${result.completed === 1 ? 'cromo recibido' : 'cromos recibidos'}.`);
+  }
+
+  protected remove(tradeId: string, itemId: string): void {
+    this.message.set(null);
+    this.store.removePendingItem(tradeId, itemId);
+  }
+
+  show(): void {
+    this.message.set(null);
+    this.opener.set(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    this.dialog().nativeElement.showModal();
+  }
+
+  hide(): void {
+    this.dialog().nativeElement.close();
+    this.opener()?.focus();
+  }
+
+  /** Un clic en el fondo (fuera del contenido) cierra el panel. */
+  backdrop(event: MouseEvent): void {
+    if (event.target === this.dialog().nativeElement) this.hide();
+  }
+}

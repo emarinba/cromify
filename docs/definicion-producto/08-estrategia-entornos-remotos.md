@@ -19,12 +19,31 @@ El repositorio de Cromify está actualmente en GitHub como repositorio público.
 - **Aprobado:** Angular moderno + TypeScript; Copilot edita archivos fuente desde VS Code en el Mac; los cambios se suben a GitHub; Vercel instala dependencias, compila Angular y despliega Previews. No se instala ni ejecuta Node.js, npm, Angular CLI ni herramientas de compilación en el Mac. El presupuesto autorizado para la primera versión es **0 €**.
 - **Flujo habitual:** Vercel Hobby para las Previews y la demo estable en la rama `demo` con URL gratuita, solo mientras el uso cumpla sus condiciones personales y no comerciales. No se compra dominio ni se contratan planes o servicios de pago.
 - **Codespaces opcional:** el propietario podrá configurarlo y utilizarlo puntualmente por su cuenta dentro de su cuota gratuita personal. No es requisito para desarrollar, compilar, probar ni cerrar F2-02; esta propuesta no lo crea ni configura.
-- **Pendiente:** preparar Vercel Preview dentro de las condiciones gratuitas, verificar elegibilidad y cuotas, y definir controles de acceso y servicios de datos no productivos sin coste. Cualquier inversión futura requiere autorización expresa del propietario.
+- **Estado F2-08 (Vercel verificado 2026-12-04; decisión de backend actualizada 2026-12-09):** Vercel está conectado a GitHub; `main` genera Production y `develop` genera Preview. La Preview de `cromify-app` está `Ready` y el propietario ha comprobado `/`, `/private` y `/administration`, con acceso directo y recarga. La PR #25 de `develop` hacia `main` sigue abierta y sin mergear; el bot publicó deployments `Ready` y enlaces Preview de `cromify` y `cromify-app` correspondientes a `develop`, no deployments exclusivos de la PR. Supabase Free está aprobado como backend de V1, pero todavía no hay integración; quedan pendientes las condiciones operativas de F2-04 y la autorización para configurar el servicio.
 - **Automatización adicional:** GitHub Actions puede evaluarse en F2-07 para chequeos automatizados, pero no sustituye el flujo habitual de build/Preview en Vercel ni es requisito para completar F2-02.
-- **Backend:** no seleccionado. Supabase y las alternativas se evalúan exclusivamente en F2-04. La persistencia real y el aislamiento de servicios que dependan del backend esperan esa decisión.
-- **Fuera de esta propuesta:** crear cuentas, proyectos, Codespaces, workflows, variables, servicios, despliegues o infraestructura; implementar código o configurar CI. Tampoco se autoriza actualizar planes ni habilitar facturación.
+- **Backend:** Supabase Free está aprobado para V1. La elección de proveedor quedó resuelta en F2-04; siguen pendientes la autenticación concreta, el correo a usuarios públicos y las copias y recuperación de base de datos y Storage. La integración y persistencia esperan que se resuelvan esas condiciones y exista autorización para configurar el servicio.
+- **Fuera de alcance:** crear otros proyectos, Codespaces, workflows, variables o servicios; implementar código o configurar CI. Tampoco se autoriza actualizar planes ni habilitar facturación.
 
-Node.js 26 LTS es la recomendación de runtime del documento de arquitectura frontend, no una versión ya fijada. La versión concreta y sus parches se revalidarán al iniciar F2-02. Node.js, npm, Angular CLI y el compilador se ejecutarán en el entorno remoto de construcción de Vercel; Codespaces es una opción separada y opcional, nunca un requisito del flujo acordado.
+Node.js 26 LTS es la recomendación de runtime del documento de arquitectura frontend, no una versión ya fijada. La versión concreta y sus parches se revisarán cuando corresponda, antes de actualizar la configuración del runtime. Node.js, npm, Angular CLI y el compilador se ejecutarán en el entorno remoto de construcción de Vercel; Codespaces es una opción separada y opcional, nunca un requisito del flujo acordado.
+
+## Estado comprobado de F2-08
+
+| Ajuste o comprobación | Estado |
+|---|---|
+| Proyecto Vercel | `cromify-app` |
+| Repositorio conectado | `emarinba/cromify` |
+| Integración Git | Vercel está conectado a GitHub. |
+| Root Directory | `frontend` |
+| Framework Preset | Angular |
+| Build Command | `npm run build` |
+| Output Directory | `dist/cromify-frontend/browser` |
+| Rama de producción | `main` genera Production. |
+| Rama de Preview | `develop` genera Preview automáticamente. |
+| Estado y enlaces de Preview | La Preview de `cromify-app` está `Ready`. En la [PR #25](https://github.com/emarinba/cromify/pull/25), el bot publicó deployments `Ready` y enlaces de rama para [cromify](https://cromify-git-develop-emarinbas-projects.vercel.app) y [cromify-app](https://cromify-app-git-develop-emarinbas-projects.vercel.app); ambos corresponden a `develop`. |
+| Rutas verificadas | En la Preview de `cromify-app`, `/`, `/private` y `/administration` se probaron con acceso directo y recarga. |
+| PR de comprobación | La PR #25 va de `develop` hacia `main`, permanece abierta y no está mergeada. Sus enlaces Vercel apuntan a deployments de `develop`; no se afirma que sean deployments exclusivos de la PR. |
+| Backend | Supabase Free está aprobado para V1, pero aún no está integrado. La autenticación concreta, el correo público y las copias y recuperación de base de datos y Storage siguen pendientes en F2-04. |
+| Pendiente | No se ha comprobado ni se requiere un deployment exclusivo de PR. La integración con backend y la persistencia siguen fuera de alcance hasta resolver las condiciones operativas pendientes y obtener autorización para configurar el servicio. |
 
 ## Recomendación ejecutiva
 
@@ -32,9 +51,9 @@ El flujo habitual autorizado dentro del presupuesto de **0 €** es:
 
 1. **Edición de fuentes:** Copilot modifica los archivos fuente desde VS Code en el Mac. No se instalan ni ejecutan Node.js, npm, Angular CLI, dependencias ni herramientas de compilación localmente.
 2. **Sincronización:** se suben los cambios a GitHub mediante el flujo de revisión aprobado.
-3. **Build y Preview:** Vercel Hobby instala dependencias, compila Angular y despliega una Preview accesible por URL, solo mientras el uso cumpla las condiciones personales y no comerciales del plan.
+3. **Build y Preview:** el proyecto `cromify-app` está configurado para instalar dependencias y compilar Angular desde `frontend/`, con Angular Preset y `npm run build`. `main` genera Production y `develop` genera Preview. La Preview de `cromify-app` está `Ready`. Los deployments y enlaces que Vercel publicó en la PR #25 corresponden a `develop`, no a deployments exclusivos de la PR.
 4. **Diagnóstico:** los fallos de build se identifican en los logs de Vercel y se corrigen con Copilot mediante cambios de fuente y una nueva subida a GitHub.
-5. **Verificación manual:** el propietario prueba las URLs de Preview en navegador, ordenador y móvil. La comprobación de Preview se realiza cuando F2-08 la haya preparado.
+5. **Verificación manual:** el propietario ha probado en la Preview de `cromify-app` las rutas `/`, `/private` y `/administration`, incluidas la entrada directa y la recarga.
 6. **Codespaces opcional:** el propietario puede configurarlo y usarlo puntualmente por su cuenta dentro de la cuota gratuita personal. No es requisito para el desarrollo habitual, build, pruebas ni cierre de F2-02. No crear ni configurar Codespaces como parte de esta planificación.
 
 El **coste autorizado actualmente es 0 €**. Los planes gratuitos tienen límites de cuota, uso y elegibilidad; no se autoriza superar esos límites mediante facturación. Si una cuota gratuita resulta insuficiente, una función requiere un plan de pago o el uso deja de cumplir las condiciones del plan, se detiene esa parte y se solicita autorización. Nunca se actualiza un plan ni se habilita facturación por iniciativa propia. Cualquier posible inversión futura requiere una decisión expresa del propietario.
@@ -59,18 +78,18 @@ Codespaces ofrece VS Code para navegador, pero es una opción independiente y op
 |---|---|---|---|
 | **GitHub Actions (posible CI de F2-07)** | Workflows versionados en `.github/workflows`; jobs pueden ejecutar análisis, tipos y pruebas en runners remotos y publicar checks junto a la PR. No es el flujo habitual de instalación/build/Preview de F2-02, que corresponde a Vercel. | Para repositorios públicos, los runners estándar hospedados son gratuitos e ilimitados según GitHub. Esta gratuidad es la única autorizada: no usar runners mayores o de pago. Si cambia la visibilidad o alguna función/almacenamiento implica cargos, detener esa parte y pedir autorización, sin habilitar facturación. | F2-07 decidirá si hacen falta chequeos adicionales en Actions y cuáles caben en 0 €. No configurarlo como parte de F2-02 ni duplicar el build de Vercel sin necesidad aprobada. |
 | **CircleCI** | CI SaaS que puede conectarse a GitHub y ejecutar jobs remotos con estados/resultados asociados al repositorio. Requiere integrar una segunda plataforma, permisos y configuración de credenciales/contextos. | Página oficial consultada: plan Free de $0, hasta 5 usuarios activos, 30.000 créditos/mes, 1 GB de red y 2 GB de almacenamiento. El consumo depende de clase de recursos y duración; la página anuncia Performance desde $15/mes y uso por créditos. Verificar plan y precios antes de contratar. | Alternativa técnicamente viable, pero duplica administración y billing frente a Actions. No se justifica mientras GitHub Actions cubra las pruebas de Angular. |
-| **Vercel como build y Preview habitual de F2-02** | Al recibir cambios de GitHub, Vercel instala dependencias, compila Angular y despliega la Preview; publica el resultado y los logs para diagnóstico. El propietario revisa la URL desde el navegador. | Es la plataforma aprobada para la aplicación y las previews. No exige ejecutar toolchain en el Mac. La configuración de la integración corresponde a F2-08. | Usar Hobby solo mientras el uso cumpla sus condiciones y se mantenga en 0 €. Si se alcanza una cuota, se requiere una función de pago o el uso deja de ser elegible, detener el flujo y pedir autorización; no actualizar el plan ni habilitar facturación. |
+| **Vercel como build y Preview habitual** | El proyecto `cromify-app` está conectado a `emarinba/cromify`; usa Root Directory `frontend`, `npm run build` y Output Directory `dist/cromify-frontend/browser`. `main` genera Production y `develop` Preview. | La Preview de `cromify-app` está `Ready`; el propietario verificó sus tres rutas base por acceso directo y recarga. El bot publicó en la PR #25 enlaces de deployments `Ready` de `cromify` y `cromify-app` correspondientes a `develop`, no exclusivos de la PR. | Usar Hobby solo mientras el uso cumpla sus condiciones y se mantenga en 0 €. Si se alcanza una cuota, se requiere una función de pago o el uso deja de ser elegible, detener el flujo y pedir autorización; no actualizar el plan ni habilitar facturación. |
 
 ### Secuencia sugerida de un cambio
 
 1. Copilot modifica los archivos fuente desde VS Code en el Mac. No se ejecutan comandos de build ni herramientas Angular localmente.
 2. Se suben los cambios a GitHub mediante el flujo de revisión aprobado.
-3. Vercel instala las dependencias, compila Angular y despliega una Preview cuando F2-08 haya configurado la integración. Los fallos se diagnostican en los logs de Vercel y se corrigen con Copilot; los nuevos cambios se vuelven a subir a GitHub.
-4. El propietario prueba la URL de Preview desde el navegador en ordenador y móvil. La verificación por URL espera a que F2-08 esté preparada.
+3. Vercel está configurado para instalar dependencias y compilar desde `frontend/`. La Preview de `cromify-app` y los deployments de ambos proyectos publicados por el bot en la PR #25 aparecen `Ready`; esos enlaces corresponden a `develop`.
+4. El propietario ha comprobado en la Preview de `cromify-app` las rutas `/`, `/private` y `/administration` por acceso directo y recarga. La PR #25 no está mergeada y no se presenta como origen de un deployment exclusivo de PR.
 5. Si se aprueban chequeos automatizados adicionales, se ejecutan remotamente según F2-07 y solo con uso gratuito. Codespaces puede configurarse opcionalmente por el propietario; no es necesario para ninguna de estas etapas.
 6. La rama `demo` puede actualizar su URL gratuita de Preview; no se compra dominio. Producción permanece separada. Si cualquier paso requiere gasto o deja de ser elegible para Hobby, detenerlo y pedir autorización.
 
-Los fixtures y datos de pruebas son sintéticos. La integración con persistencia y pruebas que necesiten un proveedor se condicionan a F2-04 y autorización. F2-02 no exige instalar ni ejecutar herramienta de pruebas o compilación en el Mac, ni requiere Codespaces para cerrar la Issue.
+Los fixtures y datos de pruebas son sintéticos. Aunque Supabase Free está aprobado, la integración con persistencia y las pruebas que necesiten un proveedor se condicionan a resolver las tareas operativas pendientes de F2-04 y obtener autorización para configurar el servicio. F2-02 no exige instalar ni ejecutar herramienta de pruebas o compilación en el Mac, ni requiere Codespaces para cerrar la Issue.
 
 ## 3. Previews, demo estable y producción en Vercel
 
@@ -79,12 +98,12 @@ Vercel ofrece tres ambientes base: Local, Preview y Production. La opción Local
 | Destino | Propuesta | URL/duración | Datos y credenciales |
 |---|---|---|---|
 | **Preview temporal** | Preview generado desde cada PR/commit para revisión de ese cambio. | URL específica del deployment; se conservan según la política de retención. | Variables Preview propias y servicios no productivos. Las URLs generadas son públicas por defecto salvo que se configure Deployment Protection. No exponer datos personales ni secretos de producción. |
-| **Demo estable** | Rama protegida `demo` asignada a una rama de Preview. Cada actualización reemplaza la versión servida en la URL estable. Mantener el despliegue separado de las URLs efímeras de PR y de la URL de producción. | URL gratuita de Preview asociada a la rama `demo`; no comprar dominio. | Variables específicas de la rama y dataset sintético reiniciable. Si hay persistencia, F2-04 debe evaluar una opción sin coste y aislada; si no es posible sin cargos, no activar persistencia/demo integrada. |
+| **Demo estable** | Rama protegida `demo` asignada a una rama de Preview. Cada actualización reemplaza la versión servida en la URL estable. Mantener el despliegue separado de las URLs efímeras de PR y de la URL de producción. | URL gratuita de Preview asociada a la rama `demo`; no comprar dominio. | Variables específicas de la rama y dataset sintético reiniciable. Supabase Free está aprobado, pero cualquier persistencia para la demo espera resolver las condiciones operativas pendientes y obtener autorización; si no es posible sin cargos, no activarla. |
 | **Producción** | Solo el deployment de la rama de producción, con una URL pública disponible sin coste. No usarlo para QA, demo o pruebas. | URL de Vercel disponible en Hobby; no comprar dominio. Publicación mediante proceso de release aprobado. | Credenciales y datos reales exclusivos. Nunca se comparten con previews, demo o tests. Si su uso no es elegible para Hobby sin cargos, no publicar. |
 
 Vercel documenta que el URL de rama apunta al deployment más reciente de esa rama y permanece estable entre pushes. Se propone usar esa URL gratuita de Preview para `demo`, sin comprar dominio. Las Custom Environments con nombre propio son de Pro/Enterprise y quedan descartadas bajo el presupuesto actual. La rama `demo` no equivale a aislamiento completo por proyecto/entorno; no se conectará a servicios con cargos ni a producción.
 
-**Riesgo de primer deployment:** Vercel considera el primer deployment de un proyecto como Production incluso si parte de otra rama o se invoca como preview. Cuando se autorice una configuración futura, debe evitarse el aprovisionamiento accidental de una publicación de producción o asignación temprana de un dominio. Esta propuesta no crea ningún proyecto ni deployment.
+**Riesgo de primer deployment:** Vercel considera el primer deployment de un proyecto como Production incluso si parte de otra rama o se invoca como preview. `cromify-app` ya está creado; para este proyecto se ha comprobado que `main` genera Production y `develop` genera Preview. La advertencia sigue aplicando a futuros proyectos.
 
 ### Coste y límites de Vercel consultados
 
@@ -99,13 +118,13 @@ Vercel documenta que el URL de rama apunta al deployment más reciente de esa ra
 | Entorno | Dónde corre el trabajo | Propósito | Separación requerida |
 |---|---|---|---|
 | **Edición de fuentes (habitual)** | Copilot en VS Code en el Mac, limitado a editar archivos fuente. | Crear/modificar los shells y subir cambios a GitHub. | No instalar ni ejecutar Node.js, npm, Angular CLI, dependencias o build tools en el Mac. No usar StackBlitz/WebContainers. |
-| **Construcción y Preview (habitual)** | Vercel Hobby instala dependencias, compila Angular y despliega Preview desde los cambios subidos a GitHub, cuando F2-08 esté preparado. | Logs de build para diagnosticar fallos; el propietario revisa la URL desde el navegador en ordenador y móvil. | Solo si el uso cumple las condiciones personales y no comerciales de Hobby y permanece en 0 €. Si no, detener el flujo; no actualizar ni habilitar facturación. |
+| **Construcción y Preview (habitual)** | `cromify-app` usa Root Directory `frontend`, Angular, `npm run build` y Output Directory `dist/cromify-frontend/browser`; `main` genera Production y `develop` Preview. | La Preview está `Ready`; el propietario verificó `/`, `/private` y `/administration` por acceso directo y recarga. Los enlaces publicados por Vercel en la PR #25 corresponden a `develop`, no a deployments exclusivos de la PR. | Solo si el uso cumple las condiciones personales y no comerciales de Hobby y permanece en 0 €. Si no, detener el flujo; no actualizar ni habilitar facturación. |
 | **Codespaces (opcional)** | Entorno remoto de desarrollo que el propietario puede configurar y utilizar puntualmente por su cuenta. | No forma parte del ciclo habitual ni bloquea F2-02. | Solo dentro de la cuota gratuita personal; no es requisito para editar, compilar, probar o cerrar F2-02. |
 | **Pruebas automatizadas adicionales** | Acciones remotas que se decidan posteriormente en F2-07; GitHub Actions es una opción si mantiene coste cero. | Chequeos separados de la instalación/build/Preview de Vercel; no duplicarlos sin necesidad aprobada. | Runners estándar gratuitos para repositorio público únicamente; detener si genera o puede generar cargos. |
 | **Demo estable** | Vercel Hobby Preview asociada a rama persistente `demo`. | URL gratuita y duradera para mostrar una versión controlada, no ligada a una PR efímera. | No comprar dominio. URL/variables y dataset separados de PR Preview y producción; no usar backend productivo ni servicios que generen cargos. |
 | **Producción** | Vercel Production, solo con autorización de publicación y dentro de Hobby elegible. | Servicio público real, con URL de Vercel sin coste; no comprar dominio. | Entorno, datos y credenciales exclusivos. Si requiere pagos o el uso no es elegible para Hobby, detener publicación/servicio y pedir autorización; no actualizar plan. |
 
-Los términos “aislamiento de servicios” no obligan a elegir un proveedor de backend en esta Issue. F2-04 debe evaluar opciones que permitan comenzar sin coste y que no generen cargos por consumo. No activar servicios facturables ni habilitar facturación. Si no existe opción adecuada a coste cero, aplazar persistencia e integración hasta una decisión expresa del propietario.
+Los términos “aislamiento de servicios” no obligan a elegir un proveedor de backend en esta Issue. Supabase Free ya está aprobado en F2-04; siguen pendientes sus condiciones operativas y la autorización para configurar el servicio. No activar servicios facturables ni habilitar facturación. Si la integración y la persistencia no pueden mantenerse a coste cero, aplazarlas hasta una decisión expresa del propietario.
 
 ## 5. Ventajas, inconvenientes y riesgos de la combinación propuesta
 
@@ -128,7 +147,7 @@ Los términos “aislamiento de servicios” no obligan a elegir un proveedor de
 - La automatización de Actions, si se aprueba en F2-07, puede duplicar trabajos que Vercel ya realiza y consumir cuota; no es necesaria para el flujo habitual de F2-02.
 - Vercel Preview es públicamente accesible por defecto si no se activa protección. Los datos deben ser sintéticos incluso si la URL parece difícil de adivinar.
 - Una rama de demo bajo Preview comparte proyecto y categoría de entorno con previews temporales; las variables por rama permiten separación de configuración, pero no aislamiento total. Un Custom Environment o proyecto separado puede requerir pago y queda excluido bajo el presupuesto actual.
-- Sin un backend aprobado, pruebas de persistencia y demo con datos compartidos quedan pendientes; F2-04 debe evaluar alternativas que permitan empezar sin coste, y no activar ningún servicio que pueda generar cargos.
+- Aunque Supabase Free está aprobado, las pruebas de persistencia y la demo con datos compartidos quedan pendientes hasta resolver las condiciones operativas de F2-04 y recibir autorización para configurar el servicio; no activar servicios que puedan generar cargos.
 
 ### Riesgos y controles a decidir
 
@@ -141,20 +160,20 @@ Los términos “aislamiento de servicios” no obligan a elegir un proveedor de
 | URL de Preview compartida fuera del equipo. | No poner datos sensibles; elegir Vercel Deployment Protection si el acceso debe restringirse, comprobando plan y experiencia de autenticación. |
 | Pull request no confiable intentando acceder a secretos del workflow. | Proteger eventos/permisos de Actions; no exponer secrets de entorno a workflows de forks o PR no confiables; configurar los checks y permisos tras revisión de seguridad. |
 | Primer deployment de Vercel se crea como Production. | Planificar cuidadosamente las ramas y verificar el ambiente antes de publicar; no comprar ni asociar un dominio. |
-| Dependencia accidental del backend aún no seleccionado. | Empezar con fixtures/mocks; bloquear persistencia/integración hasta F2-04. |
+| Dependencia accidental de una integración de backend todavía no autorizada. | Empezar con fixtures/mocks; bloquear persistencia e integración real hasta resolver las condiciones operativas pendientes de F2-04 y recibir autorización para configurar el servicio. |
 
 ## 6. Flujo aprobado y aspectos operativos por concretar
 
 El propietario ya ha aprobado el **presupuesto de 0 €** y las restricciones de consumo descritas en esta propuesta. No están pendientes de aprobación planes de pago: están prohibidos salvo autorización expresa posterior.
 
 1. **Edición habitual:** Copilot trabaja sobre archivos fuente desde VS Code en el Mac; no se instalan ni ejecutan runtimes, dependencias o herramientas de compilación en ese equipo.
-2. **Build y Preview:** Vercel instala dependencias, compila y despliega Preview desde cambios subidos a GitHub cuando F2-08 esté preparado. El propietario revisa las URLs de Preview en ordenador y móvil; los fallos se diagnostican mediante logs de Vercel y se corrigen con Copilot.
+2. **Build y Preview:** Vercel está conectado a GitHub; `main` genera Production y `develop` Preview. La Preview de `cromify-app` está `Ready` y sus tres rutas base se probaron con acceso directo y recarga. La PR #25 sigue abierta y sin mergear; el bot publicó enlaces de deployments `Ready` para ambos proyectos, correspondientes a `develop`, no exclusivos de la PR.
 3. **Codespaces:** herramienta opcional que el propietario podrá configurar y utilizar puntualmente por su cuenta, dentro de la cuota gratuita personal. No se crea ni configura para F2-02 y no es requisito para cerrar la Issue.
 4. **StackBlitz:** excluido del flujo previsto.
-5. **Runtime remoto:** Node.js 26 LTS es la línea recomendada; revalidar versión/parches al comenzar F2-02. La ejecución de Node y Angular CLI ocurre en Vercel, no en el Mac.
+5. **Runtime remoto:** Node.js 26 LTS es la línea recomendada; revalidar versión y parches cuando corresponda, antes de actualizar la configuración del runtime. La ejecución de Node y Angular CLI ocurre en Vercel, no en el Mac.
 6. **CI:** F2-07 puede decidir chequeos adicionales en GitHub Actions, solo con runners estándar gratuitos para el repositorio público y sin consumo facturable. No es el flujo habitual de build/Preview de F2-02.
 7. **Vercel:** usar Hobby solo mientras el uso cumpla las condiciones personales y no comerciales del plan. No Pro, equipos de pago ni protecciones de pago. Si no es elegible o se requiere pagar, detener el uso afectado.
-8. **Datos/servicios:** F2-04 debe evaluar opciones de backend que permitan empezar sin coste. Mantener separación de pruebas, demo y producción; no activar servicios que puedan generar cargos.
+8. **Datos/servicios:** Supabase Free está aprobado como backend de V1. Resolver las condiciones operativas pendientes de F2-04 y mantener separación de pruebas, demo y producción; no activar servicios que puedan generar cargos ni configurar el proveedor sin autorización.
 9. **Inversiones futuras:** cualquier plan, dominio, servicio, capacidad o consumo de pago requerirá decisión expresa del propietario antes de contratarlo o habilitar facturación.
 
 ## 7. Criterios verificables para cerrar F2-03
@@ -164,18 +183,20 @@ El propietario ya ha aprobado el **presupuesto de 0 €** y las restricciones de
 - Codespaces es opcional, lo puede configurar el propietario por su cuenta y no es requisito para desarrollar, compilar, probar ni cerrar F2-02.
 - StackBlitz/WebContainers no forman parte del flujo previsto.
 - No se instalan ni ejecutan Node.js, npm, Angular CLI, dependencias ni herramientas de build en el Mac.
-- Vercel realiza la instalación, compilación Angular y despliegue de Preview desde los cambios de GitHub cuando F2-08 esté preparada; sus logs permiten diagnosticar errores y corregirlos con Copilot.
-- El propietario verifica las Previews por URL desde navegador en ordenador y móvil.
+- Vercel está conectado a GitHub; `main` genera Production y `develop` genera Preview.
+- La Preview de `cromify-app` está `Ready`; el propietario comprobó `/`, `/private` y `/administration` mediante acceso directo y recarga.
+- La PR #25 va de `develop` hacia `main`, sigue abierta y sin mergear. Vercel publicó deployments `Ready` y enlaces Preview para `cromify` y `cromify-app`; corresponden a `develop`, no a deployments exclusivos de la PR.
+- Supabase Free está aprobado, pero no hay backend integrado; la integración real y la persistencia esperan a que se resuelvan las condiciones operativas pendientes de F2-04 y exista autorización para configurar el servicio.
 - GitHub Actions usa únicamente runners estándar gratuitos mientras el repositorio sea público; si deja de aplicar la gratuidad, CI se detiene antes de generar cargos.
 - Vercel usa Hobby solo si Cromify cumple las condiciones personales y no comerciales; no se contrata Pro, no se usan servicios de pago y no se compra dominio para la demo.
 - La demo estable usa la rama `demo` y su URL gratuita de Preview.
-- F2-04 evalúa alternativas de backend que permitan comenzar sin coste y no activa servicios que puedan generar cargos.
+- F2-04 registra Supabase Free como backend aprobado para V1; siguen pendientes sus condiciones operativas y la autorización para configurar el servicio, sin activar servicios que puedan generar cargos.
 - Si una cuota gratuita es insuficiente, una función requiere pago o el uso deja de cumplir los términos del plan gratuito, se detiene esa parte y se solicita autorización al propietario. No se actualizan planes ni se habilita facturación por iniciativa propia.
 - Queda diferenciada la ejecución de edición/desarrollo, CI de compilación/pruebas, URL de Preview por cambio, demo estable y Production.
 - Previews y demo tienen política explícita de URL, datos sintéticos, credenciales y separación de Production.
 - Se identifican los escenarios bloqueados por backend/F2-04 y los que pueden ejecutarse sin servicios externos.
-- Los planes, límites, riesgos y decisiones pendientes se enlazan a documentación oficial vigente y no se presentan como proveedores aprobados.
-- No se han creado cuentas, repositorios de configuración, Codespaces, workflows, proyectos, servicios ni deployments como parte de esta definición.
+- Los planes, límites y riesgos se enlazan a documentación oficial vigente; Supabase Free figura como aprobado para V1 y las alternativas no aprobadas no se presentan como proveedores elegidos.
+- La propuesta original de F2-03 no creó cuentas, repositorios de configuración, Codespaces, workflows, proyectos, servicios ni deployments. La configuración y el despliegue actuales de `cromify-app` corresponden al trabajo posterior de F2-08; no se crean recursos adicionales como parte de esta definición.
 
 ## Fuentes oficiales consultadas
 

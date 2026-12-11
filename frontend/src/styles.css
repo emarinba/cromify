@@ -10,9 +10,28 @@
 }
 
 body {
-  min-width: 20rem;
   min-height: 100vh;
   margin: 0;
+}
+
+.skip-link {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 1;
+  padding: 0.75rem 1rem;
+  color: #fff;
+  background: #202124;
+  transform: translateY(calc(-100% - 0.5rem));
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+:focus-visible {
+  outline: 0.1875rem solid #005fcc;
+  outline-offset: 0.1875rem;
 }
 
 main {
