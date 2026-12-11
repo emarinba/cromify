@@ -31,42 +31,23 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
               @if (slot.sticker; as sticker) {
                 <div
                   class="space"
-                  [attr.data-state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
                   [style.grid-column]="slot.col + ' / span ' + slot.cols"
                   [style.grid-row]="slot.row + ' / span ' + slot.rows"
+                  [attr.data-state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
                 >
                   <app-demo-sticker-face
-                    class="compact"
                     [sticker]="sticker"
+                    [state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
+                    [interactive]="isEditable()"
+                    [compact]="true"
                     [dimmed]="isEditable() && stateOf(sticker.id) !== 'owned'"
                     [pending]="pendingOf()(sticker.id)"
+                    [extras]="extraOf(sticker.id)"
+                    (missing)="missing.emit({ stickerId: sticker.id, event: $event.event })"
+                    (owned)="owned.emit({ stickerId: sticker.id, event: $event.event })"
+                    (changeExtras)="changeExtras.emit({ stickerId: sticker.id, delta: $event.delta, event: $event.event })"
+                    (swap)="swap.emit({ stickerId: sticker.id, event: $event.event })"
                   />
-                  @if (isEditable()) {
-                    @if (extraOf(sticker.id) > 0) {
-                      <span class="extra" [attr.aria-label]="extraOf(sticker.id) + ' repetidos'">+{{ extraOf(sticker.id) }}</span>
-                    }
-                    <div class="controls">
-                      <button
-                        type="button"
-                        class="step miss"
-                        [attr.aria-pressed]="stateOf(sticker.id) === 'missing'"
-                        [attr.aria-label]="isObtained(sticker.id) ? 'Volver a «Me falta»: ' + sticker.title : 'Me falta ' + sticker.title"
-                        (click)="missing.emit(sticker.id)"
-                      >
-                        ✕
-                      </button>
-                      <span class="state">{{ stateLabel(sticker.id) }}</span>
-                      <button
-                        type="button"
-                        class="step have"
-                        [attr.aria-pressed]="stateOf(sticker.id) === 'owned'"
-                        [attr.aria-label]="isObtained(sticker.id) ? 'Recibido, lo tengo: ' + sticker.title : 'Lo tengo ' + sticker.title"
-                        (click)="owned.emit(sticker.id)"
-                      >
-                        ✓
-                      </button>
-                    </div>
-                  }
                 </div>
               } @else {
                 <div
@@ -85,7 +66,7 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
           @if (isEditable()) {
             <li><span class="key missing"></span> Me falta</li>
             <li><span class="key owned"></span> Lo tengo</li>
-            <li><span class="key incoming"></span> Conseguido (por recibir)</li>
+            <li><span class="key incoming"></span> Cambiado (por recibir)</li>
           }
           <li><span class="key blank"></span> Espacio sin cromo</li>
         </ul>
@@ -158,94 +139,13 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 
       .space {
         position: relative;
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
         min-width: 0;
         min-height: 0;
-        padding: 0.25rem;
-        color: #202124;
-        background: #fff;
-        border: 2px solid #bdc1c6;
-        border-radius: 0.5rem;
-      }
-
-      .space[data-state='missing'] {
-        background: var(--missing-bg);
-        border-color: #f0b4b1;
-      }
-
-      .space[data-state='owned'] {
-        background: var(--owned-bg);
-        border-color: #a8d5b8;
-      }
-
-      .space[data-state='obtained'] {
-        background: var(--obtained-bg);
-        border-color: var(--obtained);
-      }
-
-      .extra {
-        position: absolute;
-        inset-block-start: 0.25rem;
-        inset-inline-end: 0.25rem;
-        padding: 0 0.375rem;
-        font-size: 0.75rem;
-        font-weight: 800;
-        color: #fff;
-        background: var(--owned);
-        border-radius: 999px;
       }
 
       .blank {
         background: repeating-linear-gradient(135deg, transparent 0 7px, rgba(201, 194, 173, 0.45) 7px 8px);
         border-radius: 0.25rem;
-      }
-
-      .controls {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.25rem;
-        flex: 0 0 auto;
-      }
-
-      .state {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-align: center;
-      }
-
-      .step {
-        width: 2.75rem;
-        height: 2.25rem;
-        padding: 0;
-        font: inherit;
-        font-size: 1.125rem;
-        line-height: 1;
-        color: #fff;
-        cursor: pointer;
-        touch-action: manipulation;
-        border: 0;
-        border-radius: 0.375rem;
-        opacity: 0.35;
-      }
-
-      .step[aria-pressed='true'] {
-        opacity: 1;
-      }
-
-      .step:hover,
-      .step:focus-visible {
-        opacity: 0.8;
-      }
-
-      .step.miss {
-        background: var(--missing);
-      }
-
-      .step.have {
-        background: var(--owned);
       }
 
       .folio {
@@ -316,9 +216,13 @@ export class DemoAlbumBookComponent {
   /** Cambio pendiente por cromo (mismo dato que la vista de fichas). */
   readonly pendingOf = input<(id: string) => { readonly name: string; readonly color: string } | undefined>(() => undefined);
   /** ✓: lo tengo (o recibido). */
-  readonly owned = output<string>();
+  readonly owned = output<{ stickerId: string; event: Event }>();
   /** ✕: me falta (o quitar del cambio). */
-  readonly missing = output<string>();
+  readonly missing = output<{ stickerId: string; event: Event }>();
+  /** Cambiar cantidad de repetidos. */
+  readonly changeExtras = output<{ stickerId: string; delta: 1 | -1; event: Event }>();
+  /** Registrar cromo como cambiado. */
+  readonly swap = output<{ stickerId: string; event: Event }>();
 
   readonly index = signal(0);
   readonly page = computed(() => this.pages()[Math.min(this.index(), this.pages().length - 1)]);
@@ -345,7 +249,7 @@ export class DemoAlbumBookComponent {
   }
 
   stateLabel(id: string): string {
-    if (this.isObtained(id)) return 'Conseguido';
+    if (this.isObtained(id)) return 'Cambiado';
     return this.isOwned(id) ? 'Lo tengo' : 'Me falta';
   }
 }

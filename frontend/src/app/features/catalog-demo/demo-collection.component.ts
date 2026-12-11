@@ -198,7 +198,7 @@ interface SectionNode {
         }
 
         @if (mode() === 'album' && pages().length > 0) {
-          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event)" (missing)="markMissing($event)" />
+          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event.stickerId, $event.event)" (missing)="markMissing($event.stickerId, $event.event)" (changeExtras)="change($event.stickerId, $event.delta, $event.event)" (swap)="conseguir($event.stickerId, $event.event)" />
         } @else {
           <div class="toolbar">
             @if (isEditable()) {
@@ -381,79 +381,19 @@ interface SectionNode {
             <ul class="grid">
               @for (sticker of stickers; track sticker.id) {
                 <li [attr.data-id]="sticker.id">
-                  <div class="sticker" [class.neutral]="!isEditable()" [attr.data-state]="isEditable() ? stateOf(sticker.id) : 'catalog'">
-                    @if (isEditable()) {
-                    <button
-                      type="button"
-                      class="strip miss"
-                      data-action="miss"
-                      [disabled]="!isEditable()"
-                      [attr.aria-pressed]="stateOf(sticker.id) === 'missing'"
-                      [attr.aria-label]="missLabel(sticker.id, sticker.title)"
-                      (click)="markMissing(sticker.id, $event)"
-                    >
-                      <span aria-hidden="true">✕</span>
-                    </button>
-                    }
-
-                    <div class="body">
-                      <app-demo-sticker-face [sticker]="sticker" [dimmed]="isEditable() && stateOf(sticker.id) !== 'owned'" [pending]="pendingOf(sticker.id)" />
-
-                      @if (isEditable()) {
-                      <div class="qty">
-                        <button
-                          type="button"
-                          class="step"
-                          data-action="dec"
-                          [disabled]="!isEditable() || stateOf(sticker.id) === 'obtained' || extraOf(sticker.id) === 0"
-                          [attr.aria-label]="'Quitar un repetido de ' + sticker.title"
-                          (click)="change(sticker.id, -1, $event)"
-                        >
-                          −
-                        </button>
-                        <output [attr.aria-label]="'Repetidos de ' + sticker.title">{{ extraOf(sticker.id) }}</output>
-                        <button
-                          type="button"
-                          class="step"
-                          data-action="inc"
-                          [disabled]="!isEditable() || stateOf(sticker.id) !== 'owned'"
-                          [attr.aria-label]="'Añadir un repetido de ' + sticker.title"
-                          (click)="change(sticker.id, 1, $event)"
-                        >
-                          +
-                        </button>
-                      </div>
-                      }
-                      @if (isEditable() && stateOf(sticker.id) !== 'owned') {
-                        <button
-                          type="button"
-                          class="swap"
-                          data-action="swap"
-                          [class.active]="stateOf(sticker.id) === 'obtained'"
-                          [attr.aria-pressed]="stateOf(sticker.id) === 'obtained'"
-                          [disabled]="!isEditable() || stateOf(sticker.id) === 'obtained'"
-                          [attr.aria-label]="swapLabel(sticker.id, sticker.title)"
-                          (click)="conseguir(sticker.id, $event)"
-                        >
-                          {{ stateOf(sticker.id) === 'obtained' ? 'Conseguido' : 'Conseguir' }}
-                        </button>
-                      }
-                    </div>
-
-                    @if (isEditable()) {
-                    <button
-                      type="button"
-                      class="strip have"
-                      data-action="have"
-                      [disabled]="!isEditable()"
-                      [attr.aria-pressed]="stateOf(sticker.id) === 'owned'"
-                      [attr.aria-label]="haveLabel(sticker.id, sticker.title)"
-                      (click)="markOwned(sticker.id, $event)"
-                    >
-                      <span aria-hidden="true">✓</span>
-                    </button>
-                    }
-                  </div>
+                  <app-demo-sticker-face
+                    [sticker]="sticker"
+                    [state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
+                    [interactive]="isEditable()"
+                    [compact]="false"
+                    [dimmed]="isEditable() && stateOf(sticker.id) !== 'owned'"
+                    [pending]="pendingOf(sticker.id)"
+                    [extras]="extraOf(sticker.id)"
+                    (missing)="markMissing(sticker.id, $event.event)"
+                    (owned)="markOwned(sticker.id, $event.event)"
+                    (changeExtras)="change(sticker.id, $event.delta, $event.event)"
+                    (swap)="conseguir(sticker.id, $event.event)"
+                  />
                 </li>
               }
             </ul>
@@ -770,147 +710,6 @@ interface SectionNode {
         container-type: inline-size;
       }
 
-      .sticker {
-        display: grid;
-        grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
-        height: 100%;
-        overflow: hidden;
-        color: #202124;
-        background: #fff;
-        border: 2px solid #bdc1c6;
-        border-radius: 0.875rem;
-      }
-
-      .sticker.neutral {
-        grid-template-columns: minmax(0, 1fr);
-      }
-
-      .sticker[data-state='missing'] {
-        background: var(--missing-bg);
-        border-color: #f0b4b1;
-      }
-
-      .sticker[data-state='owned'] {
-        background: var(--owned-bg);
-        border-color: #a8d5b8;
-      }
-
-      .sticker[data-state='obtained'] {
-        background: var(--obtained-bg);
-        border-color: var(--obtained);
-      }
-
-      .strip {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 100%;
-        padding: 0;
-        font: inherit;
-        font-size: 1.25rem;
-        font-weight: 600;
-        color: #fff;
-        cursor: pointer;
-        touch-action: manipulation;
-        border: 0;
-        border-radius: 0;
-        opacity: 0.22;
-        transition: opacity 0.15s;
-      }
-
-      .strip[aria-pressed='true'] {
-        opacity: 1;
-      }
-
-      .strip:hover,
-      .strip:focus-visible {
-        opacity: 0.7;
-      }
-
-      .strip[aria-pressed='true']:hover {
-        opacity: 1;
-      }
-
-      .strip.miss {
-        background: var(--missing);
-      }
-
-      .strip.have {
-        background: var(--owned);
-      }
-
-      .body {
-        display: grid;
-        grid-template-areas: 'art' 'meta' 'action';
-        align-content: start;
-        gap: 0.375rem;
-        min-width: 0;
-        padding: 0.5rem 0.375rem;
-      }
-
-      .body > * {
-        min-width: 0;
-      }
-
-      .qty {
-        grid-area: action;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.25rem;
-        padding: 0.125rem;
-        background: rgba(255, 255, 255, 0.75);
-        border-radius: 0.5rem;
-      }
-
-      .qty output {
-        min-width: 1.5rem;
-        font-size: 1.375rem;
-        font-weight: 800;
-        text-align: center;
-      }
-
-      .step {
-        width: 2.5rem;
-        height: 2.5rem;
-        padding: 0;
-        font: inherit;
-        font-size: 1.375rem;
-        line-height: 1;
-        color: #202124;
-        cursor: pointer;
-        touch-action: manipulation;
-        background: #fff;
-        border: 1px solid #80868b;
-        border-radius: 0.5rem;
-      }
-
-      .step:disabled {
-        color: #9aa0a6;
-        cursor: not-allowed;
-        border-color: #dadce0;
-      }
-
-      .swap {
-        grid-area: action;
-        min-height: 2.75rem;
-        padding: 0 0.5rem;
-        font: inherit;
-        font-size: 0.9375rem;
-        font-weight: 700;
-        color: var(--obtained);
-        cursor: pointer;
-        touch-action: manipulation;
-        background: #fff;
-        border: 2px solid var(--obtained);
-        border-radius: 0.625rem;
-      }
-
-      .swap.active {
-        color: #fff;
-        background: var(--obtained);
-      }
-
       .msg {
         grid-column: 1 / -1;
         margin: 0;
@@ -1069,13 +868,6 @@ interface SectionNode {
         border-color: #9aa0a6;
       }
 
-      @container (min-width: 17rem) {
-        .body {
-          grid-template-columns: 6rem minmax(0, 1fr);
-          grid-template-areas: 'art meta' 'art action';
-          align-items: start;
-        }
-      }
 
       @media (min-width: 40rem) {
         .summary {
@@ -1574,7 +1366,10 @@ export class DemoCollectionComponent {
       const button = card?.querySelector<HTMLButtonElement>(selector) ?? null;
       return button && !button.disabled ? button : null;
     };
-    (pick(`[data-action="${kind}"]`) ?? pick('[data-action="inc"]') ?? pick('[data-action="swap"]'))?.focus();
+    const fallbacks = kind === 'swap'
+      ? [pick(`[data-action="${kind}"]`), pick('[data-action="miss"]'), pick('[data-action="inc"]')]
+      : [pick(`[data-action="${kind}"]`), pick('[data-action="inc"]'), pick('[data-action="swap"]')];
+    fallbacks.find(Boolean)?.focus();
     if (!card) this.host.nativeElement.querySelector<HTMLButtonElement>('.views .view[aria-pressed="true"]')?.focus();
   }
 }
