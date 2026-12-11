@@ -35,18 +35,19 @@ export interface QuantityChange {
               @if (slot.sticker; as sticker) {
                 <div
                   class="space"
-                  [class.owned]="isOwned(sticker.id) && extraOf(sticker.id) === 0 && !isObtained(sticker.id)"
-                  [class.duplicate]="isOwned(sticker.id) && extraOf(sticker.id) > 0 && !isObtained(sticker.id)"
-                  [class.incoming]="isObtained(sticker.id)"
+                  [class.owned]="isEditable() && isOwned(sticker.id) && extraOf(sticker.id) === 0 && !isObtained(sticker.id)"
+                  [class.duplicate]="isEditable() && isOwned(sticker.id) && extraOf(sticker.id) > 0 && !isObtained(sticker.id)"
+                  [class.incoming]="isEditable() && isObtained(sticker.id)"
                   [style.grid-column]="slot.col + ' / span ' + slot.cols"
                   [style.grid-row]="slot.row + ' / span ' + slot.rows"
                 >
-                  @if (isObtained(sticker.id)) {
+                  @if (isEditable() && isObtained(sticker.id)) {
                     <span class="incoming-tag" aria-label="Conseguido, pendiente de recibir">
                       <span aria-hidden="true">⇩</span>
                     </span>
                   }
                   <span class="num">{{ sticker.visibleCode ?? '–' }}</span>
+                  @if (isEditable()) {
                   <span class="state">
                     {{ stateLabel(sticker.id) }}
                     @if (extraOf(sticker.id) > 0) {
@@ -57,6 +58,7 @@ export interface QuantityChange {
                     <button
                       type="button"
                       class="step"
+                      [disabled]="!isEditable()"
                       [attr.aria-pressed]="!isOwned(sticker.id) && !isObtained(sticker.id)"
                       [attr.aria-label]="isObtained(sticker.id) ? 'Volver a «Me falta»: ' + sticker.title : 'Me falta ' + sticker.title"
                       (click)="missing.emit(sticker.id)"
@@ -66,7 +68,7 @@ export interface QuantityChange {
                     <button
                       type="button"
                       class="step"
-                      [disabled]="isObtained(sticker.id) || extraOf(sticker.id) === 0"
+                      [disabled]="!isEditable() || isObtained(sticker.id) || extraOf(sticker.id) === 0"
                       [attr.aria-label]="'Quitar un repetido de ' + sticker.title"
                       (click)="quantityChange.emit({ id: sticker.id, delta: -1 })"
                     >
@@ -76,7 +78,7 @@ export interface QuantityChange {
                     <button
                       type="button"
                       class="step"
-                      [disabled]="!isOwned(sticker.id) || isObtained(sticker.id)"
+                      [disabled]="!isEditable() || !isOwned(sticker.id) || isObtained(sticker.id)"
                       [attr.aria-label]="'Añadir un repetido de ' + sticker.title"
                       (click)="quantityChange.emit({ id: sticker.id, delta: 1 })"
                     >
@@ -85,6 +87,7 @@ export interface QuantityChange {
                     <button
                       type="button"
                       class="step"
+                      [disabled]="!isEditable()"
                       [attr.aria-pressed]="isOwned(sticker.id) && !isObtained(sticker.id)"
                       [attr.aria-label]="isObtained(sticker.id) ? 'Recibido, lo tengo: ' + sticker.title : 'Lo tengo ' + sticker.title"
                       (click)="owned.emit(sticker.id)"
@@ -92,6 +95,7 @@ export interface QuantityChange {
                       ✓
                     </button>
                   </div>
+                  }
                 </div>
               } @else {
                 <div
@@ -107,10 +111,12 @@ export interface QuantityChange {
         </div>
 
         <ul class="legend" aria-label="Leyenda">
-          <li><span class="key pending"></span> Me falta</li>
-          <li><span class="key owned"></span> Lo tengo</li>
-          <li><span class="key duplicate"></span> Lo tengo con repetidos</li>
-          <li><span class="key incoming" aria-hidden="true">⇩</span> Conseguido (por recibir)</li>
+          @if (isEditable()) {
+            <li><span class="key pending"></span> Me falta</li>
+            <li><span class="key owned"></span> Lo tengo</li>
+            <li><span class="key duplicate"></span> Lo tengo con repetidos</li>
+            <li><span class="key incoming" aria-hidden="true">⇩</span> Conseguido (por recibir)</li>
+          }
           <li><span class="key blank"></span> Espacio sin cromo</li>
         </ul>
       </div>
@@ -346,6 +352,8 @@ export class DemoAlbumBookComponent {
   readonly extras = input.required<ReadonlyMap<string, number>>();
   /** Cromos «Conseguidos» (pendientes de recibir): solo se muestran, no cuentan como posesión. */
   readonly obtainedIds = input<ReadonlySet<string>>(new Set());
+  /** `true` si el álbum está asociado: solo entonces se muestran estados, cantidades y acciones personales. */
+  readonly isEditable = input(true);
   /** + / − sobre los repetidos. */
   readonly quantityChange = output<QuantityChange>();
   /** ✓: lo tengo (o recibido). */

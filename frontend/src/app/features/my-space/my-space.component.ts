@@ -56,10 +56,13 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
       </header>
 
       <h3 class="visually-title">Mis álbumes</h3>
+      @if (albums().length > 0) {
+        <p><a routerLink="/">Asociar álbum</a> · <a routerLink="/">Ir al catálogo</a></p>
+      }
       @if (albums().length === 0) {
         <div class="empty">
           <p>No tienes álbumes asociados.</p>
-          <a class="primary" routerLink="/">Buscar un álbum en el catálogo</a>
+          <a class="primary" routerLink="/">Asociar álbum desde el catálogo</a>
         </div>
       } @else {
         @if (albums().length > 1) {
@@ -145,9 +148,6 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
               <div class="actions">
                 <a class="primary" [routerLink]="['/albums', album.id, 'collection']">
                   Abrir mis cromos<span class="sr-only">: {{ album.title }}</span>
-                </a>
-                <a [routerLink]="['/albums', album.id]">
-                  Ver detalle<span class="sr-only">: {{ album.title }}</span>
                 </a>
                 <button type="button" class="remove" (click)="remove(album.id)">
                   Retirar de mi espacio<span class="sr-only">: {{ album.title }}</span>

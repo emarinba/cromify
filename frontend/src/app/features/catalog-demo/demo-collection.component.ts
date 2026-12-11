@@ -25,6 +25,7 @@ import {
   stickerIdsInSubtree
 } from './demo-stickers';
 import { DemoCollectionStore, StickerPending } from './demo-collection-store';
+import { DemoFavoritesStore } from './demo-favorites-store';
 import { getDemoAlbumPages } from './demo-album-pages';
 import { DemoAlbumBookComponent } from './demo-album-book.component';
 import { DemoTradesComponent } from './demo-trades.component';
@@ -67,31 +68,52 @@ interface SectionNode {
   template: `
     <section aria-labelledby="collection-heading">
       @if (album(); as currentAlbum) {
-        <a class="back-link" [routerLink]="['/albums', currentAlbum.id]">Volver al álbum</a>
-        <h2 id="collection-heading">Mi colección: {{ currentAlbum.title }}</h2>
+        <a class="back-link" routerLink="/">Volver al catálogo</a>
+        <h2 id="collection-heading">{{ isEditable() ? 'Mi colección' : 'Colección' }}: {{ currentAlbum.title }}</h2>
         <p class="note">Demostración: los cambios se conservan solo mientras la aplicación siga abierta y no se guardan.</p>
-        <p><a [routerLink]="['/albums', currentAlbum.id, 'missing']">Ver qué cromos faltan a otros coleccionistas</a></p>
-
-        <div class="sharing" role="group" aria-labelledby="sharing-heading">
-          <h3 id="sharing-heading">Compartir mis faltantes de {{ currentAlbum.title }}</h3>
-          <label class="sharing-toggle">
-            <input
-              type="checkbox"
-              [checked]="sharing()"
-              (change)="store.setSharingMissing(currentAlbum.id, $any($event.target).checked)"
-              aria-describedby="sharing-help"
-            />
-            <span>Compartir los cromos que me faltan de {{ currentAlbum.title }}</span>
-          </label>
-          <p class="sharing-state">
-            {{ sharing() ? 'Activado: otros participantes pueden consultar tus faltantes de este álbum.' : 'Desactivado: nadie puede consultar tus faltantes de este álbum.' }}
-          </p>
-          <p id="sharing-help" class="note">
-            Es voluntario y se decide por álbum. Si lo desactivas, tus faltantes dejan de poder consultarse en futuras
-            consultas; no se puede deshacer lo que alguien ya haya visto. No incluye chat ni contacto directo.
-          </p>
+        <div class="album-actions">
+          @if (isEditable()) {
+            <p class="badge-added" role="status">✓ Asociado a mi cuenta</p>
+            <button type="button" class="mini" (click)="store.removeAlbum(currentAlbum.id)">Quitar de mis colecciones</button>
+          } @else {
+            <button type="button" class="mini primary" (click)="store.addAlbum(currentAlbum.id)">Asociar álbum</button>
+          }
+          <button type="button" class="mini" [attr.aria-pressed]="isFavorite()" (click)="favorites.toggle(currentAlbum.id)">
+            {{ isFavorite() ? '★ Quitar de favoritos' : '☆ Marcar como favorito' }}
+          </button>
         </div>
+        @if (!isEditable()) {
+          <div class="associate-banner" role="status">
+            <p>Estás consultando este álbum. Asócialo para marcar tus cromos, repetidos y cambios.</p>
+          </div>
+        }
+        @if (isEditable()) {
+          <p><a [routerLink]="['/albums', currentAlbum.id, 'missing']">Ver qué cromos faltan a otros coleccionistas</a></p>
+        }
 
+        @if (isEditable()) {
+          <div class="sharing" role="group" aria-labelledby="sharing-heading">
+            <h3 id="sharing-heading">Compartir mis faltantes de {{ currentAlbum.title }}</h3>
+            <label class="sharing-toggle">
+              <input
+                type="checkbox"
+                [checked]="sharing()"
+                (change)="store.setSharingMissing(currentAlbum.id, $any($event.target).checked)"
+                aria-describedby="sharing-help"
+              />
+              <span>Compartir los cromos que me faltan de {{ currentAlbum.title }}</span>
+            </label>
+            <p class="sharing-state">
+              {{ sharing() ? 'Activado: otros participantes pueden consultar tus faltantes de este álbum.' : 'Desactivado: nadie puede consultar tus faltantes de este álbum.' }}
+            </p>
+            <p id="sharing-help" class="note">
+              Es voluntario y se decide por álbum. Si lo desactivas, tus faltantes dejan de poder consultarse en futuras
+              consultas; no se puede deshacer lo que alguien ya haya visto. No incluye chat ni contacto directo.
+            </p>
+          </div>
+        }
+
+        @if (isEditable()) {
         <div class="summary" role="group" aria-label="Resumen de progreso">
           <p><strong>{{ owned() }}</strong> los tengo</p>
           <p><strong>{{ missing() }}</strong> me faltan</p>
@@ -109,6 +131,7 @@ interface SectionNode {
             <span class="fill" [style.width.%]="percent()"></span>
           </div>
         </div>
+        }
 
         <div class="top-actions">
           @if (pages().length > 0) {
@@ -121,13 +144,15 @@ interface SectionNode {
               </button>
             </div>
           }
-          <button type="button" class="view" [attr.aria-pressed]="quickOpen()" (click)="quickOpen.set(!quickOpen())">
-            Marcado rápido
-          </button>
-          <app-demo-trades [albumId]="currentAlbum.id" label="Cambios de este álbum" />
+          @if (isEditable()) {
+            <button type="button" class="view" [attr.aria-pressed]="quickOpen()" (click)="quickOpen.set(!quickOpen())">
+              Marcado rápido
+            </button>
+            <app-demo-trades [albumId]="currentAlbum.id" label="Cambios de este álbum" />
+          }
         </div>
 
-        @if (quickOpen()) {
+        @if (quickOpen() && isEditable()) {
           <section class="quick" aria-labelledby="quick-heading">
             <h3 id="quick-heading">Marcado rápido</h3>
             <p class="note">Toca los números de los cromos y aplica la acción a toda la selección. Los cromos conseguidos no se modifican.</p>
@@ -146,7 +171,7 @@ interface SectionNode {
                       class="qchip"
                       [attr.data-state]="stateOf(sticker.id)"
                       [attr.aria-pressed]="selected().has(sticker.id)"
-                      [disabled]="stateOf(sticker.id) === 'obtained'"
+                      [disabled]="!isEditable() || stateOf(sticker.id) === 'obtained'"
                       [attr.aria-label]="(sticker.visibleCode ?? sticker.title) + ': ' + stateName(sticker.id)"
                       (click)="toggleSelected(sticker.id)"
                     >
@@ -160,8 +185,8 @@ interface SectionNode {
               <p class="q-count" role="status" aria-live="polite">
                 {{ selected().size }} {{ selected().size === 1 ? 'seleccionado' : 'seleccionados' }}
               </p>
-              <button type="button" class="mini primary" [disabled]="selected().size === 0" (click)="applyQuick('have')">Lo tengo</button>
-              <button type="button" class="mini danger" [disabled]="selected().size === 0" (click)="applyQuick('missing')">Me falta</button>
+              <button type="button" class="mini primary" [disabled]="!isEditable() || selected().size === 0" (click)="applyQuick('have')">Lo tengo</button>
+              <button type="button" class="mini danger" [disabled]="!isEditable() || selected().size === 0" (click)="applyQuick('missing')">Me falta</button>
               <button type="button" class="mini" [disabled]="selected().size === 0" (click)="selected.set(emptySet)">Limpiar</button>
               <button type="button" class="mini" (click)="quickOpen.set(false)">Cerrar</button>
             </div>
@@ -172,13 +197,14 @@ interface SectionNode {
         }
 
         @if (mode() === 'album' && pages().length > 0) {
-          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" (quantityChange)="change($event.id, $event.delta)" (owned)="markOwned($event)" (missing)="markMissing($event)" />
+          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" (quantityChange)="change($event.id, $event.delta)" (owned)="markOwned($event)" (missing)="markMissing($event)" />
         } @else {
           <div class="toolbar">
-            <div class="config" role="group" aria-label="Cambio donde se anotan los cromos conseguidos">
-              <label class="field">
-                <span>Cromos conseguidos en el cambio con</span>
-                <select [value]="effectiveTargetId()" (change)="targetTradeId.set($any($event.target).value)">
+            @if (isEditable()) {
+              <div class="config" role="group" aria-label="Cambio donde se anotan los cromos conseguidos">
+                <label class="field">
+                  <span>Cromos conseguidos en el cambio con</span>
+                  <select [value]="effectiveTargetId()" (change)="targetTradeId.set($any($event.target).value)">
                   @for (trade of albumTrades(); track trade.id) {
                     <option [value]="trade.id" [selected]="trade.id === effectiveTargetId()">{{ trade.name }}</option>
                   }
@@ -200,8 +226,10 @@ interface SectionNode {
               } @else {
                 <span class="swatch" aria-hidden="true" [style.background]="targetColor()"></span>
               }
-            </div>
+              </div>
+            }
 
+            @if (isEditable()) {
             <div class="views" role="group" aria-label="Filtrar cromos">
               @for (view of views; track view.key) {
                 <button
@@ -214,6 +242,7 @@ interface SectionNode {
                 </button>
               }
             </div>
+            }
 
             @for (attr of attributeFilters(); track attr.name) {
               <div class="views" role="group" [attr.aria-label]="'Filtrar por ' + attr.name.toLowerCase()">
@@ -318,15 +347,21 @@ interface SectionNode {
                       }
                     </span>
                     <span class="acc-progress">
-                      {{ node.owned }}/{{ node.total }} · {{ node.percent }}%
-                      @if (node.obtained > 0) {
-                        · {{ node.obtained }} {{ node.obtained === 1 ? 'conseguido' : 'conseguidos' }}
+                      @if (isEditable()) {
+                        {{ node.owned }}/{{ node.total }} · {{ node.percent }}%
+                        @if (node.obtained > 0) {
+                          · {{ node.obtained }} {{ node.obtained === 1 ? 'conseguido' : 'conseguidos' }}
+                        }
+                      } @else {
+                        {{ node.total }} {{ node.total === 1 ? 'cromo' : 'cromos' }}
                       }
                       @if (filtering()) {
                         · <strong>{{ node.matches }} {{ node.matches === 1 ? 'resultado' : 'resultados' }}</strong>
                       }
                     </span>
-                    <span class="acc-bar" aria-hidden="true"><span [style.width.%]="node.percent"></span></span>
+                    @if (isEditable()) {
+                      <span class="acc-bar" aria-hidden="true"><span [style.width.%]="node.percent"></span></span>
+                    }
                   </button>
                 </h3>
                 @if (isOpen(node.section.id)) {
@@ -345,20 +380,23 @@ interface SectionNode {
             <ul class="grid">
               @for (sticker of stickers; track sticker.id) {
                 <li [attr.data-id]="sticker.id">
-                  <div class="sticker" [attr.data-state]="stateOf(sticker.id)">
+                  <div class="sticker" [class.neutral]="!isEditable()" [attr.data-state]="isEditable() ? stateOf(sticker.id) : 'catalog'">
+                    @if (isEditable()) {
                     <button
                       type="button"
                       class="strip miss"
                       data-action="miss"
+                      [disabled]="!isEditable()"
                       [attr.aria-pressed]="stateOf(sticker.id) === 'missing'"
                       [attr.aria-label]="missLabel(sticker.id, sticker.title)"
                       (click)="markMissing(sticker.id, $event)"
                     >
                       <span aria-hidden="true">✕</span>
                     </button>
+                    }
 
                     <div class="body">
-                      <div class="art" [style.opacity]="stateOf(sticker.id) === 'owned' ? 1 : 0.4">
+                      <div class="art" [style.opacity]="!isEditable() || stateOf(sticker.id) === 'owned' ? 1 : 0.4">
                         <span class="art-code" aria-hidden="true">{{ sticker.visibleCode ?? '–' }}</span>
                       </div>
 
@@ -370,12 +408,13 @@ interface SectionNode {
                         <span class="name">{{ sticker.title }}</span>
                       </p>
 
+                      @if (isEditable()) {
                       <div class="qty">
                         <button
                           type="button"
                           class="step"
                           data-action="dec"
-                          [disabled]="stateOf(sticker.id) === 'obtained' || extraOf(sticker.id) === 0"
+                          [disabled]="!isEditable() || stateOf(sticker.id) === 'obtained' || extraOf(sticker.id) === 0"
                           [attr.aria-label]="'Quitar un repetido de ' + sticker.title"
                           (click)="change(sticker.id, -1, $event)"
                         >
@@ -386,21 +425,22 @@ interface SectionNode {
                           type="button"
                           class="step"
                           data-action="inc"
-                          [disabled]="stateOf(sticker.id) !== 'owned'"
+                          [disabled]="!isEditable() || stateOf(sticker.id) !== 'owned'"
                           [attr.aria-label]="'Añadir un repetido de ' + sticker.title"
                           (click)="change(sticker.id, 1, $event)"
                         >
                           +
                         </button>
                       </div>
-                      @if (stateOf(sticker.id) !== 'owned') {
+                      }
+                      @if (isEditable() && stateOf(sticker.id) !== 'owned') {
                         <button
                           type="button"
                           class="swap"
                           data-action="swap"
                           [class.active]="stateOf(sticker.id) === 'obtained'"
                           [attr.aria-pressed]="stateOf(sticker.id) === 'obtained'"
-                          [disabled]="stateOf(sticker.id) === 'obtained'"
+                          [disabled]="!isEditable() || stateOf(sticker.id) === 'obtained'"
                           [attr.aria-label]="swapLabel(sticker.id, sticker.title)"
                           (click)="conseguir(sticker.id, $event)"
                         >
@@ -409,16 +449,19 @@ interface SectionNode {
                       }
                     </div>
 
+                    @if (isEditable()) {
                     <button
                       type="button"
                       class="strip have"
                       data-action="have"
+                      [disabled]="!isEditable()"
                       [attr.aria-pressed]="stateOf(sticker.id) === 'owned'"
                       [attr.aria-label]="haveLabel(sticker.id, sticker.title)"
                       (click)="markOwned(sticker.id, $event)"
                     >
                       <span aria-hidden="true">✓</span>
                     </button>
+                    }
                   </div>
                 </li>
               }
@@ -446,6 +489,37 @@ interface SectionNode {
       .back-link {
         display: inline-block;
         margin-block-end: 1rem;
+      }
+
+      .album-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-block: 0.5rem;
+      }
+
+      .badge-added {
+        margin: 0;
+        padding: 0.125rem 0.625rem;
+        font-size: 0.875rem;
+        font-weight: 700;
+        color: #0b6b3a;
+        border: 1px solid #0b6b3a;
+        border-radius: 999px;
+      }
+
+      .associate-banner {
+        margin-block: 0.5rem;
+        padding: 0.5rem 1rem;
+        color: #1a3d7c;
+        background: #e8f0fe;
+        border: 1px solid #1a3d7c;
+        border-radius: 0.375rem;
+      }
+
+      .associate-banner p {
+        margin: 0;
       }
 
       .note {
@@ -714,6 +788,10 @@ interface SectionNode {
         background: #fff;
         border: 2px solid #bdc1c6;
         border-radius: 0.875rem;
+      }
+
+      .sticker.neutral {
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .sticker[data-state='missing'] {
@@ -1091,11 +1169,21 @@ export class DemoCollectionComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly store = inject(DemoCollectionStore);
+  protected readonly favorites = inject(DemoFavoritesStore);
+  protected readonly isFavorite = computed(() => {
+    const album = this.album();
+    return !!album && this.favorites.favoriteAlbumIds().has(album.id);
+  });
   /** El parámetro se observa: Angular reutiliza el componente si solo cambia `albumId`. */
   private readonly albumId = toSignal(this.route.paramMap.pipe(map((params) => params.get('albumId'))), {
     initialValue: this.route.snapshot.paramMap.get('albumId')
   });
   readonly album = computed(() => demoAlbums.find((item) => item.id === this.albumId()));
+  /** `true` si el álbum está asociado al usuario y puede editarse. */
+  protected readonly isEditable = computed(() => {
+    const album = this.album();
+    return !!album && this.store.addedAlbumIds().has(album.id);
+  });
   protected readonly sharing = computed(() => {
     const album = this.album();
     return !!album && this.store.sharingAlbumIds().has(album.id);
@@ -1138,9 +1226,15 @@ export class DemoCollectionComponent {
     return album ? getDemoAlbumPages(album.id, this.stickers()) : [];
   });
 
-  protected readonly ownedIds = this.store.ownedIds;
-  protected readonly extras = this.store.extras;
-  protected readonly obtainedIds = this.store.obtainedIds;
+  /**
+   * Datos personales hacia la vista. En modo consulta (álbum sin asociar) se sustituyen por conjuntos vacíos:
+   * así ningún contador, filtro, estado ni cambio pendiente puede reflejar datos anteriores del usuario.
+   */
+  private readonly noOwned: ReadonlySet<string> = new Set<string>();
+  private readonly noExtras: ReadonlyMap<string, number> = new Map<string, number>();
+  protected readonly ownedIds = computed(() => (this.isEditable() ? this.store.ownedIds() : this.noOwned));
+  protected readonly extras = computed(() => (this.isEditable() ? this.store.extras() : this.noExtras));
+  protected readonly obtainedIds = computed(() => (this.isEditable() ? this.store.obtainedIds() : this.noOwned));
 
   readonly albumTrades = computed(() => {
     const id = this.albumId();
@@ -1184,6 +1278,17 @@ export class DemoCollectionComponent {
       this.selected.set(this.emptySet);
       this.quickMessage.set(null);
       this.expanded.set(this.initialExpanded());
+    });
+  });
+
+  /** Al pasar a modo consulta: cierra el marcado rápido, limpia la selección y quita filtros personales. */
+  private readonly leaveManagement = effect(() => {
+    if (this.isEditable()) return;
+    untracked(() => {
+      this.quickOpen.set(false);
+      this.selected.set(this.emptySet);
+      this.quickMessage.set(null);
+      if (this.filter() !== 'all') this.filter.set('all');
     });
   });
 
@@ -1362,7 +1467,7 @@ export class DemoCollectionComponent {
 
   /** Cambio pendiente del cromo (si está «Conseguido»). */
   pendingOf(id: string): StickerPending | undefined {
-    return this.store.pendingBySticker().get(id);
+    return this.isEditable() ? this.store.pendingBySticker().get(id) : undefined;
   }
 
   /** Estado excluyente: «conseguido» (pendiente de recibir) solo existe si no se tiene el ejemplar del álbum. */
@@ -1466,6 +1571,7 @@ export class DemoCollectionComponent {
   }
 
   toggleSelected(id: string): void {
+    if (!this.isEditable()) return;
     if (this.stateOf(id) === 'obtained') return;
     this.quickMessage.set(null);
     this.selected.update((current) => {
@@ -1498,6 +1604,7 @@ export class DemoCollectionComponent {
 
   /** Aplica la acción solo a la selección. Los cromos conseguidos nunca se tocan. */
   applyQuick(action: 'have' | 'missing'): void {
+    if (!this.isEditable()) return;
     let changed = 0;
     for (const id of this.selected()) {
       if (this.stateOf(id) === 'obtained') continue;
@@ -1514,6 +1621,7 @@ export class DemoCollectionComponent {
 
   /** Ejecuta la acción y devuelve el foco al mismo botón de la tarjeta (o a su sustituto) tras el render. */
   private act(id: string, event: Event | undefined, action: () => void): void {
+    if (!this.isEditable()) return;
     const button = event?.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null;
     const kind = button?.dataset['action'];
 

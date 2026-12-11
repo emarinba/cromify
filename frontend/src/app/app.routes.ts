@@ -6,7 +6,6 @@ import { ZonePlaceholderComponent } from './core/shells/zone-placeholder.compone
 import { ProfileComponent } from './features/profile/profile.component';
 import { MySpaceComponent } from './features/my-space/my-space.component';
 import { DemoCatalogComponent } from './features/catalog-demo/demo-catalog.component';
-import { DemoAlbumDetailComponent } from './features/catalog-demo/demo-album-detail.component';
 import { DemoCollectionComponent } from './features/catalog-demo/demo-collection.component';
 
 import { DemoMatchesComponent } from './features/catalog-demo/demo-matches.component';
@@ -57,7 +56,8 @@ export const routes: Routes = [
       },
       {
         path: 'albums/:albumId',
-        component: DemoAlbumDetailComponent
+        pathMatch: 'full',
+        redirectTo: 'albums/:albumId/collection'
       },
       {
         path: '',

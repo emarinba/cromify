@@ -1,7 +1,7 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DemoCoverComponent } from './demo-cover.component';
-import { demoAlbums } from './demo-albums';
+import { demoAlbums, demoCategories, demoCollectionKinds } from './demo-albums';
 import { DemoCollectionStore } from './demo-collection-store';
 import { DemoFavoritesStore } from './demo-favorites-store';
 import { getDemoAlbumPages } from './demo-album-pages';
@@ -12,6 +12,8 @@ type CatalogFilter = 'all' | 'matches';
 interface AlbumCard {
   readonly id: string;
   readonly title: string;
+  readonly category: string;
+  readonly kind: string;
   readonly description: string;
   readonly stickerTotal: number;
   readonly hasSections: boolean;
@@ -33,6 +35,8 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
   return {
     id: album.id,
     title: album.title,
+    category: album.category,
+    kind: album.kind,
     description:
       sectionTotal === 0
         ? `Colección plana de ${stickerTotal} cromos.`
@@ -65,6 +69,24 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
             [value]="query()"
             (input)="query.set($any($event.target).value)"
           />
+        </label>
+        <label class="field">
+          <span>Categoría</span>
+          <select [value]="category()" (change)="category.set($any($event.target).value)">
+            <option value="" [selected]="category() === ''">Todas</option>
+            @for (item of categories; track item.id) {
+              <option [value]="item.id" [selected]="category() === item.id">{{ item.label }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          <span>Tipo de colección</span>
+          <select [value]="kind()" (change)="kind.set($any($event.target).value)">
+            <option value="" [selected]="kind() === ''">Todos</option>
+            @for (item of kinds; track item.id) {
+              <option [value]="item.id" [selected]="kind() === item.id">{{ item.label }}</option>
+            }
+          </select>
         </label>
         <div class="filters" role="group" aria-label="Qué álbumes mostrar">
           <button type="button" class="chip" [attr.aria-pressed]="filter() === 'all'" (click)="filter.set('all')">
@@ -111,24 +133,24 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
         <ul class="album-list">
           @for (album of visible(); track album.id) {
             <li>
-              <a
-                class="album-link"
-                [class.dimmed]="isDimmed(album)"
-                [routerLink]="isAdded(album) ? ['/albums', album.id, 'collection'] : ['/albums', album.id]"
-              >
-                <span class="thumb"><app-demo-cover [albumId]="album.id" [title]="album.title" /></span>
+              <article class="album-link" [class.dimmed]="isDimmed(album)" [class.added]="isAdded(album)">
+                <a class="thumb" [routerLink]="['/albums', album.id, 'collection']" [attr.aria-label]="'Abrir ' + album.title">
+                  <app-demo-cover [albumId]="album.id" [title]="album.title" />
+                </a>
                 <h3>{{ album.title }}</h3>
                 @if (isFavorite(album)) {
                   <p class="favorite">★ Favorito</p>
                 }
                 @if (isAdded(album)) {
-                  <p class="in-space">✓ En mi espacio</p>
+                  <p class="in-space">✓ Asociado a mi cuenta</p>
                 }
                 @if (isDimmed(album)) {
                   <p class="no-match">No coincide con la búsqueda</p>
                 }
                 <p class="description">{{ album.description }}</p>
                 <ul class="tags" aria-label="Características">
+                  <li class="tag">{{ labelOf(categories, album.category) }}</li>
+                  <li class="tag">{{ labelOf(kinds, album.kind) }}</li>
                   <li class="tag">{{ album.stickerTotal }} cromos</li>
                   @if (album.hasSections) {
                     <li class="tag">Con secciones</li>
@@ -137,18 +159,29 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
                     <li class="tag">Páginas físicas</li>
                   }
                 </ul>
-                <span class="more">
-                  {{ isAdded(album) ? 'Abrir mis cromos' : 'Ver álbum y asociarme' }} <span aria-hidden="true">›</span>
-                </span>
-              </a>
+                <div class="actions">
+                  @if (isAdded(album)) {
+                    <a class="more primary" [routerLink]="['/albums', album.id, 'collection']">
+                      Ver mis cromos<span class="sr-only">: {{ album.title }}</span>
+                    </a>
+                  } @else {
+                    <button type="button" class="more primary" (click)="associate(album)">
+                      Asociar álbum<span class="sr-only">: {{ album.title }}</span>
+                    </button>
+                    <a class="more" [routerLink]="['/albums', album.id, 'collection']">
+                      Consultar cromos<span class="sr-only">: {{ album.title }}</span>
+                    </a>
+                  }
+                </div>
+              </article>
             </li>
           }
         </ul>
       }
 
       <p>
-        Puedes añadir álbumes a Mi espacio desde su detalle. Sin identidad ni persistencia:
-        solo dura mientras la aplicación siga abierta.
+        Los álbumes asociados aparecen marcados (✓ En mi espacio). Consulta cualquier colección desde el catálogo;
+        asocia un álbum para gestionar tus cromos. Sin identidad ni persistencia: solo dura mientras la aplicación siga abierta.
       </p>
     </section>
   `,
@@ -256,8 +289,45 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
         width: 4.5rem;
       }
 
-      .album-link:hover {
-        background: #f1f3f4;
+      .album-link.added {
+        border-inline-start-color: #0b6b3a;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-block-start: auto;
+      }
+
+      .actions .more {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        margin: 0;
+        padding: 0 1rem;
+        font: inherit;
+        font-weight: 700;
+        color: #1a3d7c;
+        text-decoration: none;
+        cursor: pointer;
+        background: #fff;
+        border: 1px solid #1a3d7c;
+        border-radius: 0.375rem;
+      }
+
+      .actions .more.primary {
+        color: #fff;
+        background: #1a3d7c;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
       }
 
       .album-link.dimmed {
@@ -342,7 +412,20 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
   ]
 })
 export class DemoCatalogComponent {
-  private readonly addedIds = inject(DemoCollectionStore).addedAlbumIds;
+  private readonly store = inject(DemoCollectionStore);
+  private readonly addedIds = this.store.addedAlbumIds;
+  readonly categories = demoCategories;
+  readonly kinds = demoCollectionKinds;
+  readonly category = signal('');
+  readonly kind = signal('');
+
+  labelOf(list: readonly { id: string; label: string }[], id: string): string {
+    return list.find((item) => item.id === id)?.label ?? id;
+  }
+
+  associate(album: AlbumCard): void {
+    this.store.addAlbum(album.id);
+  }
   private readonly favoriteIds = inject(DemoFavoritesStore).favoriteAlbumIds;
   readonly albums = cards;
 
@@ -374,6 +457,8 @@ export class DemoCatalogComponent {
 
   private matches(album: AlbumCard): boolean {
     const term = normalize(this.query());
+    if (this.category() && album.category !== this.category()) return false;
+    if (this.kind() && album.kind !== this.kind()) return false;
     return !term || normalize(album.title).includes(term);
   }
 
