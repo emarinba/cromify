@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DemoTradesComponent } from '../catalog-demo/demo-trades.component';
+import { DemoCoverComponent } from '../catalog-demo/demo-cover.component';
+import { DemoProfileStore } from '../profile/demo-profile-store';
 import { demoAlbums } from '../catalog-demo/demo-albums';
 import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
 import { getDemoAlbumContent } from '../catalog-demo/demo-stickers';
@@ -41,40 +43,23 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
 @Component({
   selector: 'app-my-space',
   standalone: true,
-  imports: [RouterLink, DemoTradesComponent],
+  imports: [RouterLink, DemoTradesComponent, DemoCoverComponent],
   template: `
     <section aria-labelledby="my-space-heading">
-      <h2 id="my-space-heading">Mi espacio</h2>
-      <p class="note">
-        Pantalla de demostración. Sin identidad ni persistencia: el progreso solo dura mientras la aplicación siga abierta.
-      </p>
-
-      <div class="summary" role="group" aria-label="Resumen global">
-        <p><strong>{{ overall().albums }}</strong> álbumes</p>
-        <p><strong>{{ overall().owned }}</strong> de {{ overall().total }} cromos conseguidos</p>
-        <p><strong>{{ overall().duplicates }}</strong> repetidos</p>
-        <p><strong>{{ overall().exchanged }}</strong> cambiados</p>
-        <p><strong>{{ overall().incoming }}</strong> unidades a recibir</p>
-        <p><strong>{{ overall().percent }}%</strong> completado</p>
-        <div
-          class="bar"
-          role="progressbar"
-          aria-label="Progreso global"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          [attr.aria-valuenow]="overall().percent"
-        >
-          <span [style.width.%]="overall().percent"></span>
+      <header class="profile">
+        <span class="avatar" aria-hidden="true">{{ initial() }}</span>
+        <div class="who">
+          <h2 id="my-space-heading">{{ profile.displayName() }}</h2>
+          <a class="edit" routerLink="/private/profile">Editar perfil</a>
         </div>
-      </div>
+        <div class="trades-link"><app-demo-trades label="Cambios en marcha" /></div>
+      </header>
 
-      <div class="trades-link"><app-demo-trades label="Cambios en marcha" /></div>
-
-      <h3>Mis álbumes</h3>
+      <h3 class="visually-title">Mis álbumes</h3>
       @if (albums().length === 0) {
         <div class="empty">
-          <p>Todavía no tienes álbumes.</p>
-          <a routerLink="/">Explorar el catálogo</a>
+          <p>No tienes álbumes asociados.</p>
+          <a class="primary" routerLink="/">Buscar un álbum en el catálogo</a>
         </div>
       } @else {
         @if (albums().length > 1) {
@@ -123,24 +108,27 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
         <ul class="albums" [class.single]="albums().length === 1">
           @for (album of visibleAlbums(); track album.id) {
             <li class="album" [class]="'album ' + album.status">
+              <a class="cover-link" [routerLink]="['/albums', album.id, 'collection']" [attr.aria-label]="'Abrir mis cromos: ' + album.title">
+                <app-demo-cover [albumId]="album.id" [title]="album.title" />
+              </a>
               <h4>{{ album.title }}</h4>
               <p class="status">{{ statusLabels[album.status] }}</p>
               <dl class="figures">
                 <div>
-                  <dt>Conseguidos</dt>
+                  <dt>Los tengo</dt>
                   <dd>{{ album.owned }}</dd>
                 </div>
                 <div>
-                  <dt>Faltan</dt>
-                  <dd>{{ album.total - album.owned }}</dd>
+                  <dt>Me faltan</dt>
+                  <dd>{{ album.missing }}</dd>
                 </div>
                 <div>
                   <dt>Repetidos</dt>
                   <dd>{{ album.duplicates }}</dd>
                 </div>
                 <div>
-                  <dt>Cambiados</dt>
-                  <dd>{{ album.exchanged }}</dd>
+                  <dt>Conseguidos</dt>
+                  <dd>{{ album.obtained }}</dd>
                 </div>
               </dl>
               <p class="progress">{{ album.owned }} de {{ album.total }} · {{ album.percent }}%</p>
@@ -156,7 +144,7 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
               </div>
               <div class="actions">
                 <a class="primary" [routerLink]="['/albums', album.id, 'collection']">
-                  Ver mi colección<span class="sr-only">: {{ album.title }}</span>
+                  Abrir mis cromos<span class="sr-only">: {{ album.title }}</span>
                 </a>
                 <a [routerLink]="['/albums', album.id]">
                   Ver detalle<span class="sr-only">: {{ album.title }}</span>
@@ -174,8 +162,52 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
   `,
   styles: [
     `
-      .note {
-        color: #5f6368;
+      .profile {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+        margin-block-end: 1rem;
+      }
+
+      .avatar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 3.5rem;
+        height: 3.5rem;
+        font-size: 1.5rem;
+        font-weight: 800;
+        color: #fff;
+        background: #1a3d7c;
+        border-radius: 50%;
+      }
+
+      .who {
+        flex: 1 1 10rem;
+      }
+
+      .who h2 {
+        margin: 0;
+      }
+
+      .edit {
+        display: inline-block;
+        min-height: 2.75rem;
+        line-height: 2.75rem;
+      }
+
+      .cover-link {
+        display: block;
+        width: 5rem;
+      }
+
+      .visually-title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
       }
 
       .summary {
@@ -433,23 +465,24 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
 })
 export class MySpaceComponent {
   private readonly store = inject(DemoCollectionStore);
+  protected readonly profile = inject(DemoProfileStore);
+  protected readonly initial = computed(() => this.profile.displayName().trim().charAt(0).toUpperCase() || '?');
 
   readonly albums = computed(() => {
-    const quantities = this.store.quantities();
-    const pending = this.store.pendingQuantities();
-    const exchangedIds = this.store.exchangedStickerIds();
+    const ownedIds = this.store.ownedIds();
+    const extras = this.store.extras();
+    const obtainedIds = this.store.obtainedIds();
     const added = this.store.addedAlbumIds();
     return entries.filter((entry) => added.has(entry.id)).map((entry) => {
       let owned = 0;
       let duplicates = 0;
-      let incoming = 0;
-      let exchanged = 0;
+      let obtained = 0;
+      let missing = 0;
       for (const id of entry.stickerIds) {
-        incoming += pending.get(id) ?? 0;
-        if (exchangedIds.has(id)) exchanged++;
-        const quantity = quantities.get(id) ?? 0;
-        if (quantity > 0) owned++;
-        if (quantity > 1) duplicates += quantity - 1;
+        if (obtainedIds.has(id)) obtained++;
+        if (ownedIds.has(id)) owned++;
+        else if (!obtainedIds.has(id)) missing++;
+        duplicates += extras.get(id) ?? 0;
       }
       const total = entry.stickerIds.length;
       const status: AlbumStatus =
@@ -459,8 +492,8 @@ export class MySpaceComponent {
         title: entry.title,
         owned,
         duplicates,
-        incoming,
-        exchanged,
+        obtained,
+        missing,
         total,
         status,
         percent: total === 0 ? 0 : Math.round((owned / total) * 100)
@@ -548,19 +581,4 @@ export class MySpaceComponent {
   remove(albumId: string): void {
     this.store.removeAlbum(albumId);
   }
-
-  readonly overall = computed(() => {
-    const list = this.albums();
-    const owned = list.reduce((sum, album) => sum + album.owned, 0);
-    const total = list.reduce((sum, album) => sum + album.total, 0);
-    return {
-      albums: list.length,
-      owned,
-      total,
-      duplicates: list.reduce((sum, album) => sum + album.duplicates, 0),
-      incoming: list.reduce((sum, album) => sum + album.incoming, 0),
-      exchanged: list.reduce((sum, album) => sum + album.exchanged, 0),
-      percent: total === 0 ? 0 : Math.round((owned / total) * 100)
-    };
-  });
 }

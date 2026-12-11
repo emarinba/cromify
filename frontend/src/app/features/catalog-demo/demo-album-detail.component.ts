@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { DemoCoverComponent } from './demo-cover.component';
 import { demoAlbums } from './demo-albums';
 import { DemoCollectionStore } from './demo-collection-store';
 import { DemoFavoritesStore } from './demo-favorites-store';
@@ -37,28 +38,28 @@ function depthOf(nodes: readonly SectionNode[]): number {
 @Component({
   selector: 'app-demo-album-detail',
   standalone: true,
-  imports: [RouterLink, NgTemplateOutlet],
+  imports: [RouterLink, NgTemplateOutlet, DemoCoverComponent],
   template: `
     <section aria-labelledby="album-detail-heading">
       <a class="back-link" routerLink="/">Volver al catálogo</a>
       @if (album; as currentAlbum) {
         <article class="album-detail">
           <header class="hero">
+            <div class="cover-box"><app-demo-cover [albumId]="currentAlbum.id" [title]="currentAlbum.title" /></div>
             <p class="kicker">Álbum de demostración</p>
             <h2 id="album-detail-heading">{{ currentAlbum.title }}</h2>
             <p class="lead">{{ summary }}</p>
             <div class="hero-actions">
               @if (isAdded()) {
                 <p class="added" role="status">✓ Álbum en mi espacio</p>
-                <a class="cta" [routerLink]="['/albums', currentAlbum.id, 'collection']">Ver mi colección</a>
+                <a class="cta" [routerLink]="['/albums', currentAlbum.id, 'collection']">Abrir mis cromos</a>
                 <button type="button" class="secondary" (click)="store.removeAlbum(currentAlbum.id)">
                   Quitar de mi espacio
                 </button>
               } @else {
                 <button type="button" class="cta" (click)="store.addAlbum(currentAlbum.id)">
-                  Añadir a mi espacio
+                  Asociarme a este álbum
                 </button>
-                <a class="secondary-link" [routerLink]="['/albums', currentAlbum.id, 'collection']">Ver mi colección</a>
               }
               @if (isFavorite()) {
                 <p class="added">★ Álbum favorito</p>
@@ -137,6 +138,11 @@ function depthOf(nodes: readonly SectionNode[]): number {
   `,
   styles: [
     `
+      .cover-box {
+        width: 6.5rem;
+        margin-block-end: 0.75rem;
+      }
+
       .album-detail,
       .not-found {
         max-width: 48rem;

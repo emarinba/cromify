@@ -1,21 +1,17 @@
 import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { demoAlbums } from './demo-albums';
-import { DemoCollectionStore, DemoTrade, SettleResult, TradeDirection } from './demo-collection-store';
+import { DemoCollectionStore, DemoTrade } from './demo-collection-store';
 import { DemoSticker, getDemoAlbumContent } from './demo-stickers';
 
 interface ItemView {
   readonly id: string;
   readonly sticker: DemoSticker | undefined;
-  readonly stickerId: string;
 }
 
 interface TradeView {
   readonly trade: DemoTrade;
-  readonly toReceive: readonly ItemView[];
+  readonly pending: readonly ItemView[];
   readonly received: readonly ItemView[];
-  readonly toGive: readonly ItemView[];
-  readonly given: readonly ItemView[];
-  readonly pendingCount: number;
   readonly total: number;
 }
 
@@ -27,8 +23,9 @@ interface AlbumGroup {
 }
 
 /**
- * Gestión de intercambios: botón + panel modal. Con `albumId` muestra solo los de ese álbum («Cambios de este álbum»);
+ * Cambios pendientes: botón + panel modal. Con `albumId` muestra solo los de ese álbum («Cambios de este álbum»);
  * sin él, todos agrupados por álbum («Cambios en marcha»). Ambos usan los mismos datos y operaciones del store.
+ * Aquí se consulta y se confirma la recepción de los cromos «Conseguidos»; marcarlos se hace desde la colección.
  */
 @Component({
   selector: 'app-demo-trades',
@@ -36,201 +33,92 @@ interface AlbumGroup {
   template: `
     <button type="button" class="open" (click)="show()">
       {{ label() }}
-      <span
-        class="badge"
-        [attr.title]="badgeText()"
-        [attr.aria-label]="badgeText()"
-        >{{ pendingTotal() }}</span
-      >
+      <span class="badge" [attr.title]="badgeText()" [attr.aria-label]="badgeText()">{{ pendingTotal() }}</span>
     </button>
 
     <dialog #dialog class="panel" [attr.aria-labelledby]="headingId" (click)="backdrop($event)">
       <div class="inner">
-      <div class="head">
-        <h3 [id]="headingId">{{ label() }}</h3>
-        <button type="button" class="close" (click)="hide()">Cerrar</button>
-      </div>
+        <div class="head">
+          <h3 [id]="headingId">{{ label() }}</h3>
+          <button type="button" class="close" (click)="hide()">Cerrar</button>
+        </div>
 
-      @if (albumId(); as id) {
-        <form class="new" (submit)="create($event, id)">
-          <label>
-            <span>Nuevo cambio con…</span>
-            <input #nameInput type="text" autocomplete="off" maxlength="40" placeholder="Nombre de la persona" />
-          </label>
-          <button type="submit" class="primary">Crear cambio</button>
-        </form>
-      }
-
-      @if (albumId(); as id) {
-        @if (albumTrades().length > 0) {
-          <form class="new add" (submit)="addItem($event, id)">
-            <label>
-              <span>Añadir cromo a</span>
-              <select [value]="effectiveTradeId()" (change)="addTradeId.set($any($event.target).value)">
-                @for (trade of albumTrades(); track trade.id) {
-                  <option [value]="trade.id" [selected]="trade.id === effectiveTradeId()">{{ trade.name }}</option>
-                }
-              </select>
-            </label>
-            <label>
-              <span>Sentido</span>
-              <select [value]="addDirection()" (change)="addDirection.set($any($event.target).value)">
-                <option value="receive" [selected]="addDirection() === 'receive'">Recibo</option>
-                <option value="give" [selected]="addDirection() === 'give'">Entrego</option>
-              </select>
-            </label>
-            <label>
-              <span>Cromo</span>
-              <select [value]="addStickerId()" (change)="addStickerId.set($any($event.target).value)">
-                @for (sticker of albumStickers(); track sticker.id) {
-                  <option [value]="sticker.id" [selected]="sticker.id === effectiveStickerId()">
-                    {{ sticker.visibleCode ?? '–' }} · {{ sticker.title }}
-                  </option>
-                }
-              </select>
-            </label>
-            <button type="submit" class="primary">Añadir</button>
-          </form>
+        @if (message(); as current) {
+          <p class="message" role="status">{{ current }}</p>
         }
-      }
 
-      @if (message(); as current) {
-        <p class="message" role="status">{{ current }}</p>
-      }
+        @if (groups().length === 0) {
+          <p class="empty">No hay cambios en marcha.</p>
+        }
 
-      @if (groups().length === 0) {
-        <p class="empty">No hay cambios en marcha.</p>
-      }
-
-      @for (group of groups(); track group.albumId) {
-        <section class="group" [attr.aria-label]="group.title">
-          @if (!albumId()) {
-            <h4>{{ group.title }}</h4>
-          }
-          @if (group.active.length === 0) {
-            <p class="empty">No hay cambios en marcha en este álbum.</p>
-          }
-          @for (view of group.active; track view.trade.id) {
-            <article class="trade" [style.--trade]="view.trade.color">
-              <header>
-                <h5>
-                  <span class="dot" aria-hidden="true"></span>
-                  {{ view.trade.name }}
-                </h5>
-                <p class="count">{{ view.pendingCount }} pendientes de {{ view.total }}</p>
-              </header>
-
-              @if (view.toReceive.length + view.received.length > 0) {
-                <div class="part">
-                  <h6>Cromos que recibo</h6>
-                  @if (view.toReceive.length > 1) {
-                    <button type="button" class="primary" (click)="report(view.trade.name, 'receive', store.receiveAll(view.trade.id))">
-                      Marcar todo como recibido
-                    </button>
+        @for (group of groups(); track group.albumId) {
+          <section class="group" [attr.aria-label]="group.title">
+            @if (!albumId()) {
+              <h4>{{ group.title }}</h4>
+            }
+            @for (view of group.active; track view.trade.id) {
+              <article class="trade" [style.--trade]="view.trade.color">
+                <header>
+                  <h5>
+                    <span class="dot" aria-hidden="true"></span>
+                    {{ view.trade.name }}
+                  </h5>
+                  <p class="count">{{ view.pending.length }} por recibir de {{ view.total }}</p>
+                  @if (view.pending.length > 1) {
+                    <button type="button" class="primary" (click)="receiveAll(view.trade)">Marcar todo como recibido</button>
                   }
-                  <ul>
-                    @for (item of view.toReceive; track item.id) {
-                      <li>
-                        <span class="what">
-                          <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
-                        </span>
-                        <span class="status">Pendiente de recibir</span>
-                        <button
-                          type="button"
-                          (click)="complete(view.trade.id, item.id)"
-                          [attr.aria-label]="'Marcar como recibido ' + item.sticker?.title + ' de ' + view.trade.name"
-                        >
-                          Recibido
-                        </button>
-                        <button
-                          type="button"
-                          class="remove"
-                          (click)="remove(view.trade.id, item.id)"
-                          [attr.aria-label]="'Quitar de este cambio ' + item.sticker?.title + ' (' + view.trade.name + ')'"
-                        >
-                          Quitar de este cambio
-                        </button>
-                      </li>
-                    }
-                    @for (item of view.received; track item.id) {
-                      <li class="done">
-                        <span class="what">
-                          <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
-                        </span>
-                        <span class="status">✓ Recibido</span>
-                      </li>
-                    }
-                  </ul>
-                </div>
-              }
-
-              @if (view.toGive.length + view.given.length > 0) {
-                <div class="part">
-                  <h6>Cromos que entrego</h6>
-                  @if (view.toGive.length > 1) {
-                    <button type="button" class="primary" (click)="report(view.trade.name, 'give', store.deliverAll(view.trade.id))">
-                      Confirmar todas las entregas
-                    </button>
+                </header>
+                @if (view.total === 0) {
+                  <p class="empty">Todavía no hay cromos en este cambio.</p>
+                }
+                <ul>
+                  @for (item of view.pending; track item.id) {
+                    <li>
+                      <span class="what">
+                        <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
+                      </span>
+                      <span class="status">Conseguido</span>
+                      <button
+                        type="button"
+                        (click)="receive(view.trade.id, item.id)"
+                        [attr.aria-label]="'Marcar como recibido ' + item.sticker?.title + ' de ' + view.trade.name"
+                      >
+                        Recibido
+                      </button>
+                      <button
+                        type="button"
+                        class="remove"
+                        (click)="remove(view.trade.id, item.id)"
+                        [attr.aria-label]="'Quitar de este cambio ' + item.sticker?.title + ' (' + view.trade.name + ')'"
+                      >
+                        Quitar de este cambio
+                      </button>
+                    </li>
                   }
-                  <ul>
-                    @for (item of view.toGive; track item.id) {
-                      <li>
-                        <span class="what">
-                          <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
-                        </span>
-                        <span class="status" [class.warn]="shortage(item.stickerId)">
-                          {{
-                            quantityOf(item.stickerId) === 0
-                              ? 'No se puede entregar: sin ejemplares'
-                              : shortage(item.stickerId)
-                                ? 'Faltan ejemplares para todas las entregas'
-                                : 'Pendiente de entregar'
-                          }}
-                        </span>
-                        <button
-                          type="button"
-                          [disabled]="quantityOf(item.stickerId) === 0"
-                          (click)="complete(view.trade.id, item.id)"
-                          [attr.aria-label]="'Confirmar entrega de ' + item.sticker?.title + ' a ' + view.trade.name"
-                        >
-                          Entregado
-                        </button>
-                        <button
-                          type="button"
-                          class="remove"
-                          (click)="remove(view.trade.id, item.id)"
-                          [attr.aria-label]="'Quitar de este cambio ' + item.sticker?.title + ' (' + view.trade.name + ')'"
-                        >
-                          Quitar de este cambio
-                        </button>
-                      </li>
-                    }
-                    @for (item of view.given; track item.id) {
-                      <li class="done">
-                        <span class="what">
-                          <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
-                        </span>
-                        <span class="status">✓ Entregado</span>
-                      </li>
-                    }
-                  </ul>
-                </div>
-              }
-            </article>
-          }
-          @if (group.done.length > 0) {
-            <details class="finished">
-              <summary>Completados ({{ group.done.length }})</summary>
-              @for (view of group.done; track view.trade.id) {
-                <p class="finished-item" [style.--trade]="view.trade.color">
-                  <span class="dot" aria-hidden="true"></span>
-                  {{ view.trade.name }} · {{ view.total }} cromos completados
-                </p>
-              }
-            </details>
-          }
-        </section>
-      }
+                  @for (item of view.received; track item.id) {
+                    <li class="done">
+                      <span class="what">
+                        <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
+                      </span>
+                      <span class="status">✓ Recibido</span>
+                    </li>
+                  }
+                </ul>
+              </article>
+            }
+            @if (group.done.length > 0) {
+              <details class="finished">
+                <summary>Completados ({{ group.done.length }})</summary>
+                @for (view of group.done; track view.trade.id) {
+                  <p class="finished-item" [style.--trade]="view.trade.color">
+                    <span class="dot" aria-hidden="true"></span>
+                    {{ view.trade.name }} · {{ view.total }} cromos recibidos
+                  </p>
+                }
+              </details>
+            }
+          </section>
+        }
       </div>
     </dialog>
   `,
@@ -440,8 +328,8 @@ export class DemoTradesComponent {
   private static counter = 0;
   protected readonly headingId = `trades-heading-${DemoTradesComponent.counter++}`;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly opener = signal<HTMLElement | null>(null);
+  protected readonly message = signal<string | null>(null);
 
   private readonly scoped = computed(() => {
     const id = this.albumId();
@@ -451,11 +339,14 @@ export class DemoTradesComponent {
   protected readonly pendingTotal = computed(() =>
     this.scoped().reduce((sum, trade) => sum + trade.items.filter((item) => item.status === 'pending').length, 0)
   );
+  protected readonly doneTotal = computed(() =>
+    this.scoped().reduce((sum, trade) => sum + trade.items.filter((item) => item.status === 'received').length, 0)
+  );
 
-  /** Qué cuenta la insignia: ítems pendientes (recibir y entregar), del álbum o de todos. */
+  /** Qué cuenta la insignia: cromos conseguidos pendientes de recibir, del álbum o de todos. */
   protected badgeText(): string {
     const n = this.pendingTotal();
-    return `${n} ${n === 1 ? 'cromo pendiente' : 'cromos pendientes'} de recibir o entregar ${
+    return `${n} ${n === 1 ? 'cromo conseguido pendiente' : 'cromos conseguidos pendientes'} de recibir ${
       this.albumId() ? 'en este álbum' : 'en todos los álbumes'
     }`;
   }
@@ -470,94 +361,36 @@ export class DemoTradesComponent {
         const views = trades
           .filter((trade) => trade.albumId === album.id)
           .map<TradeView>((trade) => {
-            const lookup = (direction: 'receive' | 'give', status: 'pending' | 'done'): ItemView[] =>
+            const lookup = (status: 'pending' | 'received'): ItemView[] =>
               trade.items
-                .filter((item) => item.direction === direction && item.status === status)
-                .map((item) => ({ id: item.id, stickerId: item.stickerId, sticker: stickers.get(item.stickerId) }));
-            const toReceive = lookup('receive', 'pending');
-            const toGive = lookup('give', 'pending');
-            return {
-              trade,
-              toReceive,
-              received: lookup('receive', 'done'),
-              toGive,
-              given: lookup('give', 'done'),
-              pendingCount: toReceive.length + toGive.length,
-              total: trade.items.length
-            };
+                .filter((item) => item.status === status)
+                .map((item) => ({ id: item.id, sticker: stickers.get(item.stickerId) }));
+            const pending = lookup('pending');
+            return { trade, pending, received: lookup('received'), total: trade.items.length };
           });
         return {
           albumId: album.id,
           title: album.title,
-          active: views.filter((view) => view.pendingCount > 0 || view.total === 0),
-          done: views.filter((view) => view.pendingCount === 0 && view.total > 0)
+          active: views.filter((view) => view.pending.length > 0 || view.total === 0),
+          done: views.filter((view) => view.pending.length === 0 && view.total > 0)
         };
       })
-      .filter((group) => scopedId !== null || group.active.length > 0 || group.done.length > 0);
+      .filter((group) => group.active.length > 0 || group.done.length > 0);
   });
 
-  protected readonly message = signal<string | null>(null);
-  protected readonly addTradeId = signal<string | null>(null);
-  protected readonly addDirection = signal<TradeDirection>('receive');
-  protected readonly addStickerId = signal<string | null>(null);
-
-  protected readonly albumTrades = computed(() => {
-    const id = this.albumId();
-    return this.store.trades().filter((trade) => trade.albumId === id);
-  });
-  protected readonly albumStickers = computed(() => {
-    const id = this.albumId();
-    return id ? getDemoAlbumContent(id).stickers : [];
-  });
-  protected readonly effectiveTradeId = computed(() => {
-    const trades = this.albumTrades();
-    return trades.find((trade) => trade.id === this.addTradeId())?.id ?? trades[0]?.id ?? '';
-  });
-  protected readonly effectiveStickerId = computed(() => {
-    const stickers = this.albumStickers();
-    return stickers.find((sticker) => sticker.id === this.addStickerId())?.id ?? stickers[0]?.id ?? '';
-  });
-
-  /** Hay más unidades ofrecidas del cromo que ejemplares físicos. */
-  protected shortage(stickerId: string): boolean {
-    return (this.store.givingQuantities().get(stickerId) ?? 0) > this.quantityOf(stickerId);
+  protected receive(tradeId: string, itemId: string): void {
+    this.message.set(null);
+    this.store.receiveItem(tradeId, itemId);
   }
 
-  protected complete(tradeId: string, itemId: string): void {
-    this.message.set(null);
-    this.store.completeItem(tradeId, itemId);
+  protected receiveAll(trade: DemoTrade): void {
+    const result = this.store.receiveAll(trade.id);
+    this.message.set(`${trade.name}: ${result.completed} ${result.completed === 1 ? 'cromo recibido' : 'cromos recibidos'}.`);
   }
 
   protected remove(tradeId: string, itemId: string): void {
     this.message.set(null);
     this.store.removePendingItem(tradeId, itemId);
-  }
-
-  protected report(name: string, direction: TradeDirection, result: SettleResult): void {
-    const total = result.completed + result.pending;
-    const verb = direction === 'give' ? 'entregados' : 'recibidos';
-    if (total === 0) {
-      this.message.set(null);
-    } else if (result.pending === 0) {
-      this.message.set(`${name}: ${result.completed} ${verb}.`);
-    } else {
-      this.message.set(
-        `${name}: ${result.completed} de ${total} ${verb}. ${result.pending} siguen pendientes por falta de ejemplares.`
-      );
-    }
-  }
-
-  protected addItem(event: Event, albumId: string): void {
-    event.preventDefault();
-    const tradeId = this.effectiveTradeId();
-    const stickerId = this.effectiveStickerId();
-    if (!tradeId || !stickerId || !albumId) return;
-    const added = this.store.addToTrade(tradeId, stickerId, this.addDirection());
-    this.message.set(added ? null : 'No tienes ejemplares sin ofrecer de ese cromo.');
-  }
-
-  protected quantityOf(stickerId: string): number {
-    return this.store.quantities().get(stickerId) ?? 0;
   }
 
   show(): void {
@@ -574,16 +407,5 @@ export class DemoTradesComponent {
   /** Un clic en el fondo (fuera del contenido) cierra el panel. */
   backdrop(event: MouseEvent): void {
     if (event.target === this.dialog().nativeElement) this.hide();
-  }
-
-  create(event: Event, albumId: string): void {
-    event.preventDefault();
-    const input = this.nameInput()?.nativeElement;
-    this.message.set(null);
-    this.store.createTrade(albumId, input?.value ?? '');
-    if (input) {
-      input.value = '';
-      input.focus();
-    }
   }
 }

@@ -1,5 +1,6 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DemoCoverComponent } from './demo-cover.component';
 import { demoAlbums } from './demo-albums';
 import { DemoCollectionStore } from './demo-collection-store';
 import { DemoFavoritesStore } from './demo-favorites-store';
@@ -45,7 +46,7 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
 @Component({
   selector: 'app-demo-catalog',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, DemoCoverComponent],
   template: `
     <section aria-labelledby="catalog-heading">
       <h2 id="catalog-heading">Catálogo de demostración</h2>
@@ -113,8 +114,9 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
               <a
                 class="album-link"
                 [class.dimmed]="isDimmed(album)"
-                [routerLink]="['/albums', album.id]"
+                [routerLink]="isAdded(album) ? ['/albums', album.id, 'collection'] : ['/albums', album.id]"
               >
+                <span class="thumb"><app-demo-cover [albumId]="album.id" [title]="album.title" /></span>
                 <h3>{{ album.title }}</h3>
                 @if (isFavorite(album)) {
                   <p class="favorite">★ Favorito</p>
@@ -135,7 +137,9 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
                     <li class="tag">Páginas físicas</li>
                   }
                 </ul>
-                <span class="more">Ver detalle <span aria-hidden="true">›</span></span>
+                <span class="more">
+                  {{ isAdded(album) ? 'Abrir mis cromos' : 'Ver álbum y asociarme' }} <span aria-hidden="true">›</span>
+                </span>
               </a>
             </li>
           }
@@ -245,6 +249,11 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
         border: 1px solid #5f6368;
         border-inline-start: 6px solid #1a3d7c;
         border-radius: 0.375rem;
+      }
+
+      .thumb {
+        display: block;
+        width: 4.5rem;
       }
 
       .album-link:hover {

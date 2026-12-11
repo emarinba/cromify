@@ -169,22 +169,22 @@ import { getDemoAlbumContent } from './demo-stickers';
 })
 export class DemoMatchesComponent {
   private readonly route = inject(ActivatedRoute);
-  private readonly quantities = inject(DemoCollectionStore).quantities;
+  private readonly extras = inject(DemoCollectionStore).extras;
   private readonly albumId = toSignal(this.route.paramMap.pipe(map((params) => params.get('albumId'))), {
     initialValue: this.route.snapshot.paramMap.get('albumId')
   });
 
   readonly album = computed(() => demoAlbums.find((item) => item.id === this.albumId()));
 
-  /** Repetidos del usuario en este álbum: id de cromo → unidades sobrantes (cantidad - 1), solo si cantidad ≥ 2. */
+  /** Repetidos del usuario en este álbum: id de cromo → número de repetidos (> 0). */
   private readonly spare = computed(() => {
     const album = this.album();
-    const quantities = this.quantities();
+    const extras = this.extras();
     const spare = new Map<string, number>();
     if (!album) return spare;
     for (const sticker of getDemoAlbumContent(album.id).stickers) {
-      const quantity = quantities.get(sticker.id) ?? 0;
-      if (quantity >= 2) spare.set(sticker.id, quantity - 1);
+      const count = extras.get(sticker.id) ?? 0;
+      if (count > 0) spare.set(sticker.id, count);
     }
     return spare;
   });
