@@ -9,6 +9,7 @@ import {
   viewChild
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DemoTradesComponent } from '../catalog-demo/demo-trades.component';
 import { demoAlbums } from '../catalog-demo/demo-albums';
 import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
 import { getDemoAlbumContent } from '../catalog-demo/demo-stickers';
@@ -40,7 +41,7 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
 @Component({
   selector: 'app-my-space',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, DemoTradesComponent],
   template: `
     <section aria-labelledby="my-space-heading">
       <h2 id="my-space-heading">Mi espacio</h2>
@@ -52,6 +53,8 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
         <p><strong>{{ overall().albums }}</strong> álbumes</p>
         <p><strong>{{ overall().owned }}</strong> de {{ overall().total }} cromos conseguidos</p>
         <p><strong>{{ overall().duplicates }}</strong> repetidos</p>
+        <p><strong>{{ overall().exchanged }}</strong> cambiados</p>
+        <p><strong>{{ overall().incoming }}</strong> unidades a recibir</p>
         <p><strong>{{ overall().percent }}%</strong> completado</p>
         <div
           class="bar"
@@ -64,6 +67,8 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
           <span [style.width.%]="overall().percent"></span>
         </div>
       </div>
+
+      <div class="trades-link"><app-demo-trades label="Cambios en marcha" /></div>
 
       <h3>Mis álbumes</h3>
       @if (albums().length === 0) {
@@ -126,12 +131,16 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
                   <dd>{{ album.owned }}</dd>
                 </div>
                 <div>
-                  <dt>Pendientes</dt>
+                  <dt>Faltan</dt>
                   <dd>{{ album.total - album.owned }}</dd>
                 </div>
                 <div>
                   <dt>Repetidos</dt>
                   <dd>{{ album.duplicates }}</dd>
+                </div>
+                <div>
+                  <dt>Cambiados</dt>
+                  <dd>{{ album.exchanged }}</dd>
                 </div>
               </dl>
               <p class="progress">{{ album.owned }} de {{ album.total }} · {{ album.percent }}%</p>
@@ -252,7 +261,7 @@ const entries: readonly AlbumEntry[] = demoAlbums.map((album) => ({
 
       .figures {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 0.5rem;
         margin: 0;
       }
@@ -427,11 +436,17 @@ export class MySpaceComponent {
 
   readonly albums = computed(() => {
     const quantities = this.store.quantities();
+    const pending = this.store.pendingQuantities();
+    const exchangedIds = this.store.exchangedStickerIds();
     const added = this.store.addedAlbumIds();
     return entries.filter((entry) => added.has(entry.id)).map((entry) => {
       let owned = 0;
       let duplicates = 0;
+      let incoming = 0;
+      let exchanged = 0;
       for (const id of entry.stickerIds) {
+        incoming += pending.get(id) ?? 0;
+        if (exchangedIds.has(id)) exchanged++;
         const quantity = quantities.get(id) ?? 0;
         if (quantity > 0) owned++;
         if (quantity > 1) duplicates += quantity - 1;
@@ -444,6 +459,8 @@ export class MySpaceComponent {
         title: entry.title,
         owned,
         duplicates,
+        incoming,
+        exchanged,
         total,
         status,
         percent: total === 0 ? 0 : Math.round((owned / total) * 100)
@@ -541,6 +558,8 @@ export class MySpaceComponent {
       owned,
       total,
       duplicates: list.reduce((sum, album) => sum + album.duplicates, 0),
+      incoming: list.reduce((sum, album) => sum + album.incoming, 0),
+      exchanged: list.reduce((sum, album) => sum + album.exchanged, 0),
       percent: total === 0 ? 0 : Math.round((owned / total) * 100)
     };
   });

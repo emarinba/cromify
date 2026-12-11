@@ -36,9 +36,15 @@ export interface QuantityChange {
                   class="space"
                   [class.owned]="quantityOf(sticker.id) === 1"
                   [class.duplicate]="quantityOf(sticker.id) >= 2"
+                  [class.incoming]="pendingOf(sticker.id) > 0"
                   [style.grid-column]="slot.col + ' / span ' + slot.cols"
                   [style.grid-row]="slot.row + ' / span ' + slot.rows"
                 >
+                  @if (pendingOf(sticker.id) > 0) {
+                    <span class="incoming-tag" [attr.aria-label]="pendingOf(sticker.id) + ' cambiado(s) por recibir'">
+                      <span aria-hidden="true">⇩{{ pendingOf(sticker.id) }}</span>
+                    </span>
+                  }
                   <span class="num">{{ sticker.visibleCode ?? '–' }}</span>
                   <span class="state">
                     {{ stateLabel(quantityOf(sticker.id)) }}
@@ -81,9 +87,10 @@ export interface QuantityChange {
         </div>
 
         <ul class="legend" aria-label="Leyenda">
-          <li><span class="key pending"></span> Pendiente</li>
+          <li><span class="key pending"></span> Falta</li>
           <li><span class="key owned"></span> Conseguido</li>
           <li><span class="key duplicate"></span> Repetido</li>
+          <li><span class="key incoming" aria-hidden="true">⇩</span> Cambiado (por recibir)</li>
           <li><span class="key blank"></span> Espacio sin cromo</li>
         </ul>
       </div>
@@ -148,6 +155,7 @@ export interface QuantityChange {
       }
 
       .space {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -173,6 +181,18 @@ export interface QuantityChange {
         background: #ffe9b8;
         border: 2px solid #b06000;
         box-shadow: inset 0 0 0 3px #fff, 3px 3px 0 #b06000;
+      }
+
+      .incoming-tag {
+        position: absolute;
+        inset-block-start: 0.125rem;
+        inset-inline-end: 0.125rem;
+        padding: 0 0.3125rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        color: #fff;
+        background: #1a3d7c;
+        border-radius: 999px;
       }
 
       .blank {
@@ -261,6 +281,19 @@ export interface QuantityChange {
         border: 2px solid #b06000;
       }
 
+      .key.incoming {
+        width: auto;
+        height: auto;
+        padding: 0 0.3125rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        line-height: 1.25;
+        color: #fff;
+        background: #1a3d7c;
+        border: 0;
+        border-radius: 999px;
+      }
+
       .key.blank {
         border: 1px solid #c9c2ad;
         background: repeating-linear-gradient(135deg, #fffdf5 0 3px, #c9c2ad 3px 4px);
@@ -281,6 +314,8 @@ export interface QuantityChange {
 export class DemoAlbumBookComponent {
   readonly pages = input.required<readonly AlbumPage[]>();
   readonly quantities = input.required<ReadonlyMap<string, number>>();
+  /** Unidades pendientes de recibir por cromo: solo se muestran, no cuentan como ejemplares en posesión. */
+  readonly pendingQuantities = input<ReadonlyMap<string, number>>(new Map());
   readonly quantityChange = output<QuantityChange>();
 
   readonly index = signal(0);
@@ -294,8 +329,12 @@ export class DemoAlbumBookComponent {
     return this.quantities().get(id) ?? 0;
   }
 
+  pendingOf(id: string): number {
+    return this.pendingQuantities().get(id) ?? 0;
+  }
+
   stateLabel(quantity: number): string {
-    if (quantity === 0) return 'Pendiente';
+    if (quantity === 0) return 'Falta';
     return quantity === 1 ? 'Conseguido' : 'Repetido';
   }
 }

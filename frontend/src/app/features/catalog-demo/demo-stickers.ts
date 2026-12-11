@@ -19,6 +19,8 @@ export interface DemoSticker {
   readonly sortOrder: number;
   readonly visibleCode: string | null;
   readonly title: string;
+  /** Propiedades opcionales (p. ej. rareza). Solo los álbumes que las definen ofrecen filtros por ellas. */
+  readonly attributes?: Readonly<Record<string, string>>;
 }
 
 export interface DemoAlbumContent {
@@ -27,7 +29,13 @@ export interface DemoAlbumContent {
 }
 
 type NodeSpec =
-  | { readonly kind: 'sticker'; readonly key: string; readonly code: string | null; readonly title: string }
+  | {
+      readonly kind: 'sticker';
+      readonly key: string;
+      readonly code: string | null;
+      readonly title: string;
+      readonly attributes?: Readonly<Record<string, string>>;
+    }
   | {
       readonly kind: 'section';
       readonly key: string;
@@ -36,7 +44,12 @@ type NodeSpec =
       readonly children: readonly NodeSpec[];
     };
 
-const st = (key: string, code: string | null, title: string): NodeSpec => ({ kind: 'sticker', key, code, title });
+const st = (
+  key: string,
+  code: string | null,
+  title: string,
+  attributes?: Readonly<Record<string, string>>
+): NodeSpec => ({ kind: 'sticker', key, code, title, attributes });
 const sec = (key: string, code: string | null, title: string, ...children: NodeSpec[]): NodeSpec => ({
   kind: 'section',
   key,
@@ -99,12 +112,12 @@ const SPECS: Readonly<Record<string, readonly NodeSpec[]>> = {
       'ga',
       'GA',
       'Grupo A',
-      st('ga-1', 'A-10', 'Cromo A-10'),
+      st('ga-1', 'A-10', 'Cromo A-10', { Rareza: 'Brillante' }),
       sec(
         'ga1',
         null,
         'Subgrupo A1',
-        st('ga1-1', 'A1-1', 'Cromo A1-1'),
+        st('ga1-1', 'A1-1', 'Cromo A1-1', { Rareza: 'Común' }),
         st('ga1-2', 'A1-2', 'Cromo A1-2'),
         st('ga1-3', 'A1-3', 'Cromo A1-3')
       ),
@@ -127,8 +140,8 @@ const SPECS: Readonly<Record<string, readonly NodeSpec[]>> = {
       'gc',
       'GC',
       'Grupo C',
-      st('gc-1', 'C-1', 'Cromo C-1'),
-      st('gc-2', 'C-2', 'Cromo C-2'),
+      st('gc-1', 'C-1', 'Cromo C-1', { Rareza: 'Brillante' }),
+      st('gc-2', 'C-2', 'Cromo C-2', { Rareza: 'Especial' }),
       st('gc-3', 'C-3', 'Cromo C-3')
     )
   ]
@@ -148,7 +161,8 @@ export function getDemoAlbumContent(albumId: string): DemoAlbumContent {
           parentId,
           sortOrder,
           visibleCode: node.code,
-          title: node.title
+          title: node.title,
+          ...(node.attributes ? { attributes: node.attributes } : {})
         });
       } else {
         const id = demoSectionId(albumId, node.key);
