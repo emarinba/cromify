@@ -24,7 +24,7 @@ import {
   sectionPath,
   stickerIdsInSubtree
 } from './demo-stickers';
-import { DemoCollectionStore, StickerTradeLink, TradeDirection } from './demo-collection-store';
+import { DemoCollectionStore, StickerPendingItem, StickerTradeLink, TradeDirection } from './demo-collection-store';
 import { getDemoAlbumPages } from './demo-album-pages';
 import { DemoAlbumBookComponent } from './demo-album-book.component';
 import { DemoTradesComponent } from './demo-trades.component';
@@ -117,7 +117,7 @@ interface SectionNode {
 
         @if (mode() === 'album' && pages().length > 0) {
           @if (notice(); as current) {
-            <p class="confirm-msg" role="alert">{{ current.text }}</p>
+            <p class="msg" role="alert">{{ current.text }}</p>
           }
           <app-demo-album-book [pages]="pages()" [quantities]="quantities()" [pendingQuantities]="pendingQuantities()" (quantityChange)="change($event.id, $event.delta)" />
         } @else {
@@ -175,15 +175,6 @@ interface SectionNode {
                 <select [value]="order()" (change)="order.set($any($event.target).value)">
                   <option value="asc">Orden del álbum</option>
                   <option value="desc">Orden inverso</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Los cromos «Cambiado» se anotan en</span>
-                <select [value]="targetTradeId() ?? ''" (change)="targetTradeId.set($any($event.target).value || null)">
-                  @for (trade of albumTrades(); track trade.id) {
-                    <option [value]="trade.id" [selected]="trade.id === targetTradeId()">{{ trade.name }}</option>
-                  }
-                  <option value="__new" [selected]="targetTradeId() === '__new'">Cambio nuevo</option>
                 </select>
               </label>
             </div>
@@ -275,140 +266,183 @@ interface SectionNode {
               @for (sticker of stickers; track sticker.id) {
                 <li [attr.data-id]="sticker.id">
                   <div class="sticker" [attr.data-state]="stateOf(sticker.id)">
-                    <div class="art" [style.opacity]="quantityOf(sticker.id) === 0 ? 0.4 : 1">
-                      <span class="art-code" aria-hidden="true">{{ sticker.visibleCode ?? '–' }}</span>
-                    </div>
-                    @if (linksOf(sticker.id).length > 0) {
-                      <button
-                        type="button"
-                        class="swap-info"
-                        [attr.title]="describe(sticker.id)"
-                        [attr.aria-label]="describe(sticker.id)"
-                        [attr.aria-expanded]="infoId() === sticker.id"
-                        (click)="toggleInfo(sticker.id)"
-                      >
-                        <span aria-hidden="true">⇄</span>
-                        @for (link of linksOf(sticker.id); track link.tradeId + link.direction) {
-                          <span class="swap-dot" aria-hidden="true" [style.background]="link.color"></span>
-                        }
-                      </button>
-                    }
-                    <p class="meta">
-                      <span class="num">{{ sticker.visibleCode ?? '–' }}</span>
-                      <span class="name">{{ sticker.title }}</span>
-                    </p>
-                    <div class="actions">
-                      <button
-                        type="button"
-                        class="act miss"
-                        data-action="miss"
-                        [attr.aria-pressed]="stateOf(sticker.id) === 'missing'"
-                        [attr.aria-label]="confirmMissingId() === sticker.id ? 'Confirmar: quitar los ' + quantityOf(sticker.id) + ' ejemplares de ' + sticker.title : 'Me falta ' + sticker.title"
-                        [class.confirm]="confirmMissingId() === sticker.id"
-                        (click)="markMissing(sticker.id, $event)"
-                      >
-                        ✕
-                      </button>
-                      <button
-                        type="button"
-                        class="act swap"
-                        data-action="swap"
-                        [attr.aria-pressed]="linksOf(sticker.id).length > 0"
-                        [attr.aria-expanded]="infoId() === sticker.id"
-                        [attr.title]="linksOf(sticker.id).length > 0 ? describe(sticker.id) : null"
-                        [attr.aria-label]="(quantityOf(sticker.id) === 0 && linksOf(sticker.id).length === 0 ? 'Marcar como cambiado: ' : 'Ver o añadir cambios de: ') + sticker.title"
-                        (click)="exchangeButton(sticker.id, $event)"
-                      >
-                        Cambiado
-                      </button>
-                      <button
-                        type="button"
-                        class="act have"
-                        data-action="have"
-                        [attr.aria-pressed]="quantityOf(sticker.id) > 0"
-                        [attr.aria-label]="'Lo tengo ' + sticker.title"
-                        (click)="markOwned(sticker.id, $event)"
-                      >
-                        ✓
-                      </button>
-                    </div>
-                    @if (infoId() === sticker.id) {
-                      <div class="swap-panel" role="group" [attr.aria-label]="'Cambios de ' + sticker.title">
-                        @for (link of linksOf(sticker.id); track link.tradeId + link.direction) {
-                          <p class="swap-line">
-                            <span class="swap-dot" aria-hidden="true" [style.background]="link.color"></span>
-                            {{ link.name }} · {{ link.direction === 'give' ? 'entrego' : 'recibo' }}
-                          </p>
-                        }
-                        <label class="swap-line swap-target">
-                          Añadir a
-                          <select [value]="targetTradeId() ?? ''" (change)="targetTradeId.set($any($event.target).value || null)">
-                            @for (trade of albumTrades(); track trade.id) {
-                              <option [value]="trade.id" [selected]="trade.id === targetTradeId()">{{ trade.name }}</option>
-                            }
-                            <option value="__new" [selected]="targetTradeId() === '__new'">Cambio nuevo</option>
-                          </select>
-                        </label>
-                        @if (targetTradeId() === '__new' || albumTrades().length === 0) {
-                          <label class="swap-line swap-target">
-                            Nombre del cambio
-                            <input
-                              type="text"
-                              maxlength="40"
-                              autocomplete="off"
-                              placeholder="Ej.: Marta"
-                              [value]="newTradeName()"
-                              (input)="newTradeName.set($any($event.target).value)"
-                            />
-                          </label>
-                        }
-                        <div class="swap-choose">
-                          <button type="button" class="view" (click)="addExchange(sticker.id, 'receive')">Recibo</button>
-                          <button
-                            type="button"
-                            class="view"
-                            [disabled]="store.availableToGive(sticker.id) < 1"
-                            (click)="addExchange(sticker.id, 'give')"
-                          >
-                            Entrego
-                          </button>
-                        </div>
-                        @if (quantityOf(sticker.id) > 0 && store.availableToGive(sticker.id) < 1) {
-                          <p class="swap-line">Todos tus ejemplares ya están ofrecidos.</p>
-                        }
-                        <p class="swap-line hint">Para quitar o completar, usa «Cambios de este álbum».</p>
+                    <button
+                      type="button"
+                      class="strip miss"
+                      data-action="miss"
+                      [attr.aria-pressed]="quantityOf(sticker.id) === 0"
+                      [attr.aria-label]="missLabel(sticker.id, sticker.title)"
+                      [class.confirm]="confirmMissingId() === sticker.id"
+                      (click)="markMissing(sticker.id, $event)"
+                    >
+                      <span aria-hidden="true">✕</span>
+                    </button>
+
+                    <div class="body">
+                      <div class="art" [style.opacity]="quantityOf(sticker.id) === 0 ? 0.4 : 1">
+                        <span class="art-code" aria-hidden="true">{{ sticker.visibleCode ?? '–' }}</span>
                       </div>
-                    }
-                    @if (notice()?.id === sticker.id) {
-                      <p class="confirm-msg" role="alert">{{ notice()?.text }}</p>
-                    }
-                    @if (confirmMissingId() === sticker.id) {
-                      <p class="confirm-msg" role="status">
-                        Tienes {{ quantityOf(sticker.id) }} ejemplares. Pulsa ✕ otra vez para quitarlos todos, o − para quitar solo uno.
+
+                      <p class="meta">
+                        <span class="num">{{ sticker.visibleCode ?? '–' }}</span>
+                        <span class="name">{{ sticker.title }}</span>
+                        @if (itemsOf(sticker.id).length > 0) {
+                          <span class="dots" [attr.title]="describe(sticker.id)" role="img" [attr.aria-label]="describe(sticker.id)">
+                            @for (item of itemsOf(sticker.id); track item.itemId) {
+                              <span class="dot" [style.background]="item.color"></span>
+                            }
+                          </span>
+                        }
                       </p>
-                    }
-                    <div class="qty">
+
+                      <div class="qty">
+                        <button
+                          type="button"
+                          class="step"
+                          data-action="dec"
+                          [disabled]="quantityOf(sticker.id) === 0"
+                          [attr.aria-label]="'Reducir cantidad de ' + sticker.title"
+                          (click)="change(sticker.id, -1, $event)"
+                        >
+                          −
+                        </button>
+                        <output [attr.aria-label]="'Cantidad de ' + sticker.title">{{ quantityOf(sticker.id) }}</output>
+                        <button
+                          type="button"
+                          class="step"
+                          data-action="inc"
+                          [attr.aria-label]="'Aumentar cantidad de ' + sticker.title"
+                          (click)="change(sticker.id, 1, $event)"
+                        >
+                          +
+                        </button>
+                      </div>
+
                       <button
                         type="button"
-                        class="step"
-                        data-action="dec"
-                        [disabled]="quantityOf(sticker.id) === 0"
-                        [attr.aria-label]="'Reducir cantidad de ' + sticker.title"
-                        (click)="change(sticker.id, -1, $event)"
+                        class="swap"
+                        data-action="swap"
+                        [class.active]="linksOf(sticker.id).length > 0"
+                        [attr.aria-expanded]="sheet()?.id === sticker.id"
+                        [attr.aria-label]="(quantityOf(sticker.id) === 0 && linksOf(sticker.id).length === 0 ? 'Cambiar: marcar como cambiado ' : 'Cambios de ') + sticker.title"
+                        (click)="swapButton(sticker.id, $event)"
                       >
-                        −
+                        <span aria-hidden="true">⇄</span> Cambiar
                       </button>
-                      <output [attr.aria-label]="'Cantidad de ' + sticker.title">{{ quantityOf(sticker.id) }}</output>
-                      <button
-                        type="button"
-                        class="step"
-                        data-action="inc"
-                        [attr.aria-label]="'Aumentar cantidad de ' + sticker.title"
-                        (click)="change(sticker.id, 1, $event)"
-                      >
-                        +
-                      </button>
+
+                      @if (notice()?.id === sticker.id) {
+                        <p class="msg" role="alert">{{ notice()?.text }}</p>
+                      }
+                      @if (confirmMissingId() === sticker.id) {
+                        <p class="msg" role="status">
+                          Tienes {{ quantityOf(sticker.id) }} ejemplares. Pulsa ✕ otra vez para quitarlos todos, o − para quitar solo uno.
+                        </p>
+                      }
+
+                      @if (sheet(); as open) {
+                        @if (open.id === sticker.id) {
+                          <div class="sheet" role="group" [attr.aria-label]="'Cambios de ' + sticker.title">
+                            @if (open.mode === 'miss') {
+                              <p class="sheet-title">¿Qué recepción quieres quitar?</p>
+                            } @else if (open.mode === 'have') {
+                              <p class="sheet-title">¿Qué entrega quieres quitar?</p>
+                            }
+                            @for (item of itemsFor(open); track item.itemId) {
+                              <div class="row" [style.--trade]="item.color">
+                                <span class="row-name">
+                                  <span class="dot" aria-hidden="true" [style.background]="item.color"></span>
+                                  {{ item.name }} · {{ item.direction === 'give' ? 'entrego' : 'recibo' }}
+                                </span>
+                                @if (open.mode === 'cambiar') {
+                                <button
+                                  type="button"
+                                  class="mini"
+                                  [disabled]="item.direction === 'give' && quantityOf(sticker.id) === 0"
+                                  (click)="completeItem(item.tradeId, item.itemId)"
+                                  [attr.aria-label]="(item.direction === 'give' ? 'Confirmar entrega a ' : 'Confirmar recepción de ') + item.name"
+                                >
+                                  {{ item.direction === 'give' ? 'Entregado' : 'Recibido' }}
+                                </button>
+                                }
+                                <button
+                                  type="button"
+                                  class="mini remove"
+                                  (click)="removeItem(item.tradeId, item.itemId)"
+                                  [attr.aria-label]="'Quitar de este cambio: ' + item.name + ', ' + (item.direction === 'give' ? 'entrego' : 'recibo')"
+                                >
+                                  Quitar
+                                </button>
+                              </div>
+                            } @empty {
+                              <p class="sheet-title">Sin cambios pendientes.</p>
+                            }
+
+                            @if (open.mode === 'cambiar') {
+                              <p class="sheet-title">Añadir a un cambio</p>
+                              @if (albumTrades().length > 0) {
+                                <div class="chips" role="group" aria-label="Cambio donde anotar">
+                                  @for (trade of albumTrades(); track trade.id) {
+                                    <button
+                                      type="button"
+                                      class="chip"
+                                      [style.--trade]="trade.color"
+                                      [attr.aria-pressed]="effectiveTargetId() === trade.id"
+                                      (click)="targetTradeId.set(trade.id)"
+                                    >
+                                      <span class="dot" aria-hidden="true" [style.background]="trade.color"></span>
+                                      {{ trade.name }}
+                                    </button>
+                                  }
+                                  <button
+                                    type="button"
+                                    class="chip"
+                                    [attr.aria-pressed]="effectiveTargetId() === '__new'"
+                                    (click)="targetTradeId.set('__new')"
+                                  >
+                                    + Nuevo
+                                  </button>
+                                </div>
+                              }
+                              @if (effectiveTargetId() === '__new') {
+                                <input
+                                  class="name-input"
+                                  type="text"
+                                  maxlength="40"
+                                  autocomplete="off"
+                                  placeholder="Nombre (opcional)"
+                                  aria-label="Nombre del cambio nuevo"
+                                  [value]="newTradeName()"
+                                  (input)="newTradeName.set($any($event.target).value)"
+                                />
+                              }
+                              <div class="choose">
+                                <button type="button" class="mini primary" (click)="addExchange(sticker.id, 'receive')">Recibo</button>
+                                <button
+                                  type="button"
+                                  class="mini primary"
+                                  [disabled]="store.availableToGive(sticker.id) < 1"
+                                  (click)="addExchange(sticker.id, 'give')"
+                                >
+                                  Entrego
+                                </button>
+                              </div>
+                            }
+                            <button type="button" class="mini close" (click)="sheet.set(null)">Cerrar</button>
+                          </div>
+                        }
+                      }
                     </div>
+
+                    <button
+                      type="button"
+                      class="strip have"
+                      data-action="have"
+                      [attr.aria-pressed]="quantityOf(sticker.id) > 0"
+                      [attr.aria-label]="haveLabel(sticker.id, sticker.title)"
+                      (click)="markOwned(sticker.id, $event)"
+                    >
+                      <span aria-hidden="true">✓</span>
+                    </button>
                   </div>
                 </li>
               }
@@ -684,50 +718,104 @@ interface SectionNode {
 
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
         gap: 0.5rem;
         margin: 0.25rem 0;
         padding: 0;
         list-style: none;
       }
 
+      .grid > li {
+        container-type: inline-size;
+      }
+
       .sticker {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        gap: 0.375rem;
+        display: grid;
+        grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
         height: 100%;
-        padding: 0.375rem;
+        overflow: hidden;
         color: #202124;
         background: #fff;
-        border: 2px solid #5f6368;
-        border-radius: 0.75rem;
+        border: 2px solid #bdc1c6;
+        border-radius: 0.875rem;
       }
 
       .sticker[data-state='missing'] {
         background: var(--missing-bg);
-        border-color: var(--missing);
-        border-style: dashed;
+        border-color: #f0b4b1;
       }
 
       .sticker[data-state='owned'] {
         background: var(--owned-bg);
-        border-color: var(--owned);
+        border-color: #a8d5b8;
       }
 
       .sticker[data-state='exchanged'] {
         background: var(--exchanged-bg);
-        border-color: var(--exchanged);
-        border-style: dotted;
+        border-color: #e6c46e;
+      }
+
+      .strip {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100%;
+        padding: 0;
+        font: inherit;
+        font-size: 1.5rem;
+        font-weight: 800;
+        color: #fff;
+        cursor: pointer;
+        touch-action: manipulation;
+        border: 0;
+        border-radius: 0;
+        opacity: 0.55;
+        transition: opacity 0.15s;
+      }
+
+      .strip[aria-pressed='true'] {
+        opacity: 1;
+      }
+
+      .strip:hover,
+      .strip:focus-visible {
+        opacity: 1;
+      }
+
+      .strip.miss {
+        background: var(--missing);
+      }
+
+      .strip.miss.confirm {
+        background: #7f1513;
+        opacity: 1;
+      }
+
+      .strip.have {
+        background: var(--owned);
+      }
+
+      .body {
+        display: grid;
+        grid-template-areas: 'art' 'meta' 'qty' 'swap';
+        align-content: start;
+        gap: 0.375rem;
+        min-width: 0;
+        padding: 0.5rem 0.375rem;
+      }
+
+      .body > * {
+        min-width: 0;
       }
 
       .art {
+        grid-area: art;
         display: flex;
         align-items: center;
         justify-content: center;
         width: 100%;
         aspect-ratio: 3 / 4;
-        max-height: 9rem;
+        max-height: 8.5rem;
         background: repeating-linear-gradient(45deg, #f1f3f4, #f1f3f4 6px, #e3e5e8 6px, #e3e5e8 12px);
         border-radius: 0.5rem;
         transition: opacity 0.15s;
@@ -739,81 +827,219 @@ interface SectionNode {
         color: #3c4043;
       }
 
-      .swap-info {
-        position: absolute;
-        inset-block-start: 0.5rem;
-        inset-inline-end: 0.5rem;
+      .meta {
+        grid-area: meta;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.375rem;
+        margin: 0;
+        line-height: 1.25;
+      }
+
+      .num {
+        font-size: 0.9375rem;
+        font-weight: 800;
+      }
+
+      .name {
+        flex: 1 1 100%;
+        order: 3;
+        font-size: 0.8125rem;
+        overflow-wrap: anywhere;
+        color: #3c4043;
+      }
+
+      .dots {
+        display: inline-flex;
+        gap: 0.1875rem;
+        margin-inline-start: auto;
+      }
+
+      .dot {
+        display: inline-block;
+        width: 0.625rem;
+        height: 0.625rem;
+        vertical-align: baseline;
+        border: 1.5px solid #fff;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+      }
+
+      .qty {
+        grid-area: qty;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 0.25rem;
-        min-width: 2.5rem;
-        height: 2.5rem;
-        padding: 0 0.375rem;
-        font: inherit;
+        padding: 0.125rem;
+        background: rgba(255, 255, 255, 0.75);
+        border-radius: 0.5rem;
+      }
+
+      .qty output {
+        min-width: 1.5rem;
         font-size: 1.25rem;
-        font-weight: 700;
-        color: #fff;
+        font-weight: 800;
+        text-align: center;
+      }
+
+      .step {
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        font: inherit;
+        font-size: 1.375rem;
+        line-height: 1;
+        color: #202124;
         cursor: pointer;
         touch-action: manipulation;
-        background: var(--exchanged);
-        border: 2px solid #fff;
-        border-radius: 999px;
+        background: #fff;
+        border: 1px solid #80868b;
+        border-radius: 0.5rem;
       }
 
-      .swap-dot {
-        display: inline-block;
-        width: 0.75rem;
-        height: 0.75rem;
-        vertical-align: -0.0625rem;
-        border: 2px solid #fff;
-        border-radius: 50%;
+      .step:disabled {
+        color: #9aa0a6;
+        cursor: not-allowed;
+        border-color: #dadce0;
       }
 
-      .swap-panel {
+      .swap {
+        grid-area: swap;
+        min-height: 2.75rem;
+        padding: 0 0.5rem;
+        font: inherit;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        color: #1a3d7c;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: #fff;
+        border: 2px solid #1a3d7c;
+        border-radius: 0.625rem;
+      }
+
+      .swap.active {
+        color: #fff;
+        background: #1a3d7c;
+      }
+
+      .msg {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #8a1c19;
+      }
+
+      .sheet {
+        grid-column: 1 / -1;
         display: flex;
         flex-direction: column;
+        gap: 0.375rem;
+        padding: 0.5rem;
+        background: #fff;
+        border: 1px solid #80868b;
+        border-radius: 0.625rem;
+      }
+
+      .sheet-title {
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #3c4043;
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         gap: 0.25rem;
-        padding: 0.375rem;
+        padding-block: 0.25rem;
+        border-block-start: 1px solid #e8eaed;
+      }
+
+      .row-name {
+        flex: 1 1 100%;
+        font-size: 0.8125rem;
+        font-weight: 600;
+      }
+
+      .mini {
+        min-height: 2.5rem;
+        padding: 0 0.625rem;
+        font: inherit;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #202124;
+        cursor: pointer;
+        touch-action: manipulation;
         background: #fff;
         border: 1px solid #5f6368;
         border-radius: 0.5rem;
       }
 
-      .swap-line {
-        margin: 0;
-        font-size: 0.75rem;
-        font-weight: 600;
+      .mini:disabled {
+        color: #9aa0a6;
+        cursor: not-allowed;
+        border-color: #dadce0;
       }
 
-      .swap-line.hint {
-        font-weight: 400;
-        color: #3c4043;
+      .mini.remove {
+        color: #8a1c19;
+        border-color: #c5221f;
       }
 
-      .swap-target {
+      .mini.primary {
+        flex: 1;
+        color: #fff;
+        background: #1a3d7c;
+        border-color: #1a3d7c;
+      }
+
+      .mini.primary:disabled {
+        color: #fff;
+        background: #9aa0a6;
+        border-color: #9aa0a6;
+      }
+
+      .mini.close {
+        align-self: flex-end;
+      }
+
+      .chips,
+      .choose {
         display: flex;
-        flex-direction: column;
-        gap: 0.125rem;
-      }
-
-      .swap-target select,
-      .swap-target input {
-        min-height: 2.5rem;
-        font: inherit;
-        font-weight: 400;
-        border: 1px solid #5f6368;
-        border-radius: 0.375rem;
-      }
-
-      .swap-choose {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
+        flex-wrap: wrap;
         gap: 0.25rem;
       }
 
-      .swap-choose .view {
-        padding: 0 0.25rem;
+      .chip {
+        min-height: 2.5rem;
+        padding: 0 0.625rem;
+        font: inherit;
         font-size: 0.8125rem;
+        color: #202124;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: #fff;
+        border: 1px solid #5f6368;
+        border-radius: 999px;
+      }
+
+      .chip[aria-pressed='true'] {
+        font-weight: 700;
+        border: 2px solid #202124;
+      }
+
+      .name-input {
+        min-height: 2.5rem;
+        padding: 0 0.5rem;
+        font: inherit;
+        font-size: 0.875rem;
+        border: 1px solid #5f6368;
+        border-radius: 0.5rem;
       }
 
       .view:disabled {
@@ -822,125 +1048,18 @@ interface SectionNode {
         border-color: #bdc1c6;
       }
 
-      .confirm-msg {
-        margin: 0;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: var(--missing);
-      }
+      @container (min-width: 17rem) {
+        .body {
+          grid-template-columns: 6rem minmax(0, 1fr);
+          grid-template-areas: 'art meta' 'art qty' 'art swap';
+          align-items: start;
+        }
 
-      .act.miss.confirm {
-        color: #fff;
-        background: #7f1513;
-        border-color: #7f1513;
-      }
-
-      .swap-pop {
-        position: absolute;
-        inset-block-start: 3.25rem;
-        inset-inline: 0.5rem;
-        z-index: 2;
-        margin: 0;
-        padding: 0.375rem 0.5rem;
-        list-style: none;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        color: #fff;
-        text-align: start;
-        background: #202124;
-        border-radius: 0.375rem;
-      }
-
-      .meta {
-        display: flex;
-        flex-direction: column;
-        margin: 0;
-        line-height: 1.2;
-      }
-
-      .num {
-        font-size: 0.8125rem;
-        font-weight: 800;
-      }
-
-      .name {
-        font-size: 0.8125rem;
-        overflow-wrap: anywhere;
-      }
-
-      .actions {
-        display: grid;
-        grid-template-columns: 2.5rem 1fr 2.5rem;
-        gap: 0.25rem;
-        margin-block-start: auto;
-      }
-
-      .act {
-        min-height: 2.75rem;
-        padding: 0;
-        font: inherit;
-        font-weight: 700;
-        color: #202124;
-        cursor: pointer;
-        touch-action: manipulation;
-        background: #fff;
-        border: 2px solid #5f6368;
-        border-radius: 0.5rem;
-      }
-
-      .act.swap {
-        font-size: 0.6875rem;
-      }
-
-      .act.miss[aria-pressed='true'] {
-        color: #fff;
-        background: var(--missing);
-        border-color: var(--missing);
-      }
-
-      .act.have[aria-pressed='true'] {
-        color: #fff;
-        background: var(--owned);
-        border-color: var(--owned);
-      }
-
-      .act.swap[aria-pressed='true'] {
-        color: #fff;
-        background: var(--exchanged);
-        border-color: var(--exchanged);
-      }
-
-      .qty {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      .qty output {
-        min-width: 1.5rem;
-        font-weight: 700;
-        text-align: center;
-      }
-
-      .step {
-        width: 2.75rem;
-        height: 2.5rem;
-        padding: 0;
-        font: inherit;
-        font-size: 1.25rem;
-        line-height: 1;
-        color: #202124;
-        cursor: pointer;
-        touch-action: manipulation;
-        background: #fff;
-        border: 1px solid #5f6368;
-        border-radius: 0.375rem;
-      }
-
-      .step:disabled {
-        color: #80868b;
-        cursor: not-allowed;
-        border-color: #bdc1c6;
+        .art {
+          grid-row: 1 / 4;
+          max-height: none;
+          height: 100%;
+        }
       }
 
       @media (min-width: 40rem) {
@@ -948,12 +1067,8 @@ interface SectionNode {
           grid-template-columns: repeat(4, 1fr);
         }
 
-        .grid {
-          grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-        }
-
         .search-row {
-          grid-template-columns: 2fr 1fr 1fr;
+          grid-template-columns: 2fr 1fr;
         }
 
         .acc-button {
@@ -1004,7 +1119,8 @@ export class DemoCollectionComponent {
   /** Secciones abiertas. Por defecto, las de primer nivel. */
   readonly expanded = signal<ReadonlySet<string>>(this.initialExpanded());
   /** Cromo cuyo indicador «Cambiado» muestra el nombre (acceso táctil y de teclado). */
-  readonly infoId = signal<string | null>(null);
+  /** Hoja de cambios abierta en una tarjeta: qué cromo y con qué motivo se abrió. */
+  readonly sheet = signal<{ id: string; mode: 'cambiar' | 'miss' | 'have' } | null>(null);
   readonly targetTradeId = signal<string | null>(null);
   /** Cromo cuya acción ✕ espera confirmación porque quitaría varios ejemplares. */
   readonly confirmMissingId = signal<string | null>(null);
@@ -1049,7 +1165,7 @@ export class DemoCollectionComponent {
       this.order.set('asc');
       this.mode.set('collection');
       this.targetTradeId.set(null);
-      this.infoId.set(null);
+      this.sheet.set(null);
       this.notice.set(null);
       this.newTradeName.set('');
       this.expanded.set(this.initialExpanded());
@@ -1252,21 +1368,22 @@ export class DemoCollectionComponent {
 
   /** Texto accesible/emergente con todas las operaciones del cromo. */
   describe(id: string): string {
-    return this.linksOf(id)
-      .map((link) => `${link.name} (${link.direction === 'give' ? 'entrego' : 'recibo'})`)
+    return this.itemsOf(id)
+      .map((item) => `${item.name} (${item.direction === 'give' ? 'entrego' : 'recibo'})`)
       .join(', ');
   }
 
-  toggleInfo(id: string): void {
-    this.infoId.update((current) => (current === id ? null : id));
+  itemsOf(id: string): readonly StickerPendingItem[] {
+    return this.store.pendingItemsBySticker().get(id) ?? [];
   }
 
-  /** Nombre de la operación en la que se anotarán los cromos nuevos. */
-  targetName(): string {
+  /** Cambio donde se anotará el cromo: el elegido, el primero del álbum o «nuevo» si no hay ninguno. */
+  readonly effectiveTargetId = computed(() => {
     const trades = this.albumTrades();
-    const chosen = trades.find((trade) => trade.id === this.targetTradeId()) ?? trades[0];
-    return chosen && this.targetTradeId() !== NEW_TRADE ? `«${chosen.name}»` : 'un cambio nuevo';
-  }
+    const target = this.targetTradeId();
+    if (target === NEW_TRADE || trades.length === 0) return NEW_TRADE;
+    return trades.find((trade) => trade.id === target)?.id ?? trades[0].id;
+  });
 
   /** Texto de aviso cuando las unidades comprometidas impiden reducir la cantidad. */
   private committedMessage(id: string): string {
@@ -1285,11 +1402,53 @@ export class DemoCollectionComponent {
     });
   }
 
+  /** Asociaciones pendientes de un sentido concreto (cada una con su propio `itemId`). */
+  private itemsOfDirection(id: string, direction: TradeDirection): readonly StickerPendingItem[] {
+    return this.itemsOf(id).filter((item) => item.direction === direction);
+  }
+
+  /** Lo que muestra la hoja según para qué se abrió: ✕ solo recepciones, ✓ solo entregas, «Cambiar» todo. */
+  itemsFor(open: { id: string; mode: 'cambiar' | 'miss' | 'have' }): readonly StickerPendingItem[] {
+    if (open.mode === 'miss') return this.itemsOfDirection(open.id, 'receive');
+    if (open.mode === 'have') return this.itemsOfDirection(open.id, 'give');
+    return this.itemsOf(open.id);
+  }
+
+  missLabel(id: string, title: string): string {
+    if (this.itemsOfDirection(id, 'receive').length > 0) return `Quitar de los cambios la recepción de ${title}`;
+    if (this.confirmMissingId() === id) return `Confirmar: quitar los ${this.quantityOf(id)} ejemplares de ${title}`;
+    return `Me falta ${title}`;
+  }
+
+  haveLabel(id: string, title: string): string {
+    return this.itemsOfDirection(id, 'give').length > 0 ? `Quitar de los cambios la entrega de ${title}` : `Lo tengo ${title}`;
+  }
+
   /**
-   * ✕: con 0 o 1 ejemplar lo deja en 0. Con varios pide confirmación (segunda pulsación) para no perder
-   * unidades por error; − sigue permitiendo quitar solo una. Si hay entregas pendientes, no se permite.
+   * Retira la asociación de un sentido desde una franja. Con una sola, la quita directamente; con varias, abre
+   * una selección para elegir cuál (nunca elige una por su cuenta). No toca ninguna cantidad.
+   */
+  private retireFromStrip(id: string, direction: TradeDirection, event: Event | undefined): boolean {
+    const items = this.itemsOfDirection(id, direction);
+    if (items.length === 0) return false;
+    this.act(id, event, () => {
+      if (items.length === 1) {
+        this.store.removePendingItem(items[0].tradeId, items[0].itemId);
+        this.sheet.set(null);
+      } else {
+        this.sheet.set({ id, mode: direction === 'receive' ? 'miss' : 'have' });
+      }
+    });
+    return true;
+  }
+
+  /**
+   * ✕ «Me falta»: si hay recepciones pendientes, retira esa asociación (sin tocar cantidades ni entregas).
+   * Si no las hay, marca faltante: con 0 o 1 ejemplar lo deja en 0, con varios pide confirmación, y se rechaza si
+   * hay unidades comprometidas en entregas.
    */
   markMissing(id: string, event?: Event): void {
+    if (this.retireFromStrip(id, 'receive', event)) return;
     if (this.quantityOf(id) > 1 && (this.store.givingQuantities().get(id) ?? 0) === 0 && this.confirmMissingId() !== id) {
       this.confirmMissingId.set(id);
       return;
@@ -1299,41 +1458,59 @@ export class DemoCollectionComponent {
     });
   }
 
+  /**
+   * ✓ «Lo tengo»: si hay entregas pendientes, retira esa asociación (sin tocar cantidades ni recepciones).
+   * Si no las hay, pasa de 0 a 1 ejemplar.
+   */
   markOwned(id: string, event?: Event): void {
+    if (this.retireFromStrip(id, 'give', event)) return;
     this.act(id, event, () => this.store.markOwned(id));
   }
 
   /**
-   * «Cambiado»: sin ejemplares ni cambios, anota el cromo como «recibo». En cualquier otro caso solo abre el
-   * detalle (operaciones asociadas y, si hay ejemplares, las acciones «Recibo» y «Entrego»). Nunca borra nada.
+   * «Cambiar»: sin ejemplares ni cambios, anota el cromo como «recibo» en un toque (en el cambio por defecto).
+   * En cualquier otro caso abre o cierra la hoja de cambios del cromo. Nunca borra nada.
    */
-  exchangeButton(id: string, event?: Event): void {
-    if (this.quantityOf(id) === 0 && this.linksOf(id).length === 0) {
-      this.act(id, event, () => this.addToTarget(id, 'receive'));
+  swapButton(id: string, event?: Event): void {
+    if (this.quantityOf(id) === 0 && this.itemsOf(id).length === 0) {
+      this.act(id, event, () => {
+        if (!this.addToTarget(id, 'receive')) this.notice.set({ id, text: 'No se pudo añadir al cambio.' });
+      });
       return;
     }
-    this.act(id, event, () => this.toggleInfo(id));
+    this.act(id, event, () => {
+      const open = this.sheet();
+      this.sheet.set(open?.id === id && open.mode === 'cambiar' ? null : { id, mode: 'cambiar' });
+    });
   }
 
   addExchange(id: string, direction: TradeDirection): void {
     this.act(id, undefined, () => {
       if (!this.addToTarget(id, direction)) {
         this.notice.set({ id, text: 'No tienes ejemplares sin ofrecer de este cromo.' });
-      } else {
-        this.infoId.set(null);
       }
     });
+  }
+
+  /** Confirma la recepción o entrega de una asociación concreta desde la tarjeta. */
+  completeItem(tradeId: string, itemId: string): void {
+    this.store.completeItem(tradeId, itemId);
+  }
+
+  /** Quita solo la asociación indicada; el resto de asociaciones y las cantidades no cambian. */
+  removeItem(tradeId: string, itemId: string): void {
+    this.store.removePendingItem(tradeId, itemId);
+    const open = this.sheet();
+    if (open && open.mode !== 'cambiar' && this.itemsFor(open).length === 0) this.sheet.set(null);
   }
 
   private addToTarget(id: string, direction: TradeDirection): boolean {
     const albumId = this.albumId();
     if (!albumId) return false;
-    const trades = this.albumTrades();
-    const wantsNew = this.targetTradeId() === NEW_TRADE;
-    const fresh = wantsNew || trades.length === 0;
-    const chosen = wantsNew ? undefined : (trades.find((trade) => trade.id === this.targetTradeId()) ?? trades[0]);
     if (direction === 'give' && this.store.availableToGive(id) < 1) return false;
-    const tradeId = chosen?.id ?? this.store.createTrade(albumId, fresh ? this.newTradeName() : '');
+    const target = this.effectiveTargetId();
+    const fresh = target === NEW_TRADE;
+    const tradeId = fresh ? this.store.createTrade(albumId, this.newTradeName()) : target;
     if (fresh) this.newTradeName.set('');
     this.targetTradeId.set(tradeId);
     return this.store.addToTrade(tradeId, id, direction);
@@ -1346,6 +1523,7 @@ export class DemoCollectionComponent {
 
     this.confirmMissingId.set(null);
     this.notice.set(null);
+    if (this.sheet()?.id !== id) this.sheet.set(null);
     action();
 
     if (kind) {

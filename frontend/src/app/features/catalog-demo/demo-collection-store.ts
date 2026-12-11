@@ -20,6 +20,11 @@ export interface SettleResult {
   readonly pending: number;
 }
 
+/** Un ítem pendiente concreto de un cromo (uno por asociación, sin agrupar), para gestionarlo desde su tarjeta. */
+export interface StickerPendingItem extends StickerTradeLink {
+  readonly itemId: string;
+}
+
 export interface StickerTradeLink {
   readonly tradeId: string;
   readonly name: string;
@@ -125,6 +130,26 @@ export class DemoCollectionStore {
           links.push({ tradeId: trade.id, name: trade.name, color: trade.color, direction: item.direction });
         }
         map.set(item.stickerId, links);
+      }
+    }
+    return map;
+  });
+
+  /** Ítems pendientes de cada cromo, uno por asociación (no se agrupan), con su operación, color y sentido. */
+  readonly pendingItemsBySticker = computed<ReadonlyMap<string, readonly StickerPendingItem[]>>(() => {
+    const map = new Map<string, StickerPendingItem[]>();
+    for (const trade of this.tradeState()) {
+      for (const item of trade.items) {
+        if (item.status !== 'pending') continue;
+        const list = map.get(item.stickerId) ?? [];
+        list.push({
+          itemId: item.id,
+          tradeId: trade.id,
+          name: trade.name,
+          color: trade.color,
+          direction: item.direction
+        });
+        map.set(item.stickerId, list);
       }
     }
     return map;
