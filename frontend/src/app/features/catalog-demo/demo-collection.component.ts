@@ -198,7 +198,7 @@ interface SectionNode {
         }
 
         @if (mode() === 'album' && pages().length > 0) {
-          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event.stickerId, $event.event)" (missing)="markMissing($event.stickerId, $event.event)" (changeExtras)="change($event.stickerId, $event.delta, $event.event)" (swap)="conseguir($event.stickerId, $event.event)" />
+          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" />
         } @else {
           <div class="toolbar">
             @if (isEditable()) {

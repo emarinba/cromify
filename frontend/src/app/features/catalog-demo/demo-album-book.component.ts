@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 import { AlbumPage } from './demo-album-pages';
 import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 
@@ -38,15 +38,10 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
                   <app-demo-sticker-face
                     [sticker]="sticker"
                     [state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
-                    [interactive]="isEditable()"
+                    [interactive]="false"
                     [compact]="true"
-                    [dimmed]="isEditable() && stateOf(sticker.id) !== 'owned'"
-                    [pending]="pendingOf()(sticker.id)"
-                    [extras]="extraOf(sticker.id)"
-                    (missing)="missing.emit({ stickerId: sticker.id, event: $event.event })"
-                    (owned)="owned.emit({ stickerId: sticker.id, event: $event.event })"
-                    (changeExtras)="changeExtras.emit({ stickerId: sticker.id, delta: $event.delta, event: $event.event })"
-                    (swap)="swap.emit({ stickerId: sticker.id, event: $event.event })"
+                    [dimmed]="isEditable() && stateOf(sticker.id) === 'missing'"
+                    [pending]="isEditable() ? pendingOf()(sticker.id) : undefined"
                   />
                 </div>
               } @else {
@@ -64,8 +59,8 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 
         <ul class="legend" aria-label="Leyenda">
           @if (isEditable()) {
-            <li><span class="key missing"></span> Me falta</li>
-            <li><span class="key owned"></span> Lo tengo</li>
+            <li><span class="key missing"></span> Hueco pendiente (me falta)</li>
+            <li><span class="key owned"></span> Cromo pegado (lo tengo)</li>
             <li><span class="key incoming"></span> Cambiado (por recibir)</li>
           }
           <li><span class="key blank"></span> Espacio sin cromo</li>
@@ -77,7 +72,7 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
     `
       :host {
         display: block;
-        --unit: 4.75rem;
+        --unit: 7rem;
         --missing: #c5221f;
         --missing-bg: #fdecea;
         --owned: #0b6b3a;
@@ -139,6 +134,8 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 
       .space {
         position: relative;
+        display: flex;
+        justify-content: center;
         min-width: 0;
         min-height: 0;
       }
@@ -197,7 +194,7 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 
       @media (min-width: 40rem) {
         :host {
-          --unit: 5.25rem;
+          --unit: 8rem;
         }
       }
     `
@@ -207,23 +204,12 @@ export class DemoAlbumBookComponent {
   readonly pages = input.required<readonly AlbumPage[]>();
   /** Cromos con el ejemplar del álbum («Lo tengo»). */
   readonly ownedIds = input.required<ReadonlySet<string>>();
-  /** Repetidos por cromo. */
-  readonly extras = input.required<ReadonlyMap<string, number>>();
   /** Cromos «Conseguidos» (pendientes de recibir): solo se muestran, no cuentan como posesión. */
   readonly obtainedIds = input<ReadonlySet<string>>(new Set());
   /** `true` si el álbum está asociado: solo entonces se muestran estados, cantidades y acciones personales. */
   readonly isEditable = input(true);
   /** Cambio pendiente por cromo (mismo dato que la vista de fichas). */
   readonly pendingOf = input<(id: string) => { readonly name: string; readonly color: string } | undefined>(() => undefined);
-  /** ✓: lo tengo (o recibido). */
-  readonly owned = output<{ stickerId: string; event: Event }>();
-  /** ✕: me falta (o quitar del cambio). */
-  readonly missing = output<{ stickerId: string; event: Event }>();
-  /** Cambiar cantidad de repetidos. */
-  readonly changeExtras = output<{ stickerId: string; delta: 1 | -1; event: Event }>();
-  /** Registrar cromo como cambiado. */
-  readonly swap = output<{ stickerId: string; event: Event }>();
-
   readonly index = signal(0);
   readonly page = computed(() => this.pages()[Math.min(this.index(), this.pages().length - 1)]);
 
@@ -235,10 +221,6 @@ export class DemoAlbumBookComponent {
     return this.ownedIds().has(id);
   }
 
-  extraOf(id: string): number {
-    return this.extras().get(id) ?? 0;
-  }
-
   isObtained(id: string): boolean {
     return this.obtainedIds().has(id);
   }
@@ -246,10 +228,5 @@ export class DemoAlbumBookComponent {
   stateOf(id: string): 'missing' | 'owned' | 'obtained' {
     if (this.isObtained(id)) return 'obtained';
     return this.isOwned(id) ? 'owned' : 'missing';
-  }
-
-  stateLabel(id: string): string {
-    if (this.isObtained(id)) return 'Cambiado';
-    return this.isOwned(id) ? 'Lo tengo' : 'Me falta';
   }
 }
