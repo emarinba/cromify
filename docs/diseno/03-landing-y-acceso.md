@@ -26,11 +26,17 @@ La simulación acepta cualquier correo válido; en el registro exige contraseña
 
 ## 3. Landing
 
-- Paleta cálida: fondo `#F6F5F0`, texto `#0F1B33`, azul `#1D4FD7` (acciones), naranja `#EA580C` (acentos y «Cambiado») y verde `#16A34A` (progreso).
-- Cabecera con marca, `Entrar` y `Crear cuenta gratis`.
-- Hero: titular, subtítulo, `Empezar gratis` y `Explorar catálogo`. A la derecha (debajo en móvil), una demo con 3 cromos 3:4 que reutilizan el cromo compartido: `✓`, `✕`, `Cambiar` naranja y `− N +` azul, con barra de progreso y `Copiar faltantes`.
-- «Cómo funciona» en 3 pasos, beneficios (en el móvil, listas para WhatsApp, gratis) y cierre con CTA.
-- Responsive desde 360 px: la demo apila bajo el texto hasta 1024 px.
+Estética de álbum de coleccionismo con la paleta cálida de Kromly: fondo `#F6F5F0`, tinta `#0F1B33`, azul `#1D4FD7` (acciones), verde `#16A34A` (tengo), naranja `#EA580C` (cambiado) y proporción 3:4 en todo. Sin menciones a aplicaciones de mensajería externas: las listas se «comparten con otros coleccionistas».
+
+1. **Cabecera sticky** con emblema 3:4 + «Kromly», enlaces internos suaves (`Cómo funciona`, `Vistas`, `Estados`, solo desde 768 px), `Entrar` y `Crear cuenta gratis`.
+2. **Hero** en 2 columnas (apilado en móvil).
+   - Izquierda: etiqueta «Para coleccionistas de cromos y cartas», titular «Tu álbum completo, bajo control en cada sobre.», subtítulo, `Crear cuenta gratis` + `Explorar catálogo` y micro-datos («Sin hojas de cálculo · Listo en móvil y ordenador · Acceso instantáneo»).
+   - Derecha: «álbum» con lomo y papel claro que contiene 4 cromos 3:4 reales (`app-demo-sticker-face`, variante `dense`): `✓`, `✕`, `Cambiar` naranja y `− N +` azul. Debajo, barra de progreso en vivo, píldoras (Tengo, Faltan, Repes, Cambiados) y `Copiar lista de faltantes`, con la vista previa del texto agrupado por sección y la confirmación `✓ Copiado`.
+3. **«Dos formas de vivir tu colección»:** Modo Colección (cuadrícula, filtros) y Modo Álbum físico (doble página), con miniaturas dibujadas.
+4. **«Cada cromo en su sitio»:** los 4 estados (Lo tengo, Repetidos, Me falta, Cambiado) con su color.
+5. **«Cómo empezar en 3 pasos»** (elige, actualiza, exporta por bloque, tipo o rango) y **cierre** en `#0F1B33` con `Empezar mi colección gratis`.
+
+La demo respeta las reglas de la app: «Lo tengo» no suma repetidos, «Me falta» conserva los repetidos y estos solo cambian en «Lo tengo». La lista copiada excluye los cambiados.
 
 ## 4. Acceso
 

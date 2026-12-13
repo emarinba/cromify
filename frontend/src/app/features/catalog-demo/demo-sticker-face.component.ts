@@ -16,7 +16,8 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
   host: {
     '[attr.data-state]': 'state()',
     '[attr.data-interactive]': "interactive() ? '' : null",
-    '[attr.data-compact]': "compact() ? '' : null"
+    '[attr.data-compact]': "compact() ? '' : null",
+    '[attr.data-dense]': "dense() ? '' : null"
   },
   template: `
     <div class="art" [class.dim]="dimmed()">
@@ -478,6 +479,62 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         }
       }
 
+    /* Variante densa a petición (`dense`), idéntica a la de móvil. */
+      :host([data-dense]) {
+        --strip: 1.5rem;
+        --slot-w: calc(100% - 3.5rem);
+        --slot-h: 1.85rem;
+        --slot-gap: 0.25rem;
+        --step-w: 1.25rem;
+        --fs-slot: 0.6875rem;
+        --fs-qty: 0.75rem;
+        --fs-step: 1rem;
+        border-radius: 0.625rem;
+      }
+
+      :host([data-dense]) .strip {
+        font-size: 0.9375rem;
+      }
+
+      :host([data-dense]) .slot {
+        min-width: 3.25rem;
+      }
+
+      :host([data-dense]) .swap {
+        padding: 0 0.125rem;
+        border-width: 1.5px;
+        border-radius: 0.5rem;
+      }
+
+      :host([data-dense]) .qty {
+        border-width: 1.5px;
+        border-radius: 0.5rem;
+      }
+
+      :host([data-dense]) .art-code {
+        font-size: 1.5rem;
+      }
+
+      :host([data-dense]) .art-name {
+        font-size: 0.625rem;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+      }
+
+      :host([data-dense]) .band {
+        padding-top: 0.75rem;
+      }
+
+      :host([data-dense]) .num {
+        font-size: 0.75rem;
+      }
+
+      :host([data-dense]) .name {
+        font-size: 0.625rem;
+        -webkit-line-clamp: 1;
+        line-clamp: 1;
+      }
+
       button:focus-visible {
         outline: 3px solid #1d4fd7;
         outline-offset: -3px;
@@ -493,6 +550,8 @@ export class DemoStickerFaceComponent {
   readonly interactive = input(false);
   /** true si es modo compacto (álbum físico). */
   readonly compact = input(false);
+  /** Variante pequeña (franjas y slot reducidos) para cromos de ~7–9 rem de ancho, sea cual sea la pantalla. */
+  readonly dense = input(false);
   /** Atenúa el arte si el cromo no se tiene (solo con álbum asociado). */
   readonly dimmed = input(false);
   /** Cambio pendiente (cromo «Cambiado»). */
