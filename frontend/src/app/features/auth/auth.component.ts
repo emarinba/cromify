@@ -94,6 +94,9 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
             }
           </div>
 
+          @if (infoMessage(); as info) {
+            <p class="form-info" role="status">{{ info }}</p>
+          }
           @if (formError(); as message) {
             <p class="error form-error" role="alert">{{ message }}</p>
           }
@@ -306,6 +309,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
         border: 0;
       }
 
+      .form-info {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: #17744a;
+      }
+
       .error {
         margin: 0;
         font-size: 0.8125rem;
@@ -395,20 +404,23 @@ export class AuthComponent {
     return this.registering() && value.length < 8 ? 'La contraseña debe tener al menos 8 caracteres.' : null;
   });
 
+  protected readonly infoMessage = signal<string | null>(null);
   protected readonly formError = computed(() => this.serverError());
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     this.submitted.set(true);
     this.serverError.set(null);
+    this.infoMessage.set(null);
     if (this.emailError() || this.passwordError()) return;
     this.busy.set(true);
     const result: AuthResult = this.registering()
       ? await this.auth.registerWithEmail(this.email(), this.password())
       : await this.auth.loginWithEmail(this.email(), this.password());
     this.busy.set(false);
-    if (result.ok) await this.router.navigateByUrl('/colecciones');
-    else this.serverError.set(result.error);
+    if (!result.ok) this.serverError.set(result.error);
+    else if (result.pendingConfirmation) this.infoMessage.set(result.message);
+    else await this.router.navigateByUrl('/colecciones');
   }
 
   protected async google(): Promise<void> {
