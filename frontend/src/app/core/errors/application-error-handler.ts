@@ -102,6 +102,13 @@ export function reportApplicationError(
   }
 
   console.error('[Kromly] Unhandled application error', log);
+  // TEMPORAL (diagnóstico): mensaje y pila completos. Retirar cuando ya no haga falta.
+  if (error instanceof Error) {
+    console.error('[Kromly][debug] message:', error.message);
+    console.error('[Kromly][debug] stack:', error.stack);
+  } else {
+    console.error('[Kromly][debug] non-Error value:', error);
+  }
 }
 
 @Injectable()
