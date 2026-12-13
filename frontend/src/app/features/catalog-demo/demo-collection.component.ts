@@ -198,7 +198,7 @@ interface SectionNode {
         }
 
         @if (mode() === 'album' && pages().length > 0) {
-          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" />
+          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event.stickerId, $event.event)" (missing)="markMissing($event.stickerId, $event.event)" (changeExtras)="change($event.stickerId, $event.delta, $event.event)" (swap)="conseguir($event.stickerId, $event.event)" />
         } @else {
           <div class="toolbar">
             @if (isEditable()) {
@@ -1361,7 +1361,7 @@ export class DemoCollectionComponent {
   }
 
   private restoreFocus(id: string, kind: string): void {
-    const card = this.host.nativeElement.querySelector(`li[data-id="${CSS.escape(id)}"]`);
+    const card = this.host.nativeElement.querySelector(`[data-id="${CSS.escape(id)}"]`);
     const pick = (selector: string): HTMLButtonElement | null => {
       const button = card?.querySelector<HTMLButtonElement>(selector) ?? null;
       return button && !button.disabled ? button : null;

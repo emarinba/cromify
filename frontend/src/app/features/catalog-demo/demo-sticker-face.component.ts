@@ -157,13 +157,10 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         border-style: dashed;
       }
 
-      /* Álbum físico: el mismo cromo, más pequeño, ocupando el alto del hueco. */
+      /* Álbum físico: mismo cromo, mismas proporciones y tipografía; solo se ajusta al hueco (alto o ancho, lo que limite). */
       :host([data-compact]) {
         width: auto;
-        max-width: 100%;
-        height: 100%;
-        border-width: 1px;
-        border-radius: 0.375rem;
+        height: min(100cqh, calc(100cqw * 4 / 3));
       }
 
       .art {
@@ -257,30 +254,6 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         line-clamp: 2;
         overflow: hidden;
         overflow-wrap: anywhere;
-      }
-
-      :host([data-compact]) .art-code {
-        font-size: 1.125rem;
-      }
-
-      :host([data-compact]) .art-name {
-        font-size: 0.625rem;
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
-      }
-
-      :host([data-compact]) .band {
-        padding: 0.75rem 0.25rem 0.1875rem;
-      }
-
-      :host([data-compact]) .num {
-        font-size: 0.6875rem;
-      }
-
-      :host([data-compact]) .name {
-        font-size: 0.5625rem;
-        -webkit-line-clamp: 1;
-        line-clamp: 1;
       }
 
       .dot {
