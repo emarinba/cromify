@@ -699,7 +699,7 @@ interface SectionNode {
 
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0.5rem;
         margin: 0.25rem 0;
         padding: 0;
@@ -707,7 +707,14 @@ interface SectionNode {
       }
 
       .grid > li {
-        container-type: inline-size;
+        min-width: 0;
+      }
+
+      @media (min-width: 40rem) {
+        .grid {
+          grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+          gap: 1rem;
+        }
       }
 
       .msg {

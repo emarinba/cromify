@@ -133,6 +133,11 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         --strip: 2rem;
         --slot-w: 7.5rem;
         --slot-h: 2.75rem;
+        --slot-gap: 0.5rem;
+        --step-w: 2.25rem;
+        --fs-slot: 0.9375rem;
+        --fs-qty: 1.125rem;
+        --fs-step: 1.375rem;
         position: relative;
         display: block;
         box-sizing: border-box;
@@ -327,7 +332,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       /* Slot fijo: mismas medidas exactas para «Cambiar», «Cambiado» y «− N +». */
       .slot {
         position: absolute;
-        bottom: 0.5rem;
+        bottom: var(--slot-gap);
         left: 50%;
         z-index: 3;
         box-sizing: border-box;
@@ -353,7 +358,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       .swap {
         padding: 0 0.5rem;
         font: inherit;
-        font-size: 0.9375rem;
+        font-size: var(--fs-slot);
         font-weight: 700;
         line-height: 1;
         color: #202124;
@@ -375,7 +380,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
 
       .qty {
         display: grid;
-        grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
+        grid-template-columns: var(--step-w) minmax(0, 1fr) var(--step-w);
         align-items: stretch;
         overflow: hidden;
         color: #fff;
@@ -388,7 +393,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.125rem;
+        font-size: var(--fs-qty);
         font-weight: 800;
         line-height: 1;
         font-variant-numeric: tabular-nums;
@@ -397,7 +402,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       .step {
         padding: 0;
         font: inherit;
-        font-size: 1.375rem;
+        font-size: var(--fs-step);
         line-height: 1;
         color: #fff;
         cursor: pointer;
@@ -413,6 +418,64 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       .step:disabled {
         cursor: not-allowed;
         opacity: 0.45;
+      }
+
+      /* Móvil (3 columnas, cromo de ~105–120 px): franjas y slot proporcionales, también de tamaño fijo. El libro (compact) no cambia. */
+      @media (max-width: 39.99rem) {
+        :host(:not([data-compact])) {
+          --strip: 1.5rem;
+          --slot-w: calc(100% - 3.5rem);
+          --slot-h: 1.85rem;
+          --slot-gap: 0.25rem;
+          --step-w: 1.25rem;
+          --fs-slot: 0.6875rem;
+          --fs-qty: 0.75rem;
+          --fs-step: 1rem;
+          border-radius: 0.625rem;
+        }
+
+        :host(:not([data-compact])) .strip {
+          font-size: 0.9375rem;
+        }
+
+        :host(:not([data-compact])) .slot {
+          min-width: 3.25rem;
+        }
+
+        :host(:not([data-compact])) .swap {
+          padding: 0 0.125rem;
+          border-width: 1.5px;
+          border-radius: 0.5rem;
+        }
+
+        :host(:not([data-compact])) .qty {
+          border-width: 1.5px;
+          border-radius: 0.5rem;
+        }
+
+        :host(:not([data-compact])) .art-code {
+          font-size: 1.5rem;
+        }
+
+        :host(:not([data-compact])) .art-name {
+          font-size: 0.625rem;
+          -webkit-line-clamp: 2;
+          line-clamp: 2;
+        }
+
+        :host(:not([data-compact])) .band {
+          padding-top: 0.75rem;
+        }
+
+        :host(:not([data-compact])) .num {
+          font-size: 0.75rem;
+        }
+
+        :host(:not([data-compact])) .name {
+          font-size: 0.625rem;
+          -webkit-line-clamp: 1;
+          line-clamp: 1;
+        }
       }
 
       button:focus-visible {
