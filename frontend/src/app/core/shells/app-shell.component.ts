@@ -1,15 +1,29 @@
-import { Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component, inject } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { AuthSessionService } from '../auth/auth-session.service';
 import { AppNavComponent } from './app-nav.component';
 
 /** Marco de la aplicación: navegación persistente y área de contenido. */
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, AppNavComponent],
+  imports: [RouterOutlet, RouterLink, AppNavComponent],
   template: `
-    <app-nav />
-    <main id="main-content" tabindex="-1">
+    @if (auth.isAuthenticated()) {
+      <app-nav />
+    } @else {
+      <header class="public-bar">
+        <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio">
+          <span class="mark" aria-hidden="true">K</span>
+          <span>Kromly</span>
+        </a>
+        <nav class="actions" aria-label="Acceso">
+          <a class="kr-btn kr-btn--secondary" routerLink="/entrar" [queryParams]="{ modo: 'login' }">Entrar</a>
+          <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Crear cuenta</a>
+        </nav>
+      </header>
+    }
+    <main id="main-content" tabindex="-1" [class.visitor]="!auth.isAuthenticated()">
       <div class="content"><router-outlet /></div>
     </main>
   `,
@@ -18,6 +32,43 @@ import { AppNavComponent } from './app-nav.component';
       :host {
         display: block;
         min-height: 100vh;
+      }
+
+      .public-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--kr-space-3);
+        padding: var(--kr-space-3) var(--kr-page-margin);
+        background: var(--kr-surface);
+        border-block-end: 1px solid var(--kr-line);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--kr-space-2);
+        font-family: var(--kr-font-display);
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--kr-blue-900);
+        text-decoration: none;
+      }
+
+      .mark {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        color: #fff;
+        background: var(--kr-blue-600);
+        border-radius: var(--kr-radius-sm);
+      }
+
+      .actions {
+        display: flex;
+        gap: var(--kr-space-2);
       }
 
       main {
@@ -35,10 +86,22 @@ import { AppNavComponent } from './app-nav.component';
         margin-inline: auto;
       }
 
+      main.visitor {
+        padding-block-end: var(--kr-space-8);
+      }
+
       @media (min-width: 48rem) {
         main {
           padding-block: var(--kr-space-8);
           padding-inline-start: calc(6rem + var(--kr-page-margin));
+        }
+
+        main.visitor {
+          padding-inline-start: var(--kr-page-margin);
+        }
+
+        .public-bar {
+          padding-inline: var(--kr-space-8);
         }
       }
 
@@ -46,8 +109,14 @@ import { AppNavComponent } from './app-nav.component';
         main {
           padding-inline-start: calc(16rem + var(--kr-page-margin));
         }
+
+        main.visitor {
+          padding-inline-start: var(--kr-page-margin);
+        }
       }
     `
   ]
 })
-export class AppShellComponent {}
+export class AppShellComponent {
+  protected readonly auth = inject(AuthSessionService);
+}

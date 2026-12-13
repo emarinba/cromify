@@ -13,7 +13,8 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { demoAlbums, demoCategories, demoCollectionKinds } from './demo-albums';
 import {
   DemoAlbumContent,
@@ -146,7 +147,7 @@ interface SectionNode {
               </div>
             } @else {
               <div class="head-actions">
-                <button type="button" class="kr-btn kr-btn--primary" (click)="store.addAlbum(currentAlbum.id)">
+                <button type="button" class="kr-btn kr-btn--primary" (click)="associate(currentAlbum.id)">
                   <span aria-hidden="true">+</span> Asociar álbum
                 </button>
               </div>
@@ -1118,6 +1119,8 @@ export class DemoCollectionComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly store = inject(DemoCollectionStore);
+  private readonly auth = inject(AuthSessionService);
+  private readonly router = inject(Router);
   protected readonly favorites = inject(DemoFavoritesStore);
   protected readonly isFavorite = computed(() => {
     const album = this.album();
@@ -1131,7 +1134,7 @@ export class DemoCollectionComponent {
   /** `true` si el álbum está asociado al usuario y puede editarse. */
   protected readonly isEditable = computed(() => {
     const album = this.album();
-    return !!album && this.store.addedAlbumIds().has(album.id);
+    return !!album && this.auth.isAuthenticated() && this.store.addedAlbumIds().has(album.id);
   });
   /** «Deportes · Cromos». */
   protected readonly caption = computed(() => {
@@ -1263,6 +1266,15 @@ export class DemoCollectionComponent {
       update();
       destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
     });
+  }
+
+  /** Visitante: pide registro. Con sesión: asocia el álbum. */
+  protected associate(albumId: string): void {
+    if (!this.auth.isAuthenticated()) {
+      void this.router.navigate(['/entrar'], { queryParams: { modo: 'registro' } });
+      return;
+    }
+    this.store.addAlbum(albumId);
   }
 
   protected onDocumentClick(event: Event): void {

@@ -1,7 +1,10 @@
 import { Routes } from '@angular/router';
 import { AdministrationShellComponent } from './core/shells/administration-shell.component';
+import { requireAuthGuard, visitorOnlyGuard } from './core/auth/auth.guards';
 import { AppShellComponent } from './core/shells/app-shell.component';
 import { ZonePlaceholderComponent } from './core/shells/zone-placeholder.component';
+import { AuthComponent } from './features/auth/auth.component';
+import { LandingComponent } from './features/landing/landing.component';
 import { CollectionsComponent } from './features/collections/collections.component';
 import { FavoritesComponent } from './features/favorites/favorites.component';
 import { ProfileComponent } from './features/profile/profile.component';
@@ -26,16 +29,26 @@ export const routes: Routes = [
   },
   { path: 'private', pathMatch: 'full', redirectTo: 'mi-espacio' },
   { path: 'private/profile', pathMatch: 'full', redirectTo: 'mi-espacio/perfil' },
+  // Visitantes: landing y acceso a pantalla completa. Con sesión, ambas llevan a «Mis colecciones».
+  {
+    path: '',
+    pathMatch: 'full',
+    component: LandingComponent,
+    canActivate: [visitorOnlyGuard],
+    title: 'Kromly · Tus cromos, repetidos y faltantes sin líos'
+  },
+  { path: 'entrar', component: AuthComponent, canActivate: [visitorOnlyGuard], title: 'Entrar · Kromly' },
   {
     path: '',
     component: AppShellComponent,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'colecciones' },
-      { path: 'colecciones', component: CollectionsComponent, title: 'Mis colecciones · Kromly' },
+      // Zona personal: requiere sesión.
+      { path: 'colecciones', component: CollectionsComponent, canActivate: [requireAuthGuard], title: 'Mis colecciones · Kromly' },
+      { path: 'favoritos', component: FavoritesComponent, canActivate: [requireAuthGuard], title: 'Favoritos · Kromly' },
+      { path: 'mi-espacio', pathMatch: 'full', component: MySpaceComponent, canActivate: [requireAuthGuard], title: 'Mi espacio · Kromly' },
+      { path: 'mi-espacio/perfil', component: ProfileComponent, canActivate: [requireAuthGuard], title: 'Perfil y ajustes · Kromly' },
+      // Consulta pública: visitantes y usuarios.
       { path: 'catalogo', component: DemoCatalogComponent, title: 'Catálogo · Kromly' },
-      { path: 'favoritos', component: FavoritesComponent, title: 'Favoritos · Kromly' },
-      { path: 'mi-espacio', pathMatch: 'full', component: MySpaceComponent, title: 'Mi espacio · Kromly' },
-      { path: 'mi-espacio/perfil', component: ProfileComponent, title: 'Perfil y ajustes · Kromly' },
       {
         path: 'albums/:albumId/collection',
         component: DemoCollectionComponent

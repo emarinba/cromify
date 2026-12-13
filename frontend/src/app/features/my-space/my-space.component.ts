@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { DemoTradesComponent } from '../catalog-demo/demo-trades.component';
 import { DemoProfileStore } from '../profile/demo-profile-store';
 
@@ -28,10 +29,18 @@ import { DemoProfileStore } from '../profile/demo-profile-store';
       </div>
 
       <p class="more"><a class="kr-link" routerLink="/colecciones">Ir a Mis colecciones</a></p>
+
+      <div class="session">
+        <button type="button" class="kr-btn kr-btn--secondary" (click)="logout()">Cerrar sesión</button>
+      </div>
     </section>
   `,
   styles: [
     `
+      .session {
+        margin-block-start: var(--kr-space-6);
+      }
+
       .profile {
         display: flex;
         align-items: center;
@@ -87,5 +96,12 @@ import { DemoProfileStore } from '../profile/demo-profile-store';
 })
 export class MySpaceComponent {
   protected readonly profile = inject(DemoProfileStore);
+  private readonly auth = inject(AuthSessionService);
+  private readonly router = inject(Router);
+
+  protected logout(): void {
+    this.auth.logout();
+    void this.router.navigateByUrl('/');
+  }
   protected readonly initial = computed(() => this.profile.displayName().trim().charAt(0).toUpperCase() || '?');
 }

@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { AlbumCardComponent } from '../../shared/ui/album-card/album-card.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
@@ -294,6 +295,7 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
 })
 export class DemoCatalogComponent {
   private readonly store = inject(DemoCollectionStore);
+  private readonly auth = inject(AuthSessionService);
 
   /** `?estado=cargando` permite revisar el estado de carga mientras los datos sean locales. */
   protected readonly state = toSignal(
@@ -337,7 +339,7 @@ export class DemoCatalogComponent {
   });
 
   protected isAssociated(id: string): boolean {
-    return this.store.addedAlbumIds().has(id);
+    return this.auth.isAuthenticated() && this.store.addedAlbumIds().has(id);
   }
 
   protected clearFilters(): void {
