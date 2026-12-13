@@ -3,6 +3,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -13,7 +14,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { demoAlbums } from './demo-albums';
+import { demoAlbums, demoCategories, demoCollectionKinds } from './demo-albums';
 import {
   DemoAlbumContent,
   DemoSection,
@@ -30,6 +31,8 @@ import { getDemoAlbumPages } from './demo-album-pages';
 import { DemoAlbumBookComponent } from './demo-album-book.component';
 import { DemoStickerFaceComponent } from './demo-sticker-face.component';
 import { DemoTradesComponent } from './demo-trades.component';
+import { DemoListExportModalComponent, ExportList } from './demo-list-export-modal.component';
+import { CoverComponent } from '../../shared/ui/cover/cover.component';
 
 const NEW_TRADE = '__new';
 
@@ -65,93 +68,97 @@ interface SectionNode {
 @Component({
   selector: 'app-demo-collection',
   standalone: true,
-  imports: [RouterLink, NgTemplateOutlet, DemoAlbumBookComponent, DemoStickerFaceComponent, DemoTradesComponent],
+  imports: [
+    RouterLink,
+    NgTemplateOutlet,
+    CoverComponent,
+    DemoAlbumBookComponent,
+    DemoStickerFaceComponent,
+    DemoTradesComponent,
+    DemoListExportModalComponent
+  ],
   template: `
     <section aria-labelledby="collection-heading">
       @if (album(); as currentAlbum) {
         <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
-        <h1 id="collection-heading">{{ isEditable() ? 'Mi colección' : 'Colección' }}: {{ currentAlbum.title }}</h1>
-        <p class="note">Demostración: los cambios se conservan solo mientras la aplicación siga abierta y no se guardan.</p>
-        <div class="album-actions">
-          @if (isEditable()) {
-            <p class="badge-added" role="status">✓ Asociado a mi cuenta</p>
-            <button type="button" class="mini" (click)="store.removeAlbum(currentAlbum.id)">Quitar de mis colecciones</button>
-          } @else {
-            <button type="button" class="mini primary" (click)="store.addAlbum(currentAlbum.id)">Asociar álbum</button>
-          }
-          <button type="button" class="mini" [attr.aria-pressed]="isFavorite()" (click)="favorites.toggle(currentAlbum.id)">
-            {{ isFavorite() ? '★ Quitar de favoritos' : '☆ Marcar como favorito' }}
-          </button>
-        </div>
-        @if (!isEditable()) {
-          <div class="associate-banner" role="status">
-            <p>Estás consultando este álbum. Asócialo para marcar tus cromos, repetidos y cambios.</p>
+        <header class="head">
+          <div class="cover-box">
+            <app-cover [title]="currentAlbum.title" [priority]="true" />
           </div>
-        }
-        @if (isEditable()) {
-          <p><a [routerLink]="['/albums', currentAlbum.id, 'missing']">Ver qué cromos faltan a otros coleccionistas</a></p>
-        }
+          <div class="head-main">
+            <h1 id="collection-heading">{{ currentAlbum.title }}</h1>
+            <p class="subtitle">{{ caption() }}</p>
 
-        @if (isEditable()) {
-          <div class="sharing" role="group" aria-labelledby="sharing-heading">
-            <h3 id="sharing-heading">Compartir mis faltantes de {{ currentAlbum.title }}</h3>
-            <label class="sharing-toggle">
-              <input
-                type="checkbox"
-                [checked]="sharing()"
-                (change)="store.setSharingMissing(currentAlbum.id, $any($event.target).checked)"
-                aria-describedby="sharing-help"
-              />
-              <span>Compartir los cromos que me faltan de {{ currentAlbum.title }}</span>
-            </label>
-            <p class="sharing-state">
-              {{ sharing() ? 'Activado: otros participantes pueden consultar tus faltantes de este álbum.' : 'Desactivado: nadie puede consultar tus faltantes de este álbum.' }}
-            </p>
-            <p id="sharing-help" class="note">
-              Es voluntario y se decide por álbum. Si lo desactivas, tus faltantes dejan de poder consultarse en futuras
-              consultas; no se puede deshacer lo que alguien ya haya visto. No incluye chat ni contacto directo.
-            </p>
+            @if (isEditable()) {
+              <div class="stats" role="group" aria-label="Resumen de progreso">
+                <div class="progress">
+                  <div
+                    class="bar"
+                    role="progressbar"
+                    aria-label="Progreso de la colección"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    [attr.aria-valuenow]="percent()"
+                  >
+                    <span class="fill" [style.width.%]="percent()"></span>
+                  </div>
+                  <span class="pct">{{ percent() }}%</span>
+                </div>
+                <ul class="pills">
+                  <li class="pill have"><strong>{{ owned() }}</strong> Tengo</li>
+                  <li class="pill miss"><strong>{{ missing() }}</strong> Faltan</li>
+                  <li class="pill dup"><strong>{{ counts().duplicates }}</strong> Repetidos</li>
+                  <li class="pill swap"><strong>{{ obtainedCount() }}</strong> Cambiados</li>
+                </ul>
+              </div>
+            } @else {
+              <div class="head-actions">
+                <button type="button" class="kr-btn kr-btn--primary" (click)="store.addAlbum(currentAlbum.id)">
+                  <span aria-hidden="true">+</span> Asociar álbum
+                </button>
+                <button type="button" class="mini" [attr.aria-pressed]="isFavorite()" (click)="favorites.toggle(currentAlbum.id)">
+                  {{ isFavorite() ? '★ Favorito' : '☆ Favorito' }}
+                </button>
+              </div>
+            }
           </div>
-        }
+        </header>
 
-        @if (isEditable()) {
-        <div class="summary" role="group" aria-label="Resumen de progreso">
-          <p><strong>{{ owned() }}</strong> los tengo</p>
-          <p><strong>{{ missing() }}</strong> me faltan</p>
-          <p><strong>{{ duplicates() }}</strong> repetidos</p>
-          <p><strong>{{ obtainedCount() }}</strong> conseguidos</p>
-          <p><strong>{{ percent() }}%</strong> completado</p>
-          <div
-            class="bar"
-            role="progressbar"
-            aria-label="Progreso de la colección"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            [attr.aria-valuenow]="percent()"
-          >
-            <span class="fill" [style.width.%]="percent()"></span>
-          </div>
-        </div>
-        }
-
-        <div class="top-actions">
-          @if (pages().length > 0) {
-            <div class="modes" role="group" aria-label="Modo de visualización">
-              <button type="button" class="view" [attr.aria-pressed]="mode() === 'collection'" (click)="mode.set('collection')">
-                Colección
+        @if (isEditable() || pages().length > 0) {
+          <div class="top-actions">
+            @if (pages().length > 0) {
+              <div class="modes" role="group" aria-label="Modo de visualización">
+                <button type="button" class="view" [attr.aria-pressed]="mode() === 'collection'" (click)="mode.set('collection')">
+                  Colección
+                </button>
+                <button type="button" class="view" [attr.aria-pressed]="mode() === 'album'" (click)="mode.set('album')">
+                  Álbum físico
+                </button>
+              </div>
+            }
+            @if (isEditable()) {
+              <button type="button" class="view list-btn" aria-haspopup="dialog" (click)="listModal.set('missing')">
+                Faltantes ({{ missing() }})
               </button>
-              <button type="button" class="view" [attr.aria-pressed]="mode() === 'album'" (click)="mode.set('album')">
-                Álbum
+              <button type="button" class="view list-btn" aria-haspopup="dialog" (click)="listModal.set('duplicates')">
+                Repetidos ({{ counts().duplicates }})
               </button>
-            </div>
-          }
-          @if (isEditable()) {
-            <button type="button" class="view" [attr.aria-pressed]="quickOpen()" (click)="quickOpen.set(!quickOpen())">
-              Marcado rápido
-            </button>
-            <app-demo-trades [albumId]="currentAlbum.id" label="Cambios de este álbum" />
-          }
-        </div>
+              <button type="button" class="view" [attr.aria-pressed]="quickOpen()" (click)="quickOpen.set(!quickOpen())">
+                Marcado rápido
+              </button>
+              <app-demo-trades [albumId]="currentAlbum.id" label="Cambios de este álbum" />
+              <details class="more">
+                <summary>Más</summary>
+                <div class="more-menu">
+                  <button type="button" class="mini" [attr.aria-pressed]="isFavorite()" (click)="favorites.toggle(currentAlbum.id)">
+                    {{ isFavorite() ? '★ Quitar de favoritos' : '☆ Marcar como favorito' }}
+                  </button>
+                  <button type="button" class="mini" (click)="store.removeAlbum(currentAlbum.id)">Quitar de mis colecciones</button>
+                </div>
+              </details>
+            }
+          </div>
+        }
 
         @if (quickOpen() && isEditable()) {
           <section class="quick" aria-labelledby="quick-heading">
@@ -231,7 +238,7 @@ interface SectionNode {
             }
 
             @if (isEditable()) {
-            <div class="views" role="group" aria-label="Filtrar cromos">
+            <div class="views chips" role="group" aria-label="Filtrar cromos">
               @for (view of views; track view.key) {
                 <button
                   type="button"
@@ -270,18 +277,23 @@ interface SectionNode {
             }
 
             <div class="search-row">
-              <label class="field">
-                <span>Buscar por código o nombre</span>
+              <label class="field search">
+                <span class="kr-visually-hidden">Buscar por número o nombre</span>
                 <input
                   type="search"
                   autocomplete="off"
-                  placeholder="Ej.: A-02 o Cromo"
+                  placeholder="Buscar por número o nombre"
                   [value]="query()"
                   (input)="setQuery($any($event.target).value)"
                 />
+                @if (query()) {
+                  <button type="button" class="clear-search" aria-label="Borrar búsqueda" (click)="setQuery('')">
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                }
               </label>
-              <label class="field">
-                <span>Ordenar</span>
+              <label class="field order">
+                <span class="kr-visually-hidden">Ordenar</span>
                 <select [value]="order()" (change)="order.set($any($event.target).value)">
                   <option value="asc">Orden del álbum</option>
                   <option value="desc">Orden inverso</option>
@@ -291,8 +303,8 @@ interface SectionNode {
 
             @if (content().sections.length > 0) {
               <div class="expand-row" role="group" aria-label="Secciones">
-                <button type="button" class="view" (click)="expandAll()">Expandir todo</button>
-                <button type="button" class="view" (click)="collapseAll()">Contraer todo</button>
+                <button type="button" class="mini" (click)="expandAll()">Expandir todo</button>
+                <button type="button" class="mini" (click)="collapseAll()">Contraer todo</button>
               </div>
             }
           </div>
@@ -399,10 +411,28 @@ interface SectionNode {
             </ul>
           </ng-template>
         }
+
+        @if (listModal(); as which) {
+          <app-demo-list-export-modal
+            [albumTitle]="currentAlbum.title"
+            [content]="content()"
+            [ownedIds]="ownedIds()"
+            [obtainedIds]="obtainedIds()"
+            [extras]="extras()"
+            [initialList]="which"
+            (closed)="listModal.set(null)"
+          />
+        }
       } @else {
         <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
         <h1 id="collection-heading">Álbum no encontrado</h1>
         <p>No existe un álbum con ese identificador en el catálogo de demostración.</p>
+      }
+
+      @if (showTop()) {
+        <button type="button" class="to-top" aria-label="Subir arriba" (click)="scrollTop()">
+          <span aria-hidden="true">↑</span>
+        </button>
       }
     </section>
   `,
@@ -422,89 +452,117 @@ interface SectionNode {
         margin-block-end: 1rem;
       }
 
-      .album-actions {
+      .head {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        margin-block-end: 0.75rem;
+      }
+
+      .cover-box {
+        flex: none;
+        width: 4.5rem;
+      }
+
+      .head-main {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+      }
+
+      .head h1 {
+        margin: 0;
+        font-size: 1.25rem;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+
+      .subtitle {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: var(--kr-muted, #51607d);
+      }
+
+      .head-actions {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.5rem;
-        margin-block: 0.5rem;
+        margin-block-start: 0.5rem;
       }
 
-      .badge-added {
+      .stats {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        margin-block-start: 0.25rem;
+      }
+
+      .progress {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .progress .bar {
+        flex: 1;
+        max-width: 22rem;
+      }
+
+      .pct {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.375rem;
         margin: 0;
-        padding: 0.125rem 0.625rem;
-        font-size: 0.875rem;
-        font-weight: 700;
-        color: #0b6b3a;
-        border: 1px solid #0b6b3a;
+        padding: 0;
+        list-style: none;
+      }
+
+      .pill {
+        padding: 0.0625rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
         border-radius: 999px;
       }
 
-      .associate-banner {
-        margin-block: 0.5rem;
-        padding: 0.5rem 1rem;
-        color: #1a3d7c;
-        background: #e8f0fe;
-        border: 1px solid #1a3d7c;
-        border-radius: 0.375rem;
+      .pill strong {
+        font-variant-numeric: tabular-nums;
       }
 
-      .associate-banner p {
-        margin: 0;
+      .pill.have {
+        color: #0b6b3a;
+        background: var(--owned-bg);
       }
 
-      .note {
-        color: #5f6368;
+      .pill.miss {
+        color: #a31f1c;
+        background: var(--missing-bg);
       }
 
-      .sharing {
-        margin-block: 1rem;
-        padding: 1rem;
-        border: 1px solid #5f6368;
-        border-radius: 0.375rem;
+      .pill.dup {
+        color: #1740b8;
+        background: #e7eefd;
       }
 
-      .sharing h3 {
-        margin: 0 0 0.5rem;
-      }
-
-      .sharing-toggle {
-        display: flex;
-        gap: 0.75rem;
-        align-items: center;
-        min-height: 2.75rem;
-        font-weight: 600;
-      }
-
-      .sharing-toggle input {
-        width: 1.5rem;
-        height: 1.5rem;
-      }
-
-      .sharing-state {
-        margin: 0.25rem 0;
-        font-weight: 700;
-      }
-
-      .summary {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.5rem 1rem;
-        padding: 1rem;
-        border: 1px solid #5f6368;
-        border-radius: 0.375rem;
-      }
-
-      .summary p {
-        margin: 0;
+      .pill.swap {
+        color: #9a3a00;
+        background: var(--obtained-bg);
       }
 
       .bar {
-        grid-column: 1 / -1;
-        height: 0.75rem;
+        height: 0.5rem;
         overflow: hidden;
         background: #e8eaed;
-        border-radius: 0.375rem;
+        border-radius: 0.25rem;
       }
 
       .fill {
@@ -513,12 +571,114 @@ interface SectionNode {
         background: var(--owned);
       }
 
+      .more {
+        position: relative;
+      }
+
+      .more summary {
+        display: flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding: 0 1rem;
+        cursor: pointer;
+        list-style: none;
+        border: 1px solid #5f6368;
+        border-radius: 999px;
+      }
+
+      .more summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .more-menu {
+        position: absolute;
+        inset-inline-end: 0;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        min-width: 14rem;
+        margin-block-start: 0.25rem;
+        padding: 0.5rem;
+        background: #fff;
+        border: 1px solid #bdc1c6;
+        border-radius: 0.75rem;
+        box-shadow: 0 8px 20px -6px rgba(15, 27, 51, 0.25);
+      }
+
+      .chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+      }
+
+      .chips .view {
+        flex: none;
+        white-space: nowrap;
+      }
+
+      .search {
+        position: relative;
+      }
+
+      .search input {
+        padding-inline-end: 2.75rem;
+      }
+
+      .clear-search {
+        position: absolute;
+        inset-block-end: 0;
+        inset-inline-end: 0;
+        width: 2.75rem;
+        height: 2.75rem;
+        font: inherit;
+        color: #5f6368;
+        cursor: pointer;
+        background: none;
+        border: 0;
+      }
+
+      .to-top {
+        position: fixed;
+        inset-inline-end: 1rem;
+        bottom: calc(64px + env(safe-area-inset-bottom) + 16px);
+        z-index: 20;
+        width: 44px;
+        height: 44px;
+        font: inherit;
+        font-size: 1.25rem;
+        color: #fff;
+        cursor: pointer;
+        background: #1d4fd7;
+        border: 0;
+        border-radius: 50%;
+        box-shadow: 0 4px 12px rgba(15, 27, 51, 0.3);
+      }
+
+      @media (min-width: 48rem) {
+        .to-top {
+          display: none;
+        }
+
+        .cover-box {
+          width: 6rem;
+        }
+
+        .head {
+          gap: 1.25rem;
+        }
+
+        .head h1 {
+          font-size: 1.75rem;
+        }
+      }
+
       .top-actions {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem 1rem;
-        margin-block-start: 1.5rem;
+        gap: 0.5rem;
+        margin-block-start: 0.5rem;
       }
 
       .modes {
@@ -877,12 +1037,8 @@ interface SectionNode {
 
 
       @media (min-width: 40rem) {
-        .summary {
-          grid-template-columns: repeat(4, 1fr);
-        }
-
         .search-row {
-          grid-template-columns: 2fr 1fr;
+          grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
         }
 
         .acc-button {
@@ -917,10 +1073,18 @@ export class DemoCollectionComponent {
     const album = this.album();
     return !!album && this.store.addedAlbumIds().has(album.id);
   });
-  protected readonly sharing = computed(() => {
+  /** «Deportes · Cromos». */
+  protected readonly caption = computed(() => {
     const album = this.album();
-    return !!album && this.store.sharingAlbumIds().has(album.id);
+    if (!album) return '';
+    const label = (list: readonly { id: string; label: string }[], id: string): string =>
+      list.find((item) => item.id === id)?.label ?? id;
+    return `${label(demoCategories, album.category)} · ${label(demoCollectionKinds, album.kind)}`;
   });
+  /** Ventana de listados abierta (y con qué lista), o `null`. */
+  protected readonly listModal = signal<ExportList | null>(null);
+  /** Botón «Subir arriba»: visible tras desplazarse más de 350 px (solo se muestra en móvil por CSS). */
+  protected readonly showTop = signal(false);
   readonly content = computed<DemoAlbumContent>(() => {
     const album = this.album();
     return album ? getDemoAlbumContent(album.id) : { sections: [], stickers: [] };
@@ -930,9 +1094,9 @@ export class DemoCollectionComponent {
   readonly views: readonly { key: ViewKey; label: string }[] = [
     { key: 'all', label: 'Todos' },
     { key: 'missing', label: 'Me faltan' },
-    { key: 'owned', label: 'Los tengo' },
+    { key: 'owned', label: 'Lo tengo' },
     { key: 'duplicates', label: 'Repetidos' },
-    { key: 'obtained', label: 'Conseguidos' }
+    { key: 'obtained', label: 'Cambiados' }
   ];
   readonly filter = signal<ViewKey>('all');
   readonly query = signal('');
@@ -1010,6 +1174,7 @@ export class DemoCollectionComponent {
       this.newTradeName.set('');
       this.selected.set(this.emptySet);
       this.quickMessage.set(null);
+      this.listModal.set(null);
       this.expanded.set(this.initialExpanded());
     });
   });
@@ -1019,11 +1184,28 @@ export class DemoCollectionComponent {
     if (this.isEditable()) return;
     untracked(() => {
       this.quickOpen.set(false);
+      this.listModal.set(null);
       this.selected.set(this.emptySet);
       this.quickMessage.set(null);
       if (this.filter() !== 'all') this.filter.set('all');
     });
   });
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    // Un único listener pasivo; la señal solo cambia al cruzar el umbral, así que no hay trabajo por cada evento.
+    afterNextRender(() => {
+      const update = (): void => this.showTop.set(window.scrollY > 350);
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+      destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
+    });
+  }
+
+  protected scrollTop(): void {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  }
 
   readonly owned = computed(() => {
     const owned = this.ownedIds();
