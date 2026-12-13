@@ -1,8 +1,78 @@
+/*
+ * Tokens de diseño de Kromly (docs/diseno/01-mis-colecciones.md).
+ * Fuentes: Poppins para títulos e Inter para la interfaz, con respaldo del sistema.
+ * Para alojarlas en el proyecto: copiar los WOFF2 a src/assets/fonts y declarar aquí sus @font-face
+ * (angular.json ya publica src/assets).
+ */
 :root {
   color-scheme: light;
-  font-family: system-ui, sans-serif;
-  color: #202124;
-  background: #fff;
+
+  --kr-blue-900: #0b1f4d;
+  --kr-blue-700: #1740b8;
+  --kr-blue-600: #1d4fd7;
+  --kr-blue-100: #e7eefd;
+  --kr-orange-500: #ff7a1a;
+  --kr-orange-600: #ea580c;
+  --kr-ink: #0f1b33;
+  --kr-muted: #51607d;
+  --kr-line: #e3e8f2;
+  --kr-line-strong: #7c8aa6;
+  --kr-track: #e1e7f2;
+  --kr-bg: #f5f7fb;
+  --kr-surface: #fff;
+  --kr-green-700: #17744a;
+  --kr-green-100: #e3f4ea;
+  --kr-red-700: #c02626;
+
+  --kr-space-1: 0.25rem;
+  --kr-space-2: 0.5rem;
+  --kr-space-3: 0.75rem;
+  --kr-space-4: 1rem;
+  --kr-space-5: 1.25rem;
+  --kr-space-6: 1.5rem;
+  --kr-space-8: 2rem;
+  --kr-space-10: 2.5rem;
+  --kr-space-12: 3rem;
+  --kr-space-16: 4rem;
+
+  --kr-radius-sm: 0.5rem;
+  --kr-radius-md: 0.75rem;
+  --kr-radius-lg: 1rem;
+  --kr-radius-xl: 1.5rem;
+  --kr-radius-full: 999px;
+
+  --kr-shadow-cover: 0 8px 20px -6px rgba(15, 27, 51, 0.25);
+  --kr-shadow-hover: 0 12px 24px -8px rgba(15, 27, 51, 0.32);
+  --kr-shadow-nav: 0 -2px 12px rgba(15, 27, 51, 0.08);
+
+  --kr-font-display: Poppins, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --kr-font-ui: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --kr-ratio-portrait: 3 / 4;
+  --kr-page-margin: 1rem;
+
+  font-family: var(--kr-font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--kr-ink);
+  background: var(--kr-bg);
+}
+
+@media (min-width: 30rem) {
+  :root {
+    --kr-page-margin: 1.25rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --kr-page-margin: 2rem;
+  }
+}
+
+@media (min-width: 75rem) {
+  :root {
+    --kr-page-margin: 2.5rem;
+  }
 }
 
 * {
@@ -18,10 +88,11 @@ body {
   position: absolute;
   inset-block-start: 0.5rem;
   inset-inline-start: 0.5rem;
-  z-index: 1;
+  z-index: 100;
   padding: 0.75rem 1rem;
   color: #fff;
-  background: #202124;
+  background: var(--kr-ink);
+  border-radius: var(--kr-radius-md);
   transform: translateY(calc(-100% - 0.5rem));
 }
 
@@ -30,8 +101,8 @@ body {
 }
 
 :focus-visible {
-  outline: 0.1875rem solid #005fcc;
-  outline-offset: 0.1875rem;
+  outline: 0.1875rem solid var(--kr-blue-600);
+  outline-offset: 0.125rem;
 }
 
 main {
@@ -41,5 +112,101 @@ main {
 }
 
 h1 {
-  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-family: var(--kr-font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.27;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 48rem) {
+  h1 {
+    font-size: 1.75rem;
+    line-height: 1.29;
+  }
+}
+
+a {
+  color: var(--kr-blue-600);
+}
+
+/* Botones y enlaces compartidos (altura táctil de 44 px). */
+.kr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kr-space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--kr-space-4);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 1px solid transparent;
+  border-radius: var(--kr-radius-md);
+}
+
+.kr-btn--primary {
+  color: #fff;
+  background: var(--kr-blue-600);
+}
+
+.kr-btn--primary:hover {
+  background: var(--kr-blue-700);
+}
+
+.kr-btn--secondary {
+  color: var(--kr-blue-700);
+  background: var(--kr-surface);
+  border-color: var(--kr-line-strong);
+}
+
+.kr-btn--secondary:hover {
+  background: var(--kr-blue-100);
+}
+
+.kr-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 500;
+  color: var(--kr-blue-600);
+  text-decoration: none;
+}
+
+.kr-link:hover,
+.kr-link:focus-visible {
+  text-decoration: underline;
+}
+
+.kr-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kr-space-3) var(--kr-space-4);
+  margin-block-end: var(--kr-space-5);
+}
+
+.kr-page-header h1 {
+  margin: 0;
+}
+
+.kr-page-header .kr-count {
+  margin: var(--kr-space-1) 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.38;
+  color: var(--kr-muted);
+}
+
+.kr-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }

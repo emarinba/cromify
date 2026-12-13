@@ -69,8 +69,8 @@ interface SectionNode {
   template: `
     <section aria-labelledby="collection-heading">
       @if (album(); as currentAlbum) {
-        <a class="back-link" routerLink="/">Volver al catálogo</a>
-        <h2 id="collection-heading">{{ isEditable() ? 'Mi colección' : 'Colección' }}: {{ currentAlbum.title }}</h2>
+        <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
+        <h1 id="collection-heading">{{ isEditable() ? 'Mi colección' : 'Colección' }}: {{ currentAlbum.title }}</h1>
         <p class="note">Demostración: los cambios se conservan solo mientras la aplicación siga abierta y no se guardan.</p>
         <div class="album-actions">
           @if (isEditable()) {
@@ -400,8 +400,8 @@ interface SectionNode {
           </ng-template>
         }
       } @else {
-        <a class="back-link" routerLink="/">Volver al catálogo</a>
-        <h2 id="collection-heading">Álbum no encontrado</h2>
+        <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
+        <h1 id="collection-heading">Álbum no encontrado</h1>
         <p>No existe un álbum con ese identificador en el catálogo de demostración.</p>
       }
     </section>

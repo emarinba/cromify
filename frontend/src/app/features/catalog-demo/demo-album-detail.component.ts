@@ -41,13 +41,13 @@ function depthOf(nodes: readonly SectionNode[]): number {
   imports: [RouterLink, NgTemplateOutlet, DemoCoverComponent],
   template: `
     <section aria-labelledby="album-detail-heading">
-      <a class="back-link" routerLink="/">Volver al catálogo</a>
+      <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
       @if (album; as currentAlbum) {
         <article class="album-detail">
           <header class="hero">
             <div class="cover-box"><app-demo-cover [albumId]="currentAlbum.id" [title]="currentAlbum.title" /></div>
             <p class="kicker">Álbum de demostración</p>
-            <h2 id="album-detail-heading">{{ currentAlbum.title }}</h2>
+            <h1 id="album-detail-heading">{{ currentAlbum.title }}</h1>
             <p class="lead">{{ summary }}</p>
             <div class="hero-actions">
               @if (isAdded()) {
@@ -130,7 +130,7 @@ function depthOf(nodes: readonly SectionNode[]): number {
         </ng-template>
       } @else {
         <div class="not-found">
-          <h2 id="album-detail-heading">Álbum no encontrado</h2>
+          <h1 id="album-detail-heading">Álbum no encontrado</h1>
           <p>No existe un álbum con ese identificador en el catálogo de demostración.</p>
         </div>
       }
@@ -167,7 +167,7 @@ function depthOf(nodes: readonly SectionNode[]): number {
         text-transform: uppercase;
       }
 
-      .hero h2 {
+      .hero h1 {
         margin: 0.25rem 0 0.5rem;
       }
 

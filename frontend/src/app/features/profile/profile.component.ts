@@ -10,8 +10,8 @@ const MAX_LENGTH = 40;
   imports: [RouterLink],
   template: `
     <section aria-labelledby="profile-heading">
-      <a class="back-link" routerLink="/private">Volver a Mi espacio</a>
-      <h2 id="profile-heading">Perfil y ajustes</h2>
+      <a class="back-link" routerLink="/mi-espacio">Volver a Mi espacio</a>
+      <h1 id="profile-heading">Perfil y ajustes</h1>
       <p class="note">
         Pantalla de demostración. Datos ficticios, sin cuenta ni identidad real: el cambio solo dura mientras la
         aplicación siga abierta.
@@ -52,7 +52,7 @@ const MAX_LENGTH = 40;
           Compartir tus cromos que faltan se configura individualmente en cada álbum, desde su colección. No hay un
           ajuste global que sustituya esas decisiones.
         </p>
-        <p><a routerLink="/private">Ir a Mi espacio para abrir tus colecciones</a></p>
+        <p><a routerLink="/colecciones">Ir a Mis colecciones</a></p>
       </section>
     </section>
   `,

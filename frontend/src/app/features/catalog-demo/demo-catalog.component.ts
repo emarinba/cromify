@@ -53,7 +53,7 @@ const cards: readonly AlbumCard[] = demoAlbums.map((album) => {
   imports: [RouterLink, DemoCoverComponent],
   template: `
     <section aria-labelledby="catalog-heading">
-      <h2 id="catalog-heading">Catálogo de demostración</h2>
+      <h1 id="catalog-heading">Catálogo de demostración</h1>
       <p>
         Datos sintéticos de solo lectura. No representan álbumes reales ni se guardan.
       </p>

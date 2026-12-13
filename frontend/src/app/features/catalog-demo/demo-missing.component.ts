@@ -11,7 +11,7 @@ import { countSharingCollectors, getSharedCollectors } from './demo-missing-shar
     <section aria-labelledby="missing-heading">
       @if (album; as currentAlbum) {
         <a class="back-link" [routerLink]="['/albums', currentAlbum.id, 'collection']">Volver a mi colección</a>
-        <h2 id="missing-heading">Cromos que faltan a otros: {{ currentAlbum.title }}</h2>
+        <h1 id="missing-heading">Cromos que faltan a otros: {{ currentAlbum.title }}</h1>
         <p class="note">
           Datos ficticios de demostración. Los participantes no son personas reales y no se guarda nada.
         </p>
@@ -56,8 +56,8 @@ import { countSharingCollectors, getSharedCollectors } from './demo-missing-shar
           </ul>
         }
       } @else {
-        <a class="back-link" routerLink="/">Volver al catálogo</a>
-        <h2 id="missing-heading">Álbum no encontrado</h2>
+        <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
+        <h1 id="missing-heading">Álbum no encontrado</h1>
         <p>No existe un álbum con ese identificador en el catálogo de demostración.</p>
       }
     </section>

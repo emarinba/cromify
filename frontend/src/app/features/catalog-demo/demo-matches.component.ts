@@ -15,7 +15,7 @@ import { getDemoAlbumContent } from './demo-stickers';
     <section aria-labelledby="matches-heading">
       @if (album(); as currentAlbum) {
         <a class="back-link" [routerLink]="['/albums', currentAlbum.id, 'missing']">Volver a faltantes de otros coleccionistas</a>
-        <h2 id="matches-heading">Coincidencias con mis repetidos: {{ currentAlbum.title }}</h2>
+        <h1 id="matches-heading">Coincidencias con mis repetidos: {{ currentAlbum.title }}</h1>
         <p class="note">
           Datos ficticios de demostración. Se comparan tus cromos repetidos (2 o más unidades) con los faltantes de
           participantes que han activado compartirlos. No se modifica nada ni se gestionan intercambios.
@@ -70,8 +70,8 @@ import { getDemoAlbumContent } from './demo-stickers';
           </ul>
         }
       } @else {
-        <a class="back-link" routerLink="/">Volver al catálogo</a>
-        <h2 id="matches-heading">Álbum no encontrado</h2>
+        <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
+        <h1 id="matches-heading">Álbum no encontrado</h1>
         <p>No existe un álbum con ese identificador en el catálogo de demostración.</p>
       }
     </section>
