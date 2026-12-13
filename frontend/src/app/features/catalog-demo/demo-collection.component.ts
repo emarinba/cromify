@@ -30,7 +30,6 @@ import { DemoFavoritesStore } from './demo-favorites-store';
 import { getDemoAlbumPages } from './demo-album-pages';
 import { DemoAlbumBookComponent } from './demo-album-book.component';
 import { DemoStickerFaceComponent } from './demo-sticker-face.component';
-import { DemoTradesComponent } from './demo-trades.component';
 import { DemoListExportModalComponent, ExportList } from './demo-list-export-modal.component';
 import { CoverComponent } from '../../shared/ui/cover/cover.component';
 
@@ -68,13 +67,16 @@ interface SectionNode {
 @Component({
   selector: 'app-demo-collection',
   standalone: true,
+  host: {
+    '(document:click)': 'onDocumentClick($event)',
+    '(document:keydown.escape)': 'menuOpen.set(false)'
+  },
   imports: [
     RouterLink,
     NgTemplateOutlet,
     CoverComponent,
     DemoAlbumBookComponent,
     DemoStickerFaceComponent,
-    DemoTradesComponent,
     DemoListExportModalComponent
   ],
   template: `
@@ -86,8 +88,39 @@ interface SectionNode {
             <app-cover [title]="currentAlbum.title" [priority]="true" />
           </div>
           <div class="head-main">
-            <h1 id="collection-heading">{{ currentAlbum.title }}</h1>
-            <p class="subtitle">{{ caption() }}</p>
+            <div class="title-row">
+              <div class="title-text">
+                <h1 id="collection-heading">{{ currentAlbum.title }}</h1>
+                <p class="subtitle">{{ caption() }}</p>
+              </div>
+              <div class="menu-wrap">
+                <button
+                  type="button"
+                  class="menu-btn"
+                  aria-label="Opciones del álbum"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="menuOpen()"
+                  (click)="menuOpen.set(!menuOpen())"
+                >
+                  <span aria-hidden="true">⋯</span>
+                </button>
+                @if (menuOpen()) {
+                  <div class="menu" role="menu" aria-label="Opciones del álbum">
+                    <button type="button" role="menuitem" (click)="favorites.toggle(currentAlbum.id); menuOpen.set(false)">
+                      {{ isFavorite() ? 'Quitar de favoritos' : 'Añadir a favoritos' }}
+                    </button>
+                    @if (isEditable()) {
+                      <button type="button" role="menuitem" (click)="quickOpen.set(!quickOpen()); menuOpen.set(false)">
+                        {{ quickOpen() ? 'Cerrar marcado rápido' : 'Marcado rápido' }}
+                      </button>
+                      <button type="button" role="menuitem" class="danger" (click)="store.removeAlbum(currentAlbum.id); menuOpen.set(false)">
+                        Quitar de mis colecciones
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
 
             @if (isEditable()) {
               <div class="stats" role="group" aria-label="Resumen de progreso">
@@ -104,11 +137,11 @@ interface SectionNode {
                   </div>
                   <span class="pct">{{ percent() }}%</span>
                 </div>
-                <ul class="pills">
-                  <li class="pill have"><strong>{{ owned() }}</strong> Tengo</li>
-                  <li class="pill miss"><strong>{{ missing() }}</strong> Faltan</li>
-                  <li class="pill dup"><strong>{{ counts().duplicates }}</strong> Repetidos</li>
-                  <li class="pill swap"><strong>{{ obtainedCount() }}</strong> Cambiados</li>
+                <ul class="legend">
+                  <li><span class="dot have" aria-hidden="true"></span><strong>{{ owned() }}</strong> tengo</li>
+                  <li><span class="dot miss" aria-hidden="true"></span><strong>{{ missing() }}</strong> faltan</li>
+                  <li><span class="dot dup" aria-hidden="true"></span><strong>{{ counts().duplicates }}</strong> repes</li>
+                  <li><span class="dot swap" aria-hidden="true"></span><strong>{{ obtainedCount() }}</strong> cambiados</li>
                 </ul>
               </div>
             } @else {
@@ -116,49 +149,24 @@ interface SectionNode {
                 <button type="button" class="kr-btn kr-btn--primary" (click)="store.addAlbum(currentAlbum.id)">
                   <span aria-hidden="true">+</span> Asociar álbum
                 </button>
-                <button type="button" class="mini" [attr.aria-pressed]="isFavorite()" (click)="favorites.toggle(currentAlbum.id)">
-                  {{ isFavorite() ? '★ Favorito' : '☆ Favorito' }}
-                </button>
               </div>
             }
           </div>
         </header>
 
-        @if (isEditable() || pages().length > 0) {
-          <div class="top-actions">
-            @if (pages().length > 0) {
-              <div class="modes" role="group" aria-label="Modo de visualización">
-                <button type="button" class="view" [attr.aria-pressed]="mode() === 'collection'" (click)="mode.set('collection')">
-                  Colección
-                </button>
-                <button type="button" class="view" [attr.aria-pressed]="mode() === 'album'" (click)="mode.set('album')">
-                  Álbum físico
-                </button>
-              </div>
-            }
-            @if (isEditable()) {
-              <button type="button" class="view list-btn" aria-haspopup="dialog" (click)="listModal.set('missing')">
-                Faltantes ({{ missing() }})
-              </button>
-              <button type="button" class="view list-btn" aria-haspopup="dialog" (click)="listModal.set('duplicates')">
-                Repetidos ({{ counts().duplicates }})
-              </button>
-              <button type="button" class="view" [attr.aria-pressed]="quickOpen()" (click)="quickOpen.set(!quickOpen())">
-                Marcado rápido
-              </button>
-              <app-demo-trades [albumId]="currentAlbum.id" label="Cambios de este álbum" />
-              <details class="more">
-                <summary>Más</summary>
-                <div class="more-menu">
-                  <button type="button" class="mini" [attr.aria-pressed]="isFavorite()" (click)="favorites.toggle(currentAlbum.id)">
-                    {{ isFavorite() ? '★ Quitar de favoritos' : '☆ Marcar como favorito' }}
-                  </button>
-                  <button type="button" class="mini" (click)="store.removeAlbum(currentAlbum.id)">Quitar de mis colecciones</button>
-                </div>
-              </details>
-            }
-          </div>
-        }
+        <div class="tabs" role="group" aria-label="Vista del álbum">
+          <button type="button" class="tab" [attr.aria-pressed]="mode() === 'collection'" (click)="mode.set('collection')">
+            Colección
+          </button>
+          @if (pages().length > 0) {
+            <button type="button" class="tab" [attr.aria-pressed]="mode() === 'album'" (click)="mode.set('album')">
+              Álbum físico
+            </button>
+          }
+          @if (isEditable()) {
+            <button type="button" class="tab" aria-haspopup="dialog" (click)="listModal.set('missing')">Listas</button>
+          }
+        </div>
 
         @if (quickOpen() && isEditable()) {
           <section class="quick" aria-labelledby="quick-heading">
@@ -208,34 +216,30 @@ interface SectionNode {
           <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event.stickerId, $event.event)" (missing)="markMissing($event.stickerId, $event.event)" (changeExtras)="change($event.stickerId, $event.delta, $event.event)" (swap)="conseguir($event.stickerId, $event.event)" />
         } @else {
           <div class="toolbar">
-            @if (isEditable()) {
-              <div class="config" role="group" aria-label="Cambio donde se anotan los cromos conseguidos">
-                <label class="field">
-                  <span>Cromos conseguidos en el cambio con</span>
-                  <select [value]="effectiveTargetId()" (change)="targetTradeId.set($any($event.target).value)">
-                  @for (trade of albumTrades(); track trade.id) {
-                    <option [value]="trade.id" [selected]="trade.id === effectiveTargetId()">{{ trade.name }}</option>
-                  }
-                  <option value="__new" [selected]="effectiveTargetId() === '__new'">+ Cambio nuevo</option>
+            <div class="search-row">
+              <label class="field search">
+                <span class="kr-visually-hidden">Buscar por número o nombre</span>
+                <input
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Buscar número o nombre..."
+                  [value]="query()"
+                  (input)="setQuery($any($event.target).value)"
+                />
+                @if (query()) {
+                  <button type="button" class="clear-search" aria-label="Borrar búsqueda" (click)="setQuery('')">
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                }
+              </label>
+              <label class="field order">
+                <span class="kr-visually-hidden">Ordenar</span>
+                <select [value]="order()" (change)="order.set($any($event.target).value)">
+                  <option value="asc">Orden del álbum</option>
+                  <option value="desc">Orden inverso</option>
                 </select>
               </label>
-              @if (effectiveTargetId() === '__new') {
-                <label class="field">
-                  <span>Nombre del cambio (opcional)</span>
-                  <input
-                    type="text"
-                    maxlength="40"
-                    autocomplete="off"
-                    placeholder="Ej.: Marta"
-                    [value]="newTradeName()"
-                    (input)="newTradeName.set($any($event.target).value)"
-                  />
-                </label>
-              } @else {
-                <span class="swatch" aria-hidden="true" [style.background]="targetColor()"></span>
-              }
-              </div>
-            }
+            </div>
 
             @if (isEditable()) {
             <div class="views chips" role="group" aria-label="Filtrar cromos">
@@ -246,7 +250,7 @@ interface SectionNode {
                   [attr.aria-pressed]="filter() === view.key"
                   (click)="setFilter(view.key)"
                 >
-                  {{ view.label }} <span class="count">{{ counts()[view.key] }}</span>
+                  {{ view.label }}@if (view.key !== 'all') { ({{ counts()[view.key] }}) }
                 </button>
               }
             </div>
@@ -275,47 +279,24 @@ interface SectionNode {
                 }
               </div>
             }
+          </div>
 
-            <div class="search-row">
-              <label class="field search">
-                <span class="kr-visually-hidden">Buscar por número o nombre</span>
-                <input
-                  type="search"
-                  autocomplete="off"
-                  placeholder="Buscar por número o nombre"
-                  [value]="query()"
-                  (input)="setQuery($any($event.target).value)"
-                />
-                @if (query()) {
-                  <button type="button" class="clear-search" aria-label="Borrar búsqueda" (click)="setQuery('')">
-                    <span aria-hidden="true">✕</span>
-                  </button>
-                }
-              </label>
-              <label class="field order">
-                <span class="kr-visually-hidden">Ordenar</span>
-                <select [value]="order()" (change)="order.set($any($event.target).value)">
-                  <option value="asc">Orden del álbum</option>
-                  <option value="desc">Orden inverso</option>
-                </select>
-              </label>
-            </div>
-
+          <div class="results-row">
+            <p class="results" role="status" aria-live="polite">
+              @if (filtering()) {
+                {{ visibleTotal() }} cromos coinciden con la búsqueda y los filtros
+              } @else {
+                {{ stickers().length }} cromos en el álbum
+              }
+            </p>
             @if (content().sections.length > 0) {
-              <div class="expand-row" role="group" aria-label="Secciones">
-                <button type="button" class="mini" (click)="expandAll()">Expandir todo</button>
-                <button type="button" class="mini" (click)="collapseAll()">Contraer todo</button>
+              <div class="expand-links" role="group" aria-label="Secciones">
+                <button type="button" class="kr-link" (click)="expandAll()">Expandir todo</button>
+                <span aria-hidden="true">·</span>
+                <button type="button" class="kr-link" (click)="collapseAll()">Contraer todo</button>
               </div>
             }
           </div>
-
-          <p class="results" role="status" aria-live="polite">
-            @if (filtering()) {
-              {{ visibleTotal() }} cromos coinciden con la búsqueda y los filtros
-            } @else {
-              {{ stickers().length }} cromos en el álbum
-            }
-          </p>
 
           @if (filtering() && visibleTotal() === 0) {
             <div class="empty">
@@ -517,45 +498,49 @@ interface SectionNode {
         font-variant-numeric: tabular-nums;
       }
 
-      .pills {
+      .legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.25rem 0.375rem;
+        gap: 0.125rem 0.75rem;
         margin: 0;
         padding: 0;
+        font-size: 0.8125rem;
+        color: var(--kr-muted, #51607d);
         list-style: none;
       }
 
-      .pill {
-        padding: 0.0625rem 0.5rem;
-        font-size: 0.75rem;
-        font-weight: 500;
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
         white-space: nowrap;
-        border-radius: 999px;
       }
 
-      .pill strong {
+      .legend strong {
+        color: var(--kr-ink, #0f1b33);
         font-variant-numeric: tabular-nums;
       }
 
-      .pill.have {
-        color: #0b6b3a;
-        background: var(--owned-bg);
+      .dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
       }
 
-      .pill.miss {
-        color: #a31f1c;
-        background: var(--missing-bg);
+      .dot.have {
+        background: var(--owned);
       }
 
-      .pill.dup {
-        color: #1740b8;
-        background: #e7eefd;
+      .dot.miss {
+        background: var(--missing);
       }
 
-      .pill.swap {
-        color: #9a3a00;
-        background: var(--obtained-bg);
+      .dot.dup {
+        background: #1d4ed8;
+      }
+
+      .dot.swap {
+        background: #ea580c;
       }
 
       .bar {
@@ -571,45 +556,89 @@ interface SectionNode {
         background: var(--owned);
       }
 
-      .more {
-        position: relative;
-      }
-
-      .more summary {
+      .title-row {
         display: flex;
-        align-items: center;
-        min-height: 2.75rem;
-        padding: 0 1rem;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .title-text {
+        min-width: 0;
+      }
+
+      .menu-wrap {
+        position: relative;
+        flex: none;
+      }
+
+      .menu-btn {
+        width: 2.75rem;
+        height: 2.75rem;
+        margin-block: -0.375rem;
+        font: inherit;
+        font-size: 1.5rem;
+        line-height: 1;
+        color: var(--kr-ink, #0f1b33);
         cursor: pointer;
-        list-style: none;
-        border: 1px solid #5f6368;
-        border-radius: 999px;
+        background: none;
+        border: 0;
+        border-radius: 50%;
       }
 
-      .more summary::-webkit-details-marker {
-        display: none;
+      .menu-btn:hover,
+      .menu-btn[aria-expanded='true'] {
+        background: #e7eefd;
       }
 
-      .more-menu {
+      .menu {
         position: absolute;
-        inset-inline-end: 0;
-        z-index: 5;
+        inset-block-start: 100%;
+        right: 0;
+        z-index: 30;
         display: flex;
         flex-direction: column;
-        gap: 0.5rem;
-        min-width: 14rem;
-        margin-block-start: 0.25rem;
-        padding: 0.5rem;
+        min-width: 13.5rem;
+        max-width: calc(100vw - 2rem);
+        padding: 0.25rem;
         background: #fff;
-        border: 1px solid #bdc1c6;
+        border: 1px solid #e3e8f2;
         border-radius: 0.75rem;
         box-shadow: 0 8px 20px -6px rgba(15, 27, 51, 0.25);
+      }
+
+      .menu button {
+        min-height: 2.75rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        font-size: 0.9375rem;
+        color: var(--kr-ink, #0f1b33);
+        text-align: start;
+        cursor: pointer;
+        background: none;
+        border: 0;
+        border-radius: 0.5rem;
+      }
+
+      .menu button:hover,
+      .menu button:focus-visible {
+        background: #f5f7fb;
+      }
+
+      .menu button.danger {
+        color: #c02626;
+        border-block-start: 1px solid #e3e8f2;
+        border-radius: 0 0 0.5rem 0.5rem;
       }
 
       .chips {
         flex-wrap: nowrap;
         overflow-x: auto;
-        scrollbar-width: thin;
+        scrollbar-width: none;
+      }
+
+      .chips::-webkit-scrollbar {
+        display: none;
       }
 
       .chips .view {
@@ -673,17 +702,45 @@ interface SectionNode {
         }
       }
 
-      .top-actions {
+      .tabs {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-        margin-block-start: 0.5rem;
+        gap: 0.25rem;
+        margin-block: 0.5rem 0.75rem;
+        padding: 0.25rem;
+        background: #e7eaf2;
+        border-radius: 0.875rem;
       }
 
-      .modes {
-        display: flex;
-        gap: 0.5rem;
+      .tab {
+        flex: 1 1 0;
+        min-height: 2.5rem;
+        padding: 0 0.5rem;
+        font: inherit;
+        font-size: 0.9375rem;
+        color: var(--kr-ink, #0f1b33);
+        cursor: pointer;
+        touch-action: manipulation;
+        background: none;
+        border: 0;
+        border-radius: 0.625rem;
+      }
+
+      .tab[aria-pressed='true'] {
+        font-weight: 600;
+        color: #1740b8;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(15, 27, 51, 0.15);
+      }
+
+      @media (min-width: 48rem) {
+        .tabs {
+          display: inline-flex;
+        }
+
+        .tab {
+          flex: none;
+          min-width: 8rem;
+        }
       }
 
       .toolbar {
@@ -699,10 +756,34 @@ interface SectionNode {
         gap: 0.5rem;
       }
 
-      .expand-row {
+      .results-row {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+        margin-block-start: 1rem;
+      }
+
+      .results-row .results {
+        margin: 0;
+      }
+
+      .expand-links {
+        display: flex;
+        align-items: center;
         gap: 0.5rem;
+        margin-inline-start: auto;
+      }
+
+      .expand-links .kr-link {
+        min-height: 2.75rem;
+        padding: 0;
+        font: inherit;
+        font-size: 0.875rem;
+        cursor: pointer;
+        background: none;
+        border: 0;
       }
 
       .attr-name {
@@ -891,27 +972,6 @@ interface SectionNode {
         color: #0b3d22;
       }
 
-      .config {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: end;
-        gap: 0.5rem 0.75rem;
-        padding: 0.5rem 0.75rem;
-        background: var(--obtained-bg);
-        border: 1px solid var(--obtained);
-        border-radius: 0.5rem;
-      }
-
-      .config .field {
-        flex: 1 1 12rem;
-      }
-
-      .swatch {
-        width: 1.5rem;
-        height: 2.75rem;
-        border-radius: 0.375rem;
-      }
-
       .quick {
         margin-block-start: 1rem;
         padding: 0.75rem;
@@ -1081,6 +1141,8 @@ export class DemoCollectionComponent {
       list.find((item) => item.id === id)?.label ?? id;
     return `${label(demoCategories, album.category)} · ${label(demoCollectionKinds, album.kind)}`;
   });
+  /** Menú «⋯» de opciones del álbum. */
+  readonly menuOpen = signal(false);
   /** Ventana de listados abierta (y con qué lista), o `null`. */
   protected readonly listModal = signal<ExportList | null>(null);
   /** Botón «Subir arriba»: visible tras desplazarse más de 350 px (solo se muestra en móvil por CSS). */
@@ -1175,6 +1237,7 @@ export class DemoCollectionComponent {
       this.selected.set(this.emptySet);
       this.quickMessage.set(null);
       this.listModal.set(null);
+      this.menuOpen.set(false);
       this.expanded.set(this.initialExpanded());
     });
   });
@@ -1200,6 +1263,13 @@ export class DemoCollectionComponent {
       update();
       destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
     });
+  }
+
+  protected onDocumentClick(event: Event): void {
+    if (!this.menuOpen()) return;
+    const target = event.target;
+    if (target instanceof Node && this.host.nativeElement.querySelector('.menu-wrap')?.contains(target)) return;
+    this.menuOpen.set(false);
   }
 
   protected scrollTop(): void {
