@@ -6,11 +6,11 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { AlbumCardComponent } from '../../shared/ui/album-card/album-card.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
-import { demoAlbums, demoCategories, demoCollectionKinds } from './demo-albums';
+import { CatalogStore } from './catalog-store';
+import { demoCategories, demoCollectionKinds } from './demo-albums';
 import { DemoCollectionStore } from './demo-collection-store';
-import { getDemoAlbumContent } from './demo-stickers';
 
-type LoadState = 'loading' | 'ready';
+type LoadState = 'loading' | 'ready' | 'error';
 
 interface FilterOption {
   readonly id: string;
@@ -24,6 +24,7 @@ interface CatalogEntry {
   readonly kind: string;
   readonly caption: string;
   readonly detail: string;
+  readonly coverUrl?: string;
 }
 
 const normalize = (text: string): string =>
@@ -39,18 +40,6 @@ const labelOf = (list: readonly FilterOption[], id: string): string => list.find
 const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): readonly FilterOption[] =>
   [...new Set(ids)].map((id) => ({ id, label: labelOf(known, id) }));
 
-const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
-  const total = getDemoAlbumContent(album.id).stickers.length;
-  return {
-    id: album.id,
-    title: album.title,
-    category: album.category,
-    kind: album.kind,
-    caption: `${labelOf(demoCategories, album.category)} · ${labelOf(demoCollectionKinds, album.kind)}`,
-    detail: total === 1 ? '1 cromo' : `${total} cromos`
-  };
-});
-
 @Component({
   selector: 'app-demo-catalog',
   standalone: true,
@@ -60,12 +49,12 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
       <header class="kr-page-header head">
         <div>
           <h1 id="catalog-heading">Catálogo</h1>
-          @if (state() === 'ready' && albums.length > 0) {
+          @if (state() === 'ready' && albums().length > 0) {
             <p class="kr-count" role="status" aria-live="polite">{{ countText() }}</p>
           }
         </div>
 
-        @if (state() === 'ready' && albums.length > 0) {
+        @if (state() === 'ready' && albums().length > 0) {
           <div class="tools">
             <label class="field search">
               <span class="kr-visually-hidden">Buscar en el catálogo</span>
@@ -82,12 +71,12 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
                 </button>
               }
             </label>
-            @if (kinds.length > 1) {
+            @if (kinds().length > 1) {
               <label class="field kind">
                 <span class="kr-visually-hidden">Tipo</span>
                 <select [value]="kind()" (change)="kind.set($any($event.target).value)" aria-label="Tipo">
                   <option value="" [selected]="kind() === ''">Todos los tipos</option>
-                  @for (option of kinds; track option.id) {
+                  @for (option of kinds(); track option.id) {
                     <option [value]="option.id" [selected]="kind() === option.id">{{ option.label }}</option>
                   }
                 </select>
@@ -97,12 +86,12 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
         }
       </header>
 
-      @if (state() === 'ready' && albums.length > 0 && categories.length > 1) {
+      @if (state() === 'ready' && albums().length > 0 && categories().length > 1) {
         <div class="chips" role="group" aria-label="Filtrar por categoría">
           <button type="button" class="chip" [attr.aria-pressed]="category() === ''" (click)="category.set('')">
             Todas
           </button>
-          @for (option of categories; track option.id) {
+          @for (option of categories(); track option.id) {
             <button
               type="button"
               class="chip"
@@ -122,7 +111,12 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
             <app-skeleton />
           }
         </div>
-      } @else if (albums.length === 0) {
+      } @else if (state() === 'error') {
+        <div class="none" role="alert">
+          <p>No hemos podido cargar el catálogo.</p>
+          <button type="button" class="kr-btn kr-btn--secondary" (click)="retry()">Reintentar</button>
+        </div>
+      } @else if (albums().length === 0) {
         <app-empty-state
           title="Aún no hay álbumes en el catálogo"
           description="Cuando se publique el primer álbum aparecerá aquí."
@@ -142,6 +136,7 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
                 [caption]="album.caption"
                 [alwaysCaption]="true"
                 [detail]="album.detail"
+                [coverUrl]="album.coverUrl"
                 [associated]="isAssociated(album.id)"
                 [priority]="i < 2"
               />
@@ -296,19 +291,34 @@ const entries: readonly CatalogEntry[] = demoAlbums.map((album) => {
 export class DemoCatalogComponent {
   private readonly store = inject(DemoCollectionStore);
   private readonly auth = inject(AuthSessionService);
+  private readonly catalog = inject(CatalogStore);
 
-  /** `?estado=cargando` permite revisar el estado de carga mientras los datos sean locales. */
-  protected readonly state = toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(map((params): LoadState => (params.get('estado') === 'cargando' ? 'loading' : 'ready'))),
-    { initialValue: 'ready' as LoadState }
+  /** `?estado=cargando` fuerza el estado de carga para revisarlo; si no, lo marca la carga real del catálogo. */
+  private readonly forceLoading = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('estado') === 'cargando')),
+    { initialValue: false }
   );
+  protected readonly state = computed<LoadState>(() => (this.forceLoading() ? 'loading' : this.catalog.status()));
 
-  protected readonly albums = entries;
+  protected readonly albums = computed<readonly CatalogEntry[]>(() =>
+    this.catalog.albums().map((album) => {
+      const total = this.catalog.contentFor(album.id).stickers.length;
+      return {
+        id: album.id,
+        title: album.title,
+        category: album.category,
+        kind: album.kind,
+        caption: `${labelOf(demoCategories, album.category)} · ${labelOf(demoCollectionKinds, album.kind)}`,
+        detail: total === 1 ? '1 cromo' : `${total} cromos`,
+        ...(album.coverUrl ? { coverUrl: album.coverUrl } : {})
+      };
+    })
+  );
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
 
   /** Filtros calculados desde los álbumes presentes, nunca desde listas cerradas. */
-  protected readonly categories = optionsFrom(entries.map((entry) => entry.category), demoCategories);
-  protected readonly kinds = optionsFrom(entries.map((entry) => entry.kind), demoCollectionKinds);
+  protected readonly categories = computed(() => optionsFrom(this.albums().map((entry) => entry.category), demoCategories));
+  protected readonly kinds = computed(() => optionsFrom(this.albums().map((entry) => entry.kind), demoCollectionKinds));
 
   protected readonly query = signal('');
   protected readonly category = signal('');
@@ -318,7 +328,7 @@ export class DemoCatalogComponent {
     const term = normalize(this.query());
     const category = this.category();
     const kind = this.kind();
-    return this.albums.filter(
+    return this.albums().filter(
       (album) =>
         (!category || album.category === category) &&
         (!kind || album.kind === kind) &&
@@ -328,7 +338,7 @@ export class DemoCatalogComponent {
 
   protected readonly countText = computed(() => {
     const shown = this.visible().length;
-    const total = this.albums.length;
+    const total = this.albums().length;
     const noun = total === 1 ? 'álbum' : 'álbumes';
     return shown === total ? `${total} ${noun}` : `Mostrando ${shown} de ${total} ${noun}`;
   });
@@ -340,6 +350,10 @@ export class DemoCatalogComponent {
 
   protected isAssociated(id: string): boolean {
     return this.auth.isAuthenticated() && this.store.addedAlbumIds().has(id);
+  }
+
+  protected retry(): void {
+    this.catalog.reload();
   }
 
   protected clearFilters(): void {

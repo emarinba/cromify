@@ -9,6 +9,7 @@ import { CollectionsComponent } from './features/collections/collections.compone
 import { FavoritesComponent } from './features/favorites/favorites.component';
 import { ProfileComponent } from './features/profile/profile.component';
 import { MySpaceComponent } from './features/my-space/my-space.component';
+import { albumDataReadyGuard } from './features/catalog-demo/data-ready.guard';
 import { DemoCatalogComponent } from './features/catalog-demo/demo-catalog.component';
 import { DemoCollectionComponent } from './features/catalog-demo/demo-collection.component';
 
@@ -51,14 +52,17 @@ export const routes: Routes = [
       { path: 'catalogo', component: DemoCatalogComponent, title: 'Catálogo · Kromly' },
       {
         path: 'albums/:albumId/collection',
+        canActivate: [albumDataReadyGuard],
         component: DemoCollectionComponent
       },
       {
         path: 'albums/:albumId/matches',
+        canActivate: [albumDataReadyGuard],
         component: DemoMatchesComponent
       },
       {
         path: 'albums/:albumId/missing',
+        canActivate: [albumDataReadyGuard],
         component: DemoMissingComponent
       },
       {

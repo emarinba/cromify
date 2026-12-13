@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { demoAlbums } from './demo-albums';
+import { CatalogStore } from './catalog-store';
 import { countSharingCollectors, getSharedCollectors } from './demo-missing-sharing';
 
 @Component({
@@ -141,7 +141,7 @@ import { countSharingCollectors, getSharedCollectors } from './demo-missing-shar
 })
 export class DemoMissingComponent {
   private readonly route = inject(ActivatedRoute);
-  readonly album = demoAlbums.find((item) => item.id === this.route.snapshot.paramMap.get('albumId'));
+  readonly album = inject(CatalogStore).albumById(this.route.snapshot.paramMap.get('albumId'));
   readonly collectors = this.album ? getSharedCollectors(this.album.id) : [];
   readonly hasAnySharing = countSharingCollectors() > 0;
 }

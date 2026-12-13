@@ -2,10 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { demoAlbums } from './demo-albums';
+import { CatalogStore } from './catalog-store';
 import { DemoCollectionStore } from './demo-collection-store';
 import { getSharedCollectors } from './demo-missing-sharing';
-import { getDemoAlbumContent } from './demo-stickers';
 
 @Component({
   selector: 'app-demo-matches',
@@ -169,12 +168,13 @@ import { getDemoAlbumContent } from './demo-stickers';
 })
 export class DemoMatchesComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly catalog = inject(CatalogStore);
   private readonly extras = inject(DemoCollectionStore).extras;
   private readonly albumId = toSignal(this.route.paramMap.pipe(map((params) => params.get('albumId'))), {
     initialValue: this.route.snapshot.paramMap.get('albumId')
   });
 
-  readonly album = computed(() => demoAlbums.find((item) => item.id === this.albumId()));
+  readonly album = computed(() => this.catalog.albumById(this.albumId()));
 
   /** Repetidos del usuario en este álbum: id de cromo → número de repetidos (> 0). */
   private readonly spare = computed(() => {
@@ -182,7 +182,7 @@ export class DemoMatchesComponent {
     const extras = this.extras();
     const spare = new Map<string, number>();
     if (!album) return spare;
-    for (const sticker of getDemoAlbumContent(album.id).stickers) {
+    for (const sticker of this.catalog.contentFor(album.id).stickers) {
       const count = extras.get(sticker.id) ?? 0;
       if (count > 0) spare.set(sticker.id, count);
     }

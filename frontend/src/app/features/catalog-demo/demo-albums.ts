@@ -25,6 +25,8 @@ export interface DemoAlbum {
   readonly category: string;
   /** Id de `demoCollectionKinds`. */
   readonly kind: string;
+  /** Portada (3:4). Sin ella se muestra el marcador tonal con el título. */
+  readonly coverUrl?: string;
 }
 
 export const demoAlbums: readonly DemoAlbum[] = [

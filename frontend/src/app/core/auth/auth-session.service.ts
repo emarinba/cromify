@@ -37,6 +37,8 @@ export class AuthSessionService {
   /** Se resuelve cuando se conoce el estado inicial de la sesión (los guards esperan a esto). */
   readonly ready: Promise<void>;
 
+  private readonly listeners = new Set<(user: AuthUser | null) => void>();
+
   constructor() {
     this.ready = this.client ? this.initSupabase() : Promise.resolve();
   }
@@ -52,7 +54,7 @@ export class AuthSessionService {
       try {
         const { data, error } = await this.client.auth.signInWithPassword({ email: email.trim(), password });
         if (error) return { ok: false, error: this.translateError(error.message) };
-        this.user.set(this.mapUser(data.user));
+        this.setUser(this.mapUser(data.user));
         return { ok: true };
       } catch {
         return { ok: false, error: this.translateError('network') };
@@ -74,7 +76,7 @@ export class AuthSessionService {
           return { ok: false, error: this.translateError('User already registered') };
         }
         if (data.session && data.user) {
-          this.user.set(this.mapUser(data.user));
+          this.setUser(this.mapUser(data.user));
           return { ok: true };
         }
         return {
@@ -109,7 +111,7 @@ export class AuthSessionService {
   }
 
   logout(): void {
-    this.user.set(null);
+    this.setUser(null);
     if (this.client) {
       void this.client.auth.signOut().catch(() => undefined);
       return;
@@ -121,18 +123,33 @@ export class AuthSessionService {
     }
   }
 
+  /**
+   * Avisa de los cambios de usuario (inicio de sesión, cierre o cambio de cuenta; no de simples renovaciones
+   * de token). Las tiendas de datos personales lo usan para cargar o vaciar sus datos.
+   */
+  onUserChange(listener: (user: AuthUser | null) => void): void {
+    this.listeners.add(listener);
+  }
+
+  private setUser(user: AuthUser | null): void {
+    const previousId = this.user()?.id ?? null;
+    this.user.set(user);
+    if (previousId === (user?.id ?? null)) return;
+    for (const listener of this.listeners) listener(user);
+  }
+
   private async initSupabase(): Promise<void> {
     const client = this.client;
     if (!client) return;
     try {
       const { data } = await client.auth.getSession();
-      this.user.set(data.session ? this.mapUser(data.session.user) : null);
+      this.setUser(data.session ? this.mapUser(data.session.user) : null);
     } catch {
-      this.user.set(null);
+      this.setUser(null);
     }
     // Sin `await` dentro del callback (recomendación de Supabase para evitar bloqueos).
     client.auth.onAuthStateChange((_event, session) => {
-      this.user.set(session ? this.mapUser(session.user) : null);
+      this.setUser(session ? this.mapUser(session.user) : null);
     });
   }
 
@@ -168,7 +185,7 @@ export class AuthSessionService {
   }
 
   private start(user: AuthUser): void {
-    this.user.set(user);
+    this.setUser(user);
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify(user));
     } catch {

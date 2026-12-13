@@ -1,4 +1,8 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { fetchAll } from '../../core/supabase/fetch-all';
+import { supabase } from '../../core/supabase/supabase.client';
+import { CatalogStore } from './catalog-store';
 import { demoStickerId } from './demo-stickers';
 
 /**
@@ -63,29 +67,51 @@ function seedTrades(): readonly DemoTrade[] {
   ];
 }
 
+interface UserStickerRow {
+  readonly album_id: string;
+  readonly sticker_id: string;
+  readonly owned: boolean;
+  readonly extras: number;
+  readonly swapped: boolean;
+}
+
 /**
- * Posesión personal de demostración, compartida entre pantallas mientras la aplicación siga abierta.
- * Solo vive en memoria: no hay persistencia. Las claves son ids de cromo, únicos entre álbumes.
- * Es el punto que más adelante sustituirá el acceso a datos reales.
+ * Posesión personal, compartida entre pantallas. Las claves son ids de cromo, únicos entre álbumes.
+ *
+ * Con Supabase los datos vienen de `user_albums` y `user_stickers` del usuario con sesión. Cada cambio actualiza
+ * la señal al instante (optimista) y se guarda después, en orden, con `upsert`/`delete`; si una escritura falla,
+ * se vuelve a leer del servidor para recuperar el estado real. Al cerrar sesión se vacía todo. Sin Supabase
+ * se usan los datos de demostración en memoria.
+ *
+ * Los cambios (intercambios) no tienen tabla propia: un cromo «Conseguido» se guarda como `swapped = true`
+ * y al recargar se agrupa en un cambio «Cambio pendiente» por álbum.
  */
 @Injectable({ providedIn: 'root' })
 export class DemoCollectionStore {
   /** Cromos de los que se tiene el ejemplar del álbum («Lo tengo»). */
   private readonly ownedState = signal<ReadonlySet<string>>(
-    new Set([
-      demoStickerId('demo-album-a', 'k10'),
-      demoStickerId('demo-album-b', 'two-3'),
-      demoStickerId('demo-album-c', 'gc-3')
-    ])
+    new Set(
+      supabase
+        ? []
+        : [
+            demoStickerId('demo-album-a', 'k10'),
+            demoStickerId('demo-album-b', 'two-3'),
+            demoStickerId('demo-album-c', 'gc-3')
+          ]
+    )
   );
   readonly ownedIds = this.ownedState.asReadonly();
 
   /** Repetidos (ejemplares adicionales) por cromo. Solo se guardan valores > 0. */
   private readonly extrasState = signal<ReadonlyMap<string, number>>(
-    new Map([
-      [demoStickerId('demo-album-a', 'k10'), 1],
-      [demoStickerId('demo-album-c', 'gc-3'), 1]
-    ])
+    new Map(
+      supabase
+        ? []
+        : [
+            [demoStickerId('demo-album-a', 'k10'), 1],
+            [demoStickerId('demo-album-c', 'gc-3'), 1]
+          ]
+    )
   );
   readonly extras = this.extrasState.asReadonly();
 
@@ -97,9 +123,157 @@ export class DemoCollectionStore {
   });
 
   /** Intercambios de demostración: única fuente de los cromos «Conseguidos» (pendientes de recibir). */
-  private readonly tradeState = signal<readonly DemoTrade[]>(seedTrades());
+  private readonly tradeState = signal<readonly DemoTrade[]>(supabase ? [] : seedTrades());
   readonly trades = this.tradeState.asReadonly();
   private nextId = 1;
+
+  private readonly auth = inject(AuthSessionService);
+  private readonly catalog = inject(CatalogStore);
+
+  /** `true` mientras llega la primera lectura de los datos del usuario (álbumes y cromos). */
+  private readonly loadingState = signal(false);
+  readonly loading = this.loadingState.asReadonly();
+
+  /** Se resuelve (nunca rechaza) cuando termina la carga en curso. */
+  loaded: Promise<void> = Promise.resolve();
+
+  private userId: string | null = null;
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor() {
+    if (!supabase) return;
+    this.switchUser(this.auth.currentUser()?.id ?? null);
+    this.auth.onUserChange((user) => this.switchUser(user?.id ?? null));
+  }
+
+  /** Cambio de usuario: vacía lo anterior al instante y, si hay sesión, carga sus datos. */
+  private switchUser(userId: string | null): void {
+    this.userId = userId;
+    this.ownedState.set(new Set());
+    this.extrasState.set(new Map());
+    this.tradeState.set([]);
+    this.added.set(new Set());
+    this.sharing.set(new Set());
+    if (!userId) {
+      this.loadingState.set(false);
+      this.loaded = Promise.resolve();
+      return;
+    }
+    this.loadingState.set(true);
+    this.loaded = this.loadUserData(userId).finally(() => {
+      if (this.userId === userId) this.loadingState.set(false);
+    });
+  }
+
+  /** Lee `user_albums` y `user_stickers` del usuario en paralelo y reconstruye las señales. */
+  private async loadUserData(userId: string): Promise<void> {
+    const client = supabase;
+    if (!client) return;
+    try {
+      const [albumRows, stickerRows] = await Promise.all([
+        fetchAll((from, to) =>
+          client.from('user_albums').select('album_id').eq('user_id', userId).order('album_id').range(from, to)
+        ),
+        fetchAll((from, to) =>
+          client
+            .from('user_stickers')
+            .select('album_id,sticker_id,owned,extras,swapped')
+            .eq('user_id', userId)
+            .order('sticker_id')
+            .range(from, to)
+        )
+      ]);
+      if (this.userId !== userId) return;
+
+      const owned = new Set<string>();
+      const extras = new Map<string, number>();
+      const swappedByAlbum = new Map<string, string[]>();
+      for (const row of stickerRows as UserStickerRow[]) {
+        if (row.owned) owned.add(row.sticker_id);
+        if (row.extras > 0) extras.set(row.sticker_id, row.extras);
+        if (row.swapped && !row.owned) {
+          const list = swappedByAlbum.get(row.album_id) ?? [];
+          list.push(row.sticker_id);
+          swappedByAlbum.set(row.album_id, list);
+        }
+      }
+      const trades: DemoTrade[] = [...swappedByAlbum].map(([albumId, ids]) => ({
+        id: `restored-${albumId}`,
+        albumId,
+        name: 'Cambio pendiente',
+        color: TRADE_COLORS[0],
+        items: ids.map((stickerId, index) => ({
+          id: `restored-${albumId}-item-${index + 1}`,
+          stickerId,
+          status: 'pending' as const
+        }))
+      }));
+
+      this.ownedState.set(owned);
+      this.extrasState.set(extras);
+      this.tradeState.set(trades);
+      this.added.set(new Set((albumRows as { album_id: string }[]).map((row) => row.album_id)));
+    } catch {
+      // Sin lectura: se queda en vacío; la siguiente carga de sesión lo recupera.
+    }
+  }
+
+  /** Escrituras en serie: así dos cambios rápidos nunca llegan al servidor en orden inverso. */
+  private enqueue(job: () => Promise<void>): void {
+    this.queue = this.queue.then(job).catch(() => undefined);
+  }
+
+  /** Guarda el estado actual de un cromo (`owned`, `extras`, `swapped`) con `upsert`. */
+  private persistSticker(stickerId: string): void {
+    const client = supabase;
+    const user = this.userId;
+    if (!client || !user) return;
+    const albumId = this.catalog.albumIdOfSticker(stickerId);
+    if (!albumId) return;
+    this.enqueue(async () => {
+      if (this.userId !== user) return;
+      // Se lee el estado al ejecutar, no al encolar: gana siempre el último valor.
+      const row = {
+        user_id: user,
+        album_id: albumId,
+        sticker_id: stickerId,
+        owned: this.ownedState().has(stickerId),
+        extras: this.extrasState().get(stickerId) ?? 0,
+        swapped: this.pendingBySticker().has(stickerId),
+        updated_at: new Date().toISOString()
+      };
+      try {
+        const { error } = await client.from('user_stickers').upsert(row, { onConflict: 'user_id,sticker_id' });
+        if (error) throw new Error(error.message);
+      } catch {
+        await this.loadUserData(user);
+      }
+    });
+  }
+
+  /** Guarda la asociación de un álbum (`upsert`) o su retirada (`delete`). Si falla, deshace el cambio local. */
+  private persistAlbum(albumId: string, associated: boolean): void {
+    const client = supabase;
+    const user = this.userId;
+    if (!client || !user) return;
+    this.enqueue(async () => {
+      if (this.userId !== user) return;
+      try {
+        const { error } = associated
+          ? await client.from('user_albums').upsert({ user_id: user, album_id: albumId }, { onConflict: 'user_id,album_id' })
+          : await client.from('user_albums').delete().eq('user_id', user).eq('album_id', albumId);
+        if (error) throw new Error(error.message);
+      } catch {
+        if (this.userId !== user) return;
+        this.added.update((current) => {
+          const next = new Set(current);
+          if (associated) next.delete(albumId);
+          else next.add(albumId);
+          return next;
+        });
+      }
+    });
+  }
 
   /** Cromo → su cambio pendiente. Como mucho uno por cromo. */
   readonly pendingBySticker = computed<ReadonlyMap<string, StickerPending>>(() => {
@@ -149,8 +323,8 @@ export class DemoCollectionStore {
   obtain(tradeId: string, stickerId: string): boolean {
     const trade = this.tradeState().find((t) => t.id === tradeId);
     if (!trade) return false;
-    // Verificar que el cromo pertenece al álbum del cambio (stickerId = `${albumId}:st:${key}`)
-    if (!stickerId.startsWith(trade.albumId + ':st:')) return false;
+    // El cromo debe pertenecer al álbum del cambio.
+    if (this.catalog.albumIdOfSticker(stickerId) !== trade.albumId) return false;
     if (this.ownedState().has(stickerId) || this.pendingBySticker().has(stickerId)) return false;
     const itemId = `item-${this.nextId++}`;
     this.tradeState.update((list) =>
@@ -160,11 +334,15 @@ export class DemoCollectionStore {
           : current
       )
     );
+    this.persistSticker(stickerId);
     return true;
   }
 
   /** Quita un ítem pendiente concreto de una operación. Solo elimina si existe y está en estado pending. Nunca elimina ítems received. */
   removePendingItem(tradeId: string, itemId: string): void {
+    const removedStickerId = this.tradeState()
+      .find((trade) => trade.id === tradeId)
+      ?.items.find((item) => item.id === itemId && item.status === 'pending')?.stickerId;
     this.tradeState.update((list) =>
       list.map((trade) => {
         if (trade.id !== tradeId) return trade;
@@ -174,6 +352,7 @@ export class DemoCollectionStore {
         return { ...trade, items: trade.items.filter((item) => item.id !== itemId) };
       })
     );
+    if (removedStickerId) this.persistSticker(removedStickerId);
   }
 
   /** «Conseguido» → «Me falta»: retira el cambio pendiente del cromo. No cambia posesión ni repetidos. */
@@ -223,6 +402,7 @@ export class DemoCollectionStore {
           : current
       )
     );
+    for (const item of received) this.persistSticker(item.stickerId);
     return { completed: received.length, pending: 0 };
   }
 
@@ -230,6 +410,7 @@ export class DemoCollectionStore {
   markOwned(id: string): boolean {
     if (this.ownedState().has(id) || this.pendingBySticker().has(id)) return false;
     this.ownedState.update((current) => new Set(current).add(id));
+    this.persistSticker(id);
     return true;
   }
 
@@ -241,6 +422,7 @@ export class DemoCollectionStore {
       next.delete(id);
       return next;
     });
+    this.persistSticker(id);
     return true;
   }
 
@@ -248,6 +430,7 @@ export class DemoCollectionStore {
   addExtra(id: string): boolean {
     if (!this.ownedState().has(id) || this.pendingBySticker().has(id)) return false;
     this.extrasState.update((current) => new Map(current).set(id, (current.get(id) ?? 0) + 1));
+    this.persistSticker(id);
     return true;
   }
 
@@ -261,6 +444,7 @@ export class DemoCollectionStore {
       else next.set(id, count - 1);
       return next;
     });
+    this.persistSticker(id);
     return true;
   }
 
@@ -286,18 +470,18 @@ export class DemoCollectionStore {
   }
 
   addAlbum(albumId: string): void {
-    this.added.update((current) => {
-      if (current.has(albumId)) return current;
-      return new Set(current).add(albumId);
-    });
+    if (this.added().has(albumId)) return;
+    this.added.update((current) => new Set(current).add(albumId));
+    this.persistAlbum(albumId, true);
   }
 
   removeAlbum(albumId: string): void {
+    if (!this.added().has(albumId)) return;
     this.added.update((current) => {
-      if (!current.has(albumId)) return current;
       const next = new Set(current);
       next.delete(albumId);
       return next;
     });
+    this.persistAlbum(albumId, false);
   }
 }

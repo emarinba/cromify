@@ -15,14 +15,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
-import { demoAlbums, demoCategories, demoCollectionKinds } from './demo-albums';
+import { CatalogStore } from './catalog-store';
+import { demoCategories, demoCollectionKinds } from './demo-albums';
 import {
   DemoAlbumContent,
   DemoSection,
   DemoSticker,
   childSections,
   childStickers,
-  getDemoAlbumContent,
   sectionPath,
   stickerIdsInSubtree
 } from './demo-stickers';
@@ -86,7 +86,7 @@ interface SectionNode {
         <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
         <header class="head">
           <div class="cover-box">
-            <app-cover [title]="currentAlbum.title" [priority]="true" />
+            <app-cover [title]="currentAlbum.title" [coverUrl]="currentAlbum.coverUrl" [priority]="true" />
           </div>
           <div class="head-main">
             <div class="title-row">
@@ -1119,6 +1119,7 @@ export class DemoCollectionComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly store = inject(DemoCollectionStore);
+  private readonly catalog = inject(CatalogStore);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   protected readonly favorites = inject(DemoFavoritesStore);
@@ -1130,7 +1131,7 @@ export class DemoCollectionComponent {
   private readonly albumId = toSignal(this.route.paramMap.pipe(map((params) => params.get('albumId'))), {
     initialValue: this.route.snapshot.paramMap.get('albumId')
   });
-  readonly album = computed(() => demoAlbums.find((item) => item.id === this.albumId()));
+  readonly album = computed(() => this.catalog.albumById(this.albumId()));
   /** `true` si el álbum está asociado al usuario y puede editarse. */
   protected readonly isEditable = computed(() => {
     const album = this.album();
@@ -1152,7 +1153,7 @@ export class DemoCollectionComponent {
   protected readonly showTop = signal(false);
   readonly content = computed<DemoAlbumContent>(() => {
     const album = this.album();
-    return album ? getDemoAlbumContent(album.id) : { sections: [], stickers: [] };
+    return album ? this.catalog.contentFor(album.id) : { sections: [], stickers: [] };
   });
   readonly stickers = computed(() => this.content().stickers);
 

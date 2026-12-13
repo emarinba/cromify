@@ -2,9 +2,10 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { demoAlbums, demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { CatalogStore } from '../catalog-demo/catalog-store';
+import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
 import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
-import { getDemoAlbumContent } from '../catalog-demo/demo-stickers';
 import { AlbumCardComponent } from '../../shared/ui/album-card/album-card.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
@@ -25,13 +26,6 @@ const normalize = (text: string): string =>
 
 const labelOf = (list: readonly { id: string; label: string }[], id: string): string =>
   list.find((item) => item.id === id)?.label ?? '';
-
-const entries = demoAlbums.map((album) => ({
-  id: album.id,
-  title: album.title,
-  caption: [labelOf(demoCategories, album.category), labelOf(demoCollectionKinds, album.kind)].filter(Boolean).join(' · '),
-  stickerIds: getDemoAlbumContent(album.id).stickers.map((sticker) => sticker.id)
-}));
 
 @Component({
   selector: 'app-collections',
@@ -133,6 +127,7 @@ const entries = demoAlbums.map((album) => ({
                       [albumId]="album.id"
                       [title]="album.title"
                       [caption]="album.caption"
+                      [coverUrl]="album.coverUrl"
                       [progress]="{ owned: album.owned, total: album.total }"
                       [priority]="i < 2"
                     />
@@ -306,32 +301,45 @@ const entries = demoAlbums.map((album) => ({
 })
 export class CollectionsComponent {
   private readonly store = inject(DemoCollectionStore);
+  private readonly catalog = inject(CatalogStore);
+  private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
 
-  /**
-   * Los datos de demostración viven en memoria y siempre están listos. `?estado=cargando|error`
-   * permite revisar los otros dos estados de la pantalla hasta que exista una fuente de datos remota.
-   */
-  protected readonly state = toSignal(
+  /** `?estado=cargando|error` fuerza un estado para revisarlo; si no, lo marca la carga real de datos. */
+  private readonly forcedState = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
-      map((params): LoadState => {
+      map((params): LoadState | null => {
         const requested = params.get('estado');
-        return requested === 'cargando' ? 'loading' : requested === 'error' ? 'error' : 'ready';
+        return requested === 'cargando' ? 'loading' : requested === 'error' ? 'error' : null;
       })
     ),
-    { initialValue: 'ready' as LoadState }
+    { initialValue: null }
   );
+
+  protected readonly state = computed<LoadState>(() => {
+    const forced = this.forcedState();
+    if (forced) return forced;
+    const status = this.catalog.status();
+    if (status === 'error') return 'error';
+    if (status === 'loading' || (this.auth.isAuthenticated() && this.store.loading())) return 'loading';
+    return 'ready';
+  });
 
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
 
   protected readonly albums = computed(() => {
     const ownedIds = this.store.ownedIds();
     const added = this.store.addedAlbumIds();
-    return entries
-      .filter((entry) => added.has(entry.id))
-      .map((entry) => {
-        const owned = entry.stickerIds.filter((id) => ownedIds.has(id)).length;
-        return { id: entry.id, title: entry.title, caption: entry.caption, owned, total: entry.stickerIds.length };
+    return this.catalog
+      .albums()
+      .filter((album) => added.has(album.id))
+      .map((album) => {
+        const stickers = this.catalog.contentFor(album.id).stickers;
+        const owned = stickers.filter((sticker) => ownedIds.has(sticker.id)).length;
+        const caption = [labelOf(demoCategories, album.category), labelOf(demoCollectionKinds, album.kind)]
+          .filter(Boolean)
+          .join(' · ');
+        return { id: album.id, title: album.title, caption, coverUrl: album.coverUrl, owned, total: stickers.length };
       });
   });
 
@@ -391,6 +399,7 @@ export class CollectionsComponent {
   }
 
   protected retry(): void {
+    this.catalog.reload();
     void this.router.navigate([], { queryParams: { estado: null }, queryParamsHandling: 'merge' });
   }
 }

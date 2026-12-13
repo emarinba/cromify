@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
-import { demoAlbums } from './demo-albums';
+import { CatalogStore } from './catalog-store';
 import { DemoCollectionStore, DemoTrade } from './demo-collection-store';
-import { DemoSticker, getDemoAlbumContent } from './demo-stickers';
+import { DemoSticker } from './demo-stickers';
 
 interface ItemView {
   readonly id: string;
@@ -321,6 +321,7 @@ interface AlbumGroup {
 })
 export class DemoTradesComponent {
   protected readonly store = inject(DemoCollectionStore);
+  private readonly catalog = inject(CatalogStore);
   /** Si se indica, solo se muestran los intercambios de ese álbum. */
   readonly albumId = input<string | null>(null);
   readonly label = input('Cambios en marcha');
@@ -354,10 +355,11 @@ export class DemoTradesComponent {
   protected readonly groups = computed<readonly AlbumGroup[]>(() => {
     const scopedId = this.albumId();
     const trades = this.scoped();
-    const albums = scopedId ? demoAlbums.filter((album) => album.id === scopedId) : demoAlbums;
+    const all = this.catalog.albums();
+    const albums = scopedId ? all.filter((album) => album.id === scopedId) : all;
     return albums
       .map((album) => {
-        const stickers = new Map(getDemoAlbumContent(album.id).stickers.map((sticker) => [sticker.id, sticker]));
+        const stickers = new Map(this.catalog.contentFor(album.id).stickers.map((sticker) => [sticker.id, sticker]));
         const views = trades
           .filter((trade) => trade.albumId === album.id)
           .map<TradeView>((trade) => {
