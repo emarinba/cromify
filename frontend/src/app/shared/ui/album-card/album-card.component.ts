@@ -12,7 +12,9 @@ import { ProgressComponent } from '../progress/progress.component';
     <a class="card" [routerLink]="['/albums', albumId(), 'collection']" [attr.aria-label]="accessibleName()">
       <span class="art">
         <app-cover [title]="title()" [coverUrl]="coverUrl()" [priority]="priority()" />
-        @if (complete()) {
+        @if (associated()) {
+          <span class="tag" aria-hidden="true">✓ En mi colección</span>
+        } @else if (complete()) {
           <span class="badge" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
               <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -22,9 +24,12 @@ import { ProgressComponent } from '../progress/progress.component';
       </span>
       <span class="text">
         @if (caption()) {
-          <span class="caption">{{ caption() }}</span>
+          <span class="caption" [class.always]="alwaysCaption()">{{ caption() }}</span>
         }
         <span class="name">{{ title() }}</span>
+        @if (detail()) {
+          <span class="detail">{{ detail() }}</span>
+        }
       </span>
       @if (progress(); as p) {
         <app-progress [owned]="p.owned" [total]="p.total" [decorative]="true" />
@@ -84,6 +89,29 @@ import { ProgressComponent } from '../progress/progress.component';
         box-shadow: 0 1px 4px rgba(15, 27, 51, 0.25);
       }
 
+      .tag {
+        position: absolute;
+        inset-block-start: var(--kr-space-2);
+        inset-inline-end: var(--kr-space-2);
+        max-width: calc(100% - var(--kr-space-4));
+        padding: 0.125rem var(--kr-space-2);
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.33;
+        color: var(--kr-green-700);
+        background: var(--kr-surface);
+        border-radius: var(--kr-radius-full);
+        box-shadow: 0 1px 4px rgba(15, 27, 51, 0.25);
+      }
+      .detail {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        line-height: 1.38;
+        color: var(--kr-muted);
+      }
+      .caption.always {
+        display: block;
+      }
       .text {
         display: flex;
         flex-direction: column;
@@ -134,6 +162,12 @@ export class AlbumCardComponent {
   readonly title = input.required<string>();
   /** «Deportes · Cromos»; solo se ve desde 768 px. */
   readonly caption = input('');
+  /** Muestra el subtítulo también en móvil. */
+  readonly alwaysCaption = input(false);
+  /** Línea bajo el título (p. ej. «120 cromos»). */
+  readonly detail = input('');
+  /** Álbum ya asociado a la colección del usuario: insignia «✓ En mi colección». */
+  readonly associated = input(false);
   readonly coverUrl = input<string | undefined>(undefined);
   readonly progress = input<{ readonly owned: number; readonly total: number } | undefined>(undefined);
   readonly priority = input(false);
@@ -145,6 +179,8 @@ export class AlbumCardComponent {
 
   protected readonly accessibleName = computed(() => {
     const p = this.progress();
-    return p ? `${this.title()}, ${p.owned} de ${p.total} cromos` : this.title();
+    if (p) return `${this.title()}, ${p.owned} de ${p.total} cromos`;
+    const parts = [this.title(), this.detail(), this.associated() ? 'en mi colección' : ''].filter(Boolean);
+    return parts.join(', ');
   });
 }
