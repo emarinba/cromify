@@ -479,7 +479,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         }
       }
 
-    /* Variante densa a petición (`dense`), idéntica a la de móvil. */
+    /* Variante densa a petición (atributo data-dense), idéntica a la de móvil. */
       :host([data-dense]) {
         --strip: 1.5rem;
         --slot-w: calc(100% - 3.5rem);
