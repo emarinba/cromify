@@ -421,26 +421,26 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         opacity: 0.45;
       }
 
-      /* Móvil (3 columnas, cromo de ~105–120 px): franjas y slot proporcionales, también de tamaño fijo. El libro (compact) no cambia. */
+      /* Móvil (2 columnas, cromo de ~160–190 px): franjas y slot proporcionales, también de tamaño fijo. El libro (compact) no cambia. */
       @media (max-width: 39.99rem) {
         :host(:not([data-compact])) {
-          --strip: 1.5rem;
-          --slot-w: calc(100% - 3.5rem);
-          --slot-h: 1.85rem;
-          --slot-gap: 0.25rem;
-          --step-w: 1.25rem;
-          --fs-slot: 0.6875rem;
-          --fs-qty: 0.75rem;
-          --fs-step: 1rem;
+          --strip: 1.875rem;
+          --slot-w: calc(100% - 4.5rem);
+          --slot-h: 2.5rem;
+          --slot-gap: 0.375rem;
+          --step-w: 1.875rem;
+          --fs-slot: 0.875rem;
+          --fs-qty: 1rem;
+          --fs-step: 1.375rem;
           border-radius: 0.625rem;
         }
 
         :host(:not([data-compact])) .strip {
-          font-size: 0.9375rem;
+          font-size: 1.125rem;
         }
 
         :host(:not([data-compact])) .slot {
-          min-width: 3.25rem;
+          min-width: 4rem;
         }
 
         :host(:not([data-compact])) .swap {
@@ -455,25 +455,25 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         }
 
         :host(:not([data-compact])) .art-code {
-          font-size: 1.5rem;
+          font-size: 2.125rem;
         }
 
         :host(:not([data-compact])) .art-name {
-          font-size: 0.625rem;
+          font-size: 0.75rem;
           -webkit-line-clamp: 2;
           line-clamp: 2;
         }
 
         :host(:not([data-compact])) .band {
-          padding-top: 0.75rem;
+          padding-top: 1rem;
         }
 
         :host(:not([data-compact])) .num {
-          font-size: 0.75rem;
+          font-size: 0.9375rem;
         }
 
         :host(:not([data-compact])) .name {
-          font-size: 0.625rem;
+          font-size: 0.75rem;
           -webkit-line-clamp: 1;
           line-clamp: 1;
         }

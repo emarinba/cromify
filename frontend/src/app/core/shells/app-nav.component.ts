@@ -62,7 +62,7 @@ interface NavItem {
         inset-block-end: 0;
         z-index: 40;
         background: var(--kr-surface);
-        border-block-start: 1px solid var(--kr-line);
+        border-block-start: 3px solid var(--kr-orange-500);
         box-shadow: var(--kr-shadow-nav);
       }
 
@@ -122,12 +122,14 @@ interface NavItem {
       }
 
       li a.active {
-        font-weight: 600;
+        font-weight: 700;
         color: var(--kr-blue-700);
       }
 
       li a.active .icon {
-        background: var(--kr-blue-100);
+        color: #fff;
+        background: var(--kr-blue-600);
+        box-shadow: 2px 2px 0 var(--kr-orange-500);
       }
 
       li a:focus-visible {
@@ -153,8 +155,10 @@ interface NavItem {
           inset-inline: 0 auto;
           width: 6rem;
           overflow-y: auto;
+          background: linear-gradient(180deg, #fff 0, #fff 70%, var(--kr-blue-100) 100%);
           border-block-start: 0;
           border-inline-end: 1px solid var(--kr-line);
+          border-inline-start: 4px solid var(--kr-orange-500);
           box-shadow: none;
         }
 
@@ -170,27 +174,30 @@ interface NavItem {
           justify-content: center;
           gap: var(--kr-space-3);
           margin-block-end: var(--kr-space-4);
+          padding-block: var(--kr-space-2) var(--kr-space-4);
           font-family: var(--kr-font-display);
           font-weight: 700;
-          color: var(--kr-blue-600);
+          color: var(--kr-blue-900);
           text-decoration: none;
+          border-block-end: 1px solid var(--kr-line);
         }
 
         .mark {
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 2.5rem;
-          height: 3.125rem;
-          font-size: 1.25rem;
+          width: 2.75rem;
+          aspect-ratio: 3 / 4;
+          font-size: 1.375rem;
           color: #fff;
           background: var(--kr-blue-600);
-          border-radius: var(--kr-radius-sm);
+          border-radius: 0.375rem;
+          box-shadow: 3px 3px 0 var(--kr-ink);
         }
 
         .wordmark {
           display: none;
-          font-size: 1.25rem;
+          font-size: 1.5rem;
         }
 
         ul {
@@ -250,10 +257,13 @@ interface NavItem {
 
         li a.active {
           background: var(--kr-blue-100);
+          box-shadow: inset 4px 0 0 var(--kr-orange-500);
         }
 
         li a.active .icon {
+          color: var(--kr-blue-600);
           background: none;
+          box-shadow: none;
         }
 
         li a:focus-visible {

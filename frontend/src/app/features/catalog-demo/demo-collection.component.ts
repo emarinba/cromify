@@ -83,7 +83,10 @@ interface SectionNode {
   template: `
     <section aria-labelledby="collection-heading">
       @if (album(); as currentAlbum) {
-        <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
+        <a class="back-link" routerLink="/catalogo">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+          Volver al catálogo
+        </a>
         <header class="head">
           <div class="cover-box">
             <app-cover [title]="currentAlbum.title" [coverUrl]="currentAlbum.coverUrl" [priority]="true" />
@@ -103,7 +106,7 @@ interface SectionNode {
                   [attr.aria-expanded]="menuOpen()"
                   (click)="menuOpen.set(!menuOpen())"
                 >
-                  <span aria-hidden="true">⋯</span>
+                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 </button>
                 @if (menuOpen()) {
                   <div class="menu" role="menu" aria-label="Opciones del álbum">
@@ -233,8 +236,9 @@ interface SectionNode {
                   </button>
                 }
               </label>
-              <label class="field order">
+              <label class="order">
                 <span class="kr-visually-hidden">Ordenar</span>
+                <svg class="order-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4v16" /><path d="m3 16 4 4 4-4" /><path d="M17 20V4" /><path d="m13 8 4-4 4 4" /></svg>
                 <select [value]="order()" (change)="order.set($any($event.target).value)">
                   <option value="asc">Orden del álbum</option>
                   <option value="desc">Orden inverso</option>
@@ -292,9 +296,14 @@ interface SectionNode {
             </p>
             @if (content().sections.length > 0) {
               <div class="expand-links" role="group" aria-label="Secciones">
-                <button type="button" class="kr-link" (click)="expandAll()">Expandir todo</button>
-                <span aria-hidden="true">·</span>
-                <button type="button" class="kr-link" (click)="collapseAll()">Contraer todo</button>
+                <button type="button" class="exp-btn" (click)="expandAll()">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+                  Expandir todo
+                </button>
+                <button type="button" class="exp-btn" (click)="collapseAll()">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6" /></svg>
+                  Contraer todo
+                </button>
               </div>
             }
           </div>
@@ -430,8 +439,32 @@ interface SectionNode {
       }
 
       .back-link {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-height: 2.5rem;
         margin-block-end: 1rem;
+        padding: 0 0.875rem 0 0.625rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: var(--kr-blue-700, #1740b8);
+        text-decoration: none;
+        background: var(--kr-blue-100, #e7eefd);
+        border: 1px solid #c3d3f7;
+        border-radius: 999px;
+        transition: background-color 0.15s, transform 0.15s;
+      }
+
+      .back-link:hover {
+        background: #d5e1fb;
+      }
+
+      .back-link:hover svg {
+        transform: translateX(-2px);
+      }
+
+      .back-link svg {
+        transition: transform 0.15s;
       }
 
       .head {
@@ -574,22 +607,54 @@ interface SectionNode {
       }
 
       .menu-btn {
-        width: 2.75rem;
-        height: 2.75rem;
-        margin-block: -0.375rem;
-        font: inherit;
-        font-size: 1.5rem;
-        line-height: 1;
-        color: var(--kr-ink, #0f1b33);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        color: var(--kr-blue-900, #0b1f4d);
         cursor: pointer;
-        background: none;
-        border: 0;
+        touch-action: manipulation;
+        background: #f5f7fb;
+        border: 1.5px solid #9fb1d6;
+        border-radius: 0.75rem;
+        transition: background-color 0.15s, border-color 0.15s;
+      }
+
+      .menu-btn .dots {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+
+      .menu-btn .dots i {
+        width: 0.3125rem;
+        height: 0.3125rem;
+        background: currentColor;
         border-radius: 50%;
       }
 
-      .menu-btn:hover,
-      .menu-btn[aria-expanded='true'] {
+      .menu-btn:hover {
         background: #e7eefd;
+        border-color: var(--kr-blue-600, #1d4fd7);
+      }
+
+      .menu-btn:active {
+        background: #d5e1fb;
+      }
+
+      .menu-btn[aria-expanded='true'] {
+        color: #fff;
+        background: var(--kr-blue-600, #1d4fd7);
+        border-color: var(--kr-blue-600, #1d4fd7);
+      }
+
+      @media (min-width: 48rem) {
+        .menu-btn {
+          width: 2.25rem;
+          height: 2.25rem;
+        }
       }
 
       .menu {
@@ -777,14 +842,43 @@ interface SectionNode {
         margin-inline-start: auto;
       }
 
-      .expand-links .kr-link {
-        min-height: 2.75rem;
-        padding: 0;
+      .exp-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-height: 2.5rem;
+        padding: 0 0.75rem 0 0.5rem;
         font: inherit;
         font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--kr-blue-700, #1740b8);
+        white-space: nowrap;
         cursor: pointer;
-        background: none;
-        border: 0;
+        touch-action: manipulation;
+        background: #fff;
+        border: 1px solid #9fb1d6;
+        border-radius: 999px;
+      }
+
+      .exp-btn:hover {
+        background: var(--kr-blue-100, #e7eefd);
+        border-color: var(--kr-blue-600, #1d4fd7);
+      }
+
+      @media (max-width: 29rem) {
+        .results-row .results {
+          flex: 1 1 100%;
+        }
+
+        .expand-links {
+          flex: 1 1 100%;
+          margin-inline-start: 0;
+        }
+
+        .exp-btn {
+          flex: 1 1 0;
+          justify-content: center;
+        }
       }
 
       .attr-name {
@@ -825,8 +919,48 @@ interface SectionNode {
 
       .search-row {
         display: grid;
-        grid-template-columns: 1fr;
-        gap: 0.75rem;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 0.5rem;
+      }
+
+      .order {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .order-icon {
+        position: absolute;
+        inset-inline-start: 0.625rem;
+        color: var(--kr-blue-700, #1740b8);
+        pointer-events: none;
+      }
+
+      .order select {
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0 0.625rem 0 2.125rem;
+        font: inherit;
+        font-size: 0.875rem;
+        color: #202124;
+        background: #fff;
+        border: 1px solid #5f6368;
+        border-radius: 0.375rem;
+      }
+
+      @media (max-width: 29rem) {
+        .order select {
+          width: 2.75rem;
+          padding: 0;
+          color: transparent;
+          appearance: none;
+          -webkit-appearance: none;
+        }
+
+        .order select option {
+          color: #202124;
+        }
       }
 
       .field {
@@ -941,8 +1075,8 @@ interface SectionNode {
 
       .grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.5rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
         margin: 0.25rem 0;
         padding: 0;
         list-style: none;
@@ -1098,10 +1232,6 @@ interface SectionNode {
 
 
       @media (min-width: 40rem) {
-        .search-row {
-          grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-        }
-
         .acc-button {
           grid-template-columns: 1.5rem auto 1fr;
         }
