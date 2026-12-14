@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
 import { AdminAlbumAiComponent } from './admin-album-ai.component';
@@ -41,8 +41,10 @@ type Tab = 'data' | 'structure' | 'io';
           <span class="muted counts">{{ counts().sections }} secciones · {{ counts().stickers }} cromos</span>
           @if (published()) {
             <button type="button" class="kr-btn kr-btn--secondary" [disabled]="busy()" (click)="prepare(false)">Pasar a borrador (despublicar)</button>
+            <span class="muted hint">Despublícalo primero para poder eliminarlo</span>
           } @else {
             <button type="button" class="kr-btn kr-btn--primary" [disabled]="busy()" (click)="prepare(true)">Publicar álbum</button>
+            <button type="button" class="kr-btn kr-btn--danger" [disabled]="busy()" (click)="prepareDelete()">Eliminar álbum</button>
           }
         </div>
       } @else {
@@ -166,6 +168,37 @@ type Tab = 'data' | 'structure' | 'io';
       }
     }
 
+    <dialog #deleteDialog class="dialog dialog--danger" aria-labelledby="del-title" (cancel)="$event.preventDefault(); closeDelete()" (close)="del.set(null)">
+      @if (del(); as d) {
+        <h2 id="del-title">Eliminar álbum</h2>
+        @if (d.loading) {
+          <p class="muted" role="status">Calculando el impacto…</p>
+        } @else if (d.error) {
+          <p class="alert alert--error" role="alert">{{ d.error }}</p>
+        } @else {
+          <p>
+            Se eliminará definitivamente «{{ title() }}» con <strong>{{ d.stickers }} {{ d.stickers === 1 ? 'cromo' : 'cromos' }}</strong>, sus secciones, la portada y todas las fotos de Storage. No se puede deshacer.
+          </p>
+          @if (d.users > 0) {
+            <p class="alert alert--error" role="alert">
+              <strong>Atención:</strong> este álbum está en la colección de <strong>{{ d.users }} {{ d.users === 1 ? 'usuario' : 'usuarios' }}</strong>. Se borrará su progreso y sus cromos repetidos, sin posibilidad de deshacerlo.
+            </p>
+            <label class="field">
+              <span>Escribe <strong>ELIMINAR</strong> o el nombre del álbum para confirmar</span>
+              <input name="confirmDelete" autocomplete="off" [value]="d.typed" (input)="typeDelete($any($event.target).value)" />
+            </label>
+          }
+        }
+        @if (d.deleting) {
+          <p class="muted" role="status">Eliminando álbum y archivos...</p>
+        }
+        <div class="actions">
+          <button type="button" class="kr-btn kr-btn--danger" [disabled]="!canDelete()" (click)="confirmDelete()">{{ d.deleting ? 'Eliminando…' : 'Eliminar definitivamente' }}</button>
+          <button type="button" class="kr-btn kr-btn--secondary" [disabled]="d.deleting" (click)="closeDelete()">Cancelar</button>
+        </div>
+      }
+    </dialog>
+
     <dialog #dialog class="dialog" aria-labelledby="dlg-title" (close)="pending.set(null)">
       @if (pending(); as p) {
         <h2 id="dlg-title">{{ p.publish ? 'Publicar álbum' : 'Pasar a borrador' }}</h2>
@@ -218,6 +251,10 @@ type Tab = 'data' | 'structure' | 'io';
       .cover-fields .field { width: 100%; }
       .actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); }
       .dialog { max-width: 28rem; padding: var(--kr-space-5); color: var(--kr-ink); background: var(--kr-surface); border: 0; border-block-start: 4px solid var(--kr-orange-500); border-radius: var(--kr-radius-lg); box-shadow: var(--kr-shadow-hover); }
+      .hint { align-self: center; }
+      .dialog--danger { border-block-start-color: var(--kr-red-700); }
+      .dialog--danger .field { margin-block-end: var(--kr-space-4); }
+      .dialog--danger .alert { margin-block-end: var(--kr-space-3); }
       .dialog::backdrop { background: rgba(15, 27, 51, 0.5); }
     `
   ]
@@ -230,6 +267,7 @@ export class AdminAlbumEditorComponent implements OnInit {
   /** `undefined` en `/admin/albums/new`. */
   protected readonly albumId: string | undefined = this.route.snapshot.paramMap.get('albumId') ?? undefined;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly deleteDialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
 
   protected readonly categories = demoCategories;
   protected readonly kinds = demoCollectionKinds;
@@ -252,6 +290,15 @@ export class AdminAlbumEditorComponent implements OnInit {
   protected readonly statusError = signal(false);
   protected readonly counts = signal({ sections: 0, stickers: 0 });
   protected readonly pending = signal<{ publish: boolean; sections: number; stickers: number } | null>(null);
+
+  protected readonly del = signal<{ loading: boolean; deleting: boolean; error: string; stickers: number; users: number; typed: string } | null>(null);
+  protected readonly canDelete = computed(() => {
+    const d = this.del();
+    if (!d || d.loading || d.deleting || d.error) return false;
+    if (d.users === 0) return true;
+    const t = d.typed.trim().toLowerCase();
+    return t === 'eliminar' || (t !== '' && t === this.title().trim().toLowerCase());
+  });
 
   protected readonly published = signal(false);
   protected readonly title = signal('');
@@ -341,6 +388,42 @@ export class AdminAlbumEditorComponent implements OnInit {
     this.published.set(r.value);
     this.statusError.set(false);
     this.statusMessage.set(r.value ? 'Álbum publicado: ya es visible en el catálogo.' : 'Álbum pasado a borrador: solo lo ven los administradores.');
+  }
+
+  /* ---- eliminación completa (solo borradores) ---- */
+
+  protected async prepareDelete(): Promise<void> {
+    if (!this.albumId || this.published()) return;
+    this.del.set({ loading: true, deleting: false, error: '', stickers: 0, users: 0, typed: '' });
+    this.deleteDialog().nativeElement.showModal();
+    const r = await this.data.getAlbumDeletionImpact(this.albumId);
+    if (!this.del()) return;
+    this.del.set(
+      r.ok
+        ? { loading: false, deleting: false, error: '', stickers: r.value.stickersCount, users: r.value.userAlbumsCount, typed: '' }
+        : { loading: false, deleting: false, error: r.error, stickers: 0, users: 0, typed: '' }
+    );
+  }
+
+  protected typeDelete(value: string): void {
+    this.del.update((d) => (d ? { ...d, typed: value } : d));
+  }
+
+  protected closeDelete(): void {
+    if (this.del()?.deleting) return;
+    this.deleteDialog().nativeElement.close();
+  }
+
+  protected async confirmDelete(): Promise<void> {
+    if (!this.albumId || !this.canDelete()) return;
+    this.del.update((d) => (d ? { ...d, deleting: true } : d));
+    const r = await this.data.deleteAlbumCompletely(this.albumId);
+    if (!r.ok) {
+      this.del.update((d) => (d ? { ...d, deleting: false, error: r.error } : d));
+      return;
+    }
+    this.deleteDialog().nativeElement.close();
+    await this.router.navigate(['/admin/albums']);
   }
 
   /* ---- datos y portada ---- */

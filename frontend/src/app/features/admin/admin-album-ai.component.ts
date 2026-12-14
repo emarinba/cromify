@@ -42,7 +42,11 @@ const STEPS = [
   'Descargando portada y fotos a Kromly Storage',
   'Guardando borrador'
 ] as const;
-const CONTINUE_BATCH = 120;
+/** Fotos por petición a continue_images (micro-lotes: evita el 546 por falta de RAM en la función). */
+const CONTINUE_BATCH = 15;
+/** Tamaño reducido para el único reintento tras un error transitorio (546/504…). */
+const CONTINUE_RETRY_BATCH = 8;
+const TRANSIENT_CODES = new Set(['HTTP_546', 'HTTP_504', 'HTTP_502', 'HTTP_503', 'HTTP_500', 'NOT_DEPLOYED']);
 
 /**
  * Modo 3 de `/admin/albums/new`: Asistente IA. Llama a la Edge Function `generate-album-ai`, que crea el
@@ -112,10 +116,12 @@ const CONTINUE_BATCH = 120;
         }
         @if (pending().length > 0) {
           <div class="pending">
-            <p>Quedan <strong>{{ pending().length }}</strong> fotos por descargar (la función se detuvo para no pasarse de tiempo).</p>
-            <button type="button" class="kr-btn kr-btn--secondary" [disabled]="continuing()" (click)="continueImages()">
-              {{ continuing() ? 'Descargando…' : 'Continuar descargando fotos' }}
-            </button>
+            <p>Quedan <strong>{{ pending().length }}</strong> fotos por descargar (se descargan en lotes pequeños para no agotar los recursos de la función).</p>
+            @if (continuing()) {
+              <button type="button" class="kr-btn kr-btn--secondary" (click)="stopContinue()">Detener descarga</button>
+            } @else {
+              <button type="button" class="kr-btn kr-btn--secondary" (click)="continueImages()">Continuar descargando fotos</button>
+            }
           </div>
         }
         @if (continueMessage()) {
@@ -234,6 +240,7 @@ export class AdminAlbumAiComponent {
   protected readonly result = signal<GenerateResult | null>(null);
   protected readonly pending = signal<PendingImage[]>([]);
   protected readonly continuing = signal(false);
+  private stopRequested = false;
   protected readonly continueMessage = signal('');
   protected readonly copied = signal(false);
   protected readonly copyFailed = signal(false);
@@ -302,35 +309,55 @@ export class AdminAlbumAiComponent {
     this.result.set(out.value);
     this.pending.set(out.value.pendingImages ?? []);
     this.phase.set('done');
+    // Paso 3: las fotos de cromos se descargan aquí, en micro-lotes secuenciales.
+    if (this.pending().length > 0) void this.continueImages();
+  }
+
+  protected stopContinue(): void {
+    this.stopRequested = true;
   }
 
   protected async continueImages(): Promise<void> {
     const r = this.result();
     if (!r || this.continuing()) return;
     this.continuing.set(true);
+    this.stopRequested = false;
     this.continueMessage.set('');
     let uploaded = 0;
     let queue = this.pending();
+    const total = queue.length;
 
-    // Cada llamada procesa un lote; se repite mientras queden fotos sin intentar y haya progreso.
-    while (queue.length > 0) {
-      const out = await this.callFunction<{ imagesUploaded: number; pendingImages: PendingImage[] }>({
+    // Bucle secuencial: una petición por micro-lote, hasta vaciar la cola o hasta que el usuario detenga.
+    while (queue.length > 0 && !this.stopRequested) {
+      let size = CONTINUE_BATCH;
+      let out = await this.callFunction<{ imagesUploaded: number; pendingImages: PendingImage[] }>({
         action: 'continue_images',
         albumId: r.albumId,
-        items: queue.slice(0, CONTINUE_BATCH)
+        limit: size,
+        items: queue.slice(0, size)
       });
+      if (!out.ok && TRANSIENT_CODES.has(out.error.code)) {
+        // Error transitorio (546 sin memoria, 504…): un único reintento con un lote más pequeño.
+        size = CONTINUE_RETRY_BATCH;
+        out = await this.callFunction<{ imagesUploaded: number; pendingImages: PendingImage[] }>({
+          action: 'continue_images',
+          albumId: r.albumId,
+          limit: size,
+          items: queue.slice(0, size)
+        });
+      }
       if (!out.ok) {
         this.continueMessage.set(`Se interrumpió la descarga: ${out.error.message}`);
         break;
       }
       uploaded += out.value.imagesUploaded;
-      const next = [...out.value.pendingImages, ...queue.slice(CONTINUE_BATCH)];
-      if (next.length >= queue.length) {
-        queue = next;
-        break; // sin progreso: evita bucles infinitos
-      }
+      // La función devuelve como pendientes las que no intentó (más allá de `limit`) y las que se quedaron sin tiempo.
+      const next = [...out.value.pendingImages, ...queue.slice(size)];
+      const noProgress = next.length >= queue.length;
       queue = next;
       this.pending.set(queue);
+      this.continueMessage.set(`Descargando fotos… ${total - queue.length} / ${total}`);
+      if (noProgress) break; // sin avance: evita bucles infinitos
     }
     this.pending.set(queue);
     this.result.update((cur) =>
@@ -342,7 +369,8 @@ export class AdminAlbumAiComponent {
           }
         : cur
     );
-    if (!this.continueMessage()) this.continueMessage.set(`Fotos añadidas en esta pasada: ${uploaded}.`);
+    if (this.stopRequested) this.continueMessage.set(`Descarga detenida. Fotos añadidas: ${uploaded}.`);
+    else if (!this.continueMessage() || this.continueMessage().startsWith('Descargando')) this.continueMessage.set(`Fotos añadidas: ${uploaded}.`);
     this.continuing.set(false);
   }
 

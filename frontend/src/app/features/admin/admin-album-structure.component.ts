@@ -33,7 +33,7 @@ const normalize = (t: string): string =>
 
 const MAX_RANGE = 1000;
 /** Cromos por llamada a `classify_sections` (la función responde en pocos segundos por lote). */
-const CHUNK_SIZE = 120;
+const CHUNK_SIZE = 75;
 
 /** Pestaña «Secciones y cromos»: secciones (`album_sections`) y checklist (`stickers`) editables. */
 @Component({

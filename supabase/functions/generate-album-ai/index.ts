@@ -37,12 +37,16 @@ const IMAGE_PHASE_DEADLINE_MS = 105_000; // no se empiezan lotes de imágenes pa
 const RESEARCH_TIMEOUT_MS = 70_000;
 const STRUCTURE_TIMEOUT_MS = 75_000;
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024; // límite estricto de RAM por imagen (error 546 = sin memoria)
 const IMAGE_TIMEOUT_MS = 4_500;
 const COVER_TIMEOUT_MS = 6_000;
-const IMAGE_BATCH = 6;
+/** Descargas simultáneas en memoria (nunca más): evita el error 546 por falta de RAM. */
+const CONCURRENCY = 2;
+const IMAGE_BATCH = CONCURRENCY;
 const MAX_CANDIDATES_PER_STICKER = 2;
-const MAX_CONTINUE_ITEMS = 120;
+/** Fotos que procesa como máximo cada llamada a continue_images (parámetro `limit`, tope 20). */
+const MAX_IMAGES_PER_CALL = 15;
+const MAX_IMAGES_PER_CALL_HARD = 20;
 const MAX_REFERENCE_URLS = 5;
 const MAX_PAGE_CHARS = 40_000; // solo para el texto que se pasa a Gemini; el scraper usa el HTML completo
 const MAX_PAGE_BYTES = 8 * 1024 * 1024;
@@ -261,8 +265,9 @@ async function downloadImage(url: string, timeoutMs: number, referer?: string): 
       await res.body?.cancel();
       return null;
     }
+    // readCapped comprueba Content-Length antes de leer (y cancela el body) y corta el streaming al superar el tope.
     const bytes = await readCapped(res, MAX_IMAGE_BYTES);
-    if (!bytes) return null;
+    if (!bytes || bytes.byteLength > MAX_IMAGE_BYTES) return null;
     const kind = sniffImage(bytes);
     return kind ? { bytes, ...kind } : null;
   } catch {
@@ -841,8 +846,13 @@ async function callGeminiWithRetry(
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify(body)
       });
-    } catch {
-      throw new HttpError(504, 'GEMINI_TIMEOUT', 'Gemini tardó demasiado en responder. Inténtalo de nuevo o añade URLs de referencia más concretas.');
+    } catch (e) {
+      const name = e instanceof Error ? e.name : '';
+      if (name === 'TimeoutError' || name === 'AbortError') {
+        throw new HttpError(504, 'GEMINI_TIMEOUT', 'Gemini tardó demasiado en responder. Inténtalo de nuevo o añade URLs de referencia más concretas.');
+      }
+      // Fallo de red transitorio (no es timeout): el llamador puede reintentar.
+      throw new HttpError(503, 'GEMINI_UNAVAILABLE', 'No se pudo contactar con Gemini (error de red transitorio).');
     }
     if (res.ok) {
       const data = (await res.json()) as {
@@ -863,6 +873,7 @@ async function callGeminiWithRetry(
       }
       throw new HttpError(429, 'GEMINI_RATE_LIMIT', 'Se ha superado la cuota de Gemini. Espera un minuto y reintenta (o mañana si es la cuota diaria).');
     }
+    if (res.status === 503) throw new HttpError(503, 'GEMINI_UNAVAILABLE', 'Los servidores de Gemini están saturados temporalmente (503).');
     throw new HttpError(502, 'GEMINI_ERROR', `Gemini devolvió un error (${res.status}).`);
   }
 }
@@ -1383,11 +1394,13 @@ async function generate(admin: SupabaseClient, geminiKey: string, serperKey: str
     if (coverUrl) uploadedPaths.push(path);
   }
 
-  let imageRun: ImageRun = { uploaded: new Map(), failed: [], pending: [], paths: [] };
+  // Solo la portada se descarga aquí. Las fotos de cromos quedan pendientes: el frontend las pide
+  // con continue_images en micro-lotes (descargar cientos en una sola invocación agota la RAM → 546).
+  const imageRun: ImageRun = { uploaded: new Map(), failed: [], pending: [], paths: [] };
   if (input.fetchImages) {
-    const jobs = extracted.stickers.filter((s) => s.imageCandidateUrls.length > 0).map((s) => ({ code: s.code, urls: s.imageCandidateUrls }));
-    imageRun = await runStickerImages(admin, albumId, jobs, startedAt + IMAGE_PHASE_DEADLINE_MS);
-    uploadedPaths.push(...imageRun.paths);
+    imageRun.pending = extracted.stickers
+      .filter((s) => s.imageCandidateUrls.length > 0)
+      .map((s) => ({ code: s.code, urls: s.imageCandidateUrls.slice(0, 3) }));
   }
 
   // 5. Creación en borrador. Si algo falla se deshace todo (álbum en cascada + ficheros).
@@ -1438,7 +1451,7 @@ async function generate(admin: SupabaseClient, geminiKey: string, serperKey: str
   }
 
   const uploaded = imageRun.uploaded.size;
-  if (input.fetchImages && imageRun.pending.length > 0) warnings.push(`Quedan ${imageRun.pending.length} fotos por descargar (límite de tiempo de la función).`);
+  if (input.fetchImages && imageRun.pending.length > 0) warnings.push(`${imageRun.pending.length} fotos pendientes de descargar (se procesan en lotes pequeños).`);
   return json(200, {
     albumId,
     summary: {
@@ -1481,12 +1494,14 @@ async function continueImages(admin: SupabaseClient, body: Record<string, unknow
   }
 
   const rawItems = Array.isArray(body['items']) ? (body['items'] as Record<string, unknown>[]) : [];
-  const jobs: ImageJob[] = rawItems.slice(0, MAX_CONTINUE_ITEMS).flatMap((it) => {
+  const limitRaw = Math.floor(Number(body['limit']));
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, MAX_IMAGES_PER_CALL_HARD) : MAX_IMAGES_PER_CALL;
+  const jobs: ImageJob[] = rawItems.slice(0, limit).flatMap((it) => {
     const code = str(it['code'], 60);
     const urls = (Array.isArray(it['urls']) ? (it['urls'] as unknown[]) : []).map((u) => str(u, 600)).filter((u) => isSafePublicUrl(u) !== null);
     return code ? [{ code, urls: urls.slice(0, 3) }] : [];
   });
-  const overflow: PendingImage[] = rawItems.slice(MAX_CONTINUE_ITEMS).flatMap((it) => {
+  const overflow: PendingImage[] = rawItems.slice(limit).flatMap((it) => {
     const code = str(it['code'], 60);
     return code ? [{ code, urls: (Array.isArray(it['urls']) ? (it['urls'] as unknown[]) : []).map((u) => str(u, 600)).slice(0, 3) }] : [];
   });
@@ -1517,8 +1532,11 @@ async function continueImages(admin: SupabaseClient, body: Record<string, unknow
 // Acción: classify_sections
 // ---------------------------------------------------------------------
 /** Sub-lote interno máximo y timeout por llamada: cada petición HTTP debe responder en < 35 s (límite de la plataforma: 150 s). */
-const CLASSIFY_CHUNK = 150;
-const CLASSIFY_TIMEOUT_MS = 30_000;
+const CLASSIFY_CHUNK = 90;
+const CLASSIFY_TIMEOUT_MS = 55_000;
+const CLASSIFY_503_WAIT_MS = 2_500;
+/** Último recurso si el modelo preview sigue saturado (503). */
+const CLASSIFY_FALLBACK_MODEL = 'gemini-2.5-flash';
 const MAX_EXISTING_SECTIONS = 150;
 
 const CLASSIFY_SCHEMA = {
@@ -1553,9 +1571,7 @@ interface ClassifyItem {
 /** Una llamada a Gemini (sin búsqueda) para un trozo de la lista `code | name`. */
 async function classifyChunk(geminiKey: string, albumTitle: string, items: readonly ClassifyItem[], existing: readonly string[]): Promise<{ sections: { title: string; codes: string[] }[]; variants: { variant: string; codes: string[] }[] }> {
   const list = items.map((i) => `${i.code} | ${i.name}`).join('\n');
-  const r = await callGeminiWithRetry(
-    GEMINI_STRUCTURE_MODEL,
-    {
+  const makeBody = (thinkingConfig: Record<string, unknown>): unknown => ({
       contents: [
         {
           role: 'user',
@@ -1582,13 +1598,26 @@ Reglas: usa únicamente códigos de la lista; cada código en una sola sección;
         maxOutputTokens: 16_384,
         responseMimeType: 'application/json',
         responseSchema: CLASSIFY_SCHEMA,
-        thinkingConfig: { thinkingLevel: 'minimal' }
+        thinkingConfig
       }
-    },
-    geminiKey,
-    0, // sin reintentos: un 429 se devuelve enseguida y el cliente conserva lo ya clasificado
-    CLASSIFY_TIMEOUT_MS
-  );
+  });
+
+  // 503 / error de red transitorio: espera 2,5 s y reintenta con el mismo modelo; si persiste, último intento con
+  // gemini-2.5-flash (sin thinking). Un timeout (AbortError) NO se reintenta, para no acercarse al límite de 150 s.
+  const transient = (e: unknown): boolean => e instanceof HttpError && e.code === 'GEMINI_UNAVAILABLE';
+  let r: { text: string; finishReason: string };
+  try {
+    r = await callGeminiWithRetry(GEMINI_STRUCTURE_MODEL, makeBody({ thinkingLevel: 'minimal' }), geminiKey, 0, CLASSIFY_TIMEOUT_MS);
+  } catch (e) {
+    if (!transient(e)) throw e;
+    await sleep(CLASSIFY_503_WAIT_MS);
+    try {
+      r = await callGeminiWithRetry(GEMINI_STRUCTURE_MODEL, makeBody({ thinkingLevel: 'minimal' }), geminiKey, 0, CLASSIFY_TIMEOUT_MS);
+    } catch (e2) {
+      if (!transient(e2)) throw e2;
+      r = await callGeminiWithRetry(CLASSIFY_FALLBACK_MODEL, makeBody({ thinkingBudget: 0 }), geminiKey, 0, CLASSIFY_TIMEOUT_MS);
+    }
+  }
   if (r.finishReason === 'MAX_TOKENS') throw new HttpError(422, 'CLASSIFY_TOO_LARGE', 'La respuesta de la IA fue demasiado larga. Inténtalo con menos cromos.');
   let data: Record<string, unknown>;
   try {

@@ -80,9 +80,21 @@ export interface AdminStats {
   readonly admins: number | null;
 }
 
+export interface AlbumDeletionImpact {
+  readonly stickersCount: number;
+  readonly userAlbumsCount: number;
+}
+
+export interface AlbumDeletionResult {
+  readonly filesRemoved: number;
+  /** Ficheros que no se pudieron borrar de Storage (el álbum sí se eliminó). */
+  readonly filesFailed: number;
+}
+
 export type Outcome<T = void> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 
 const ALBUM_COLUMNS = 'id,slug,title,category,kind,cover_url,published,publisher,season_year,description,created_at';
+const BUCKET = 'album-assets';
 const NOT_CONFIGURED = 'Supabase no está configurado en este entorno.';
 
 interface AlbumRow {
@@ -330,6 +342,114 @@ export class AdminDataService {
     } catch {
       return { ok: false, error: 'No hemos podido subir la imagen. Revisa tu conexión.' };
     }
+  }
+
+  /* -------- Eliminación completa -------- */
+
+  /** Cromos del álbum y usuarios distintos que lo tienen en su colección (RPC SECURITY DEFINER: la RLS oculta los datos ajenos). */
+  async getAlbumDeletionImpact(albumId: string): Promise<Outcome<AlbumDeletionImpact>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const { data, error } = await client.rpc('admin_album_deletion_impact', { p_album_id: albumId });
+      if (error) {
+        const missing = error.code === 'PGRST202' || /could not find the function/i.test(error.message);
+        return { ok: false, error: missing ? 'Falta aplicar la migración 004_admin_album_delete_cascade.sql en Supabase.' : this.describe(error.message, error.code) };
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { stickers_count?: number | string; user_albums_count?: number | string } | null;
+      return { ok: true, value: { stickersCount: Number(row?.stickers_count ?? 0), userAlbumsCount: Number(row?.user_albums_count ?? 0) } };
+    } catch {
+      return { ok: false, error: 'No hemos podido calcular el impacto de la eliminación.' };
+    }
+  }
+
+  /**
+   * Elimina un álbum DESPUBLICADO con todo lo asociado: registros (secciones, cromos, colecciones y progreso de usuarios,
+   * por cascada de FK) y ficheros de Storage (portada y fotos de cromos). Primero se borra la base de datos y después
+   * los ficheros: si la BD falla no se pierden imágenes de un álbum que sigue existiendo.
+   */
+  async deleteAlbumCompletely(albumId: string): Promise<Outcome<AlbumDeletionResult>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const { data: album, error: albumErr } = await client.from('albums').select('id,cover_url,published').eq('id', albumId).maybeSingle();
+      if (albumErr) return { ok: false, error: this.describe(albumErr.message, albumErr.code) };
+      if (!album) return { ok: false, error: 'El álbum no existe o ya fue eliminado.' };
+      const row = album as { cover_url: string | null; published: boolean };
+      if (row.published === true) return { ok: false, error: 'El álbum está publicado: despublícalo antes de eliminarlo.' };
+
+      // Rutas de Storage conocidas (portada + fotos de cromos) y huérfanas bajo la carpeta del álbum.
+      const urls = [row.cover_url];
+      const stickers = await fetchAll((from, to) => client.from('stickers').select('id,image_url').eq('album_id', albumId).not('image_url', 'is', null).order('id').range(from, to));
+      for (const s of stickers as { image_url: string | null }[]) urls.push(s.image_url);
+      const byBucket = new Map<string, Set<string>>();
+      for (const u of urls) {
+        const ref = this.storageRef(u);
+        if (!ref) continue;
+        if (!byBucket.has(ref.bucket)) byBucket.set(ref.bucket, new Set());
+        byBucket.get(ref.bucket)?.add(ref.path);
+      }
+      const folder = byBucket.get(BUCKET) ?? new Set<string>();
+      for (const p of await this.listFolder(client, `${albumId}`)) folder.add(p);
+      for (const p of await this.listFolder(client, `${albumId}/stickers`)) folder.add(p);
+      byBucket.set(BUCKET, folder);
+
+      // Álbum: secciones, cromos, user_albums, user_stickers y favoritos caen por ON DELETE CASCADE (migración 004).
+      const { data: deleted, error: delErr } = await client.from('albums').delete().eq('id', albumId).select('id');
+      if (delErr) {
+        if (delErr.code === '23503') return { ok: false, error: 'La base de datos aún no borra en cascada. Aplica la migración 004_admin_album_delete_cascade.sql en Supabase.' };
+        return { ok: false, error: this.describe(delErr.message, delErr.code) };
+      }
+      if (!deleted || deleted.length === 0) return { ok: false, error: 'No se eliminó el álbum: sin permisos o ya no existe.' };
+
+      let removed = 0;
+      let failed = 0;
+      for (const [bucket, paths] of byBucket) {
+        const all = [...paths];
+        for (let i = 0; i < all.length; i += 100) {
+          const batch = all.slice(i, i + 100);
+          try {
+            const { data, error } = await client.storage.from(bucket).remove(batch);
+            if (error) failed += batch.length;
+            else removed += data?.length ?? 0; // un fichero ya inexistente simplemente no aparece
+          } catch {
+            failed += batch.length;
+          }
+        }
+      }
+      return { ok: true, value: { filesRemoved: removed, filesFailed: failed } };
+    } catch {
+      return { ok: false, error: 'No hemos podido eliminar el álbum. Revisa tu conexión.' };
+    }
+  }
+
+  /** `bucket` y ruta de una URL pública de Storage de ESTE proyecto; null para URLs externas. */
+  private storageRef(url: string | null): { bucket: string; path: string } | null {
+    if (!url) return null;
+    try {
+      const u = new URL(url);
+      if (u.origin !== new URL(environment.supabaseUrl.trim()).origin) return null;
+      const m = u.pathname.match(/^\/storage\/v1\/object\/public\/([^/]+)\/(.+)$/);
+      return m ? { bucket: decodeURIComponent(m[1]), path: decodeURIComponent(m[2]) } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Ficheros (no subcarpetas) directamente bajo un prefijo del bucket `album-assets`; mejor esfuerzo. */
+  private async listFolder(client: SupabaseClient, prefix: string): Promise<string[]> {
+    const out: string[] = [];
+    try {
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await client.storage.from(BUCKET).list(prefix, { limit: 1000, offset });
+        if (error || !data || data.length === 0) break;
+        for (const f of data) if (f.id) out.push(`${prefix}/${f.name}`);
+        if (data.length < 1000) break;
+      }
+    } catch {
+      /* mejor esfuerzo */
+    }
+    return out;
   }
 
   /** Deshace un alta a medias: borra el álbum (cascada a secciones y cromos) y los ficheros subidos. */

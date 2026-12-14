@@ -7,7 +7,9 @@ import { HtmlChecklist, HtmlChecklistParserService, LocalImageIndex } from './ht
 
 const MAX_HTML_BYTES = 30 * 1024 * 1024;
 const UPLOAD_BATCH = 6;
-const REMOTE_CHUNK_GUARD = 40;
+const REMOTE_BATCH = 15;
+const REMOTE_RETRY_BATCH = 8;
+const REMOTE_CHUNK_GUARD = 200;
 const PREVIEW_ROWS = 40;
 const EMPTY_INDEX: LocalImageIndex = { byPath: new Map(), byName: new Map(), count: 0 };
 
@@ -409,13 +411,20 @@ export class AdminAlbumCreateHtmlComponent {
     let cover = coverUrls;
     for (let round = 0; round < REMOTE_CHUNK_GUARD && (pending.length > 0 || cover.length > 0); round++) {
       this.phase.set(`Descargando imágenes remotas… ${initial - pending.length} / ${initial}`);
-      const r = await this.data.callAlbumFunction<RemoteResponse>({ action: 'continue_images', albumId, referer: source, items: pending, coverUrls: cover });
+      let size = REMOTE_BATCH;
+      let r = await this.data.callAlbumFunction<RemoteResponse>({ action: 'continue_images', albumId, referer: source, limit: size, items: pending.slice(0, size), coverUrls: cover });
+      if (!r.ok) {
+        // Error transitorio (546/504…): un único reintento con un lote más pequeño.
+        size = REMOTE_RETRY_BATCH;
+        r = await this.data.callAlbumFunction<RemoteResponse>({ action: 'continue_images', albumId, referer: source, limit: size, items: pending.slice(0, size), coverUrls: cover });
+      }
       if (!r.ok) return `La descarga remota falló: ${r.error} Puedes reintentarlo desde el editor.`;
       ok += r.value.imagesUploaded;
       coverDone ||= r.value.coverUploaded === true;
       cover = []; // la portada solo se intenta en la primera llamada
-      const progress = pending.length - r.value.pendingImages.length;
-      pending = r.value.pendingImages;
+      const next = [...r.value.pendingImages, ...pending.slice(size)];
+      const progress = pending.length - next.length;
+      pending = next;
       this.done.set(initial - pending.length);
       if (progress <= 0) break; // sin avance: evita bucles infinitos
     }
