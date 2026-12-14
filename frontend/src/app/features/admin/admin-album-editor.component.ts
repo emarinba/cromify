@@ -83,7 +83,7 @@ type Tab = 'data' | 'structure' | 'io';
 
       @switch (tab()) {
         @case ('structure') {
-          <app-admin-album-structure [albumId]="albumId!" (changed)="refreshCounts()" />
+          <app-admin-album-structure [albumId]="albumId!" [albumTitle]="title()" (changed)="refreshCounts()" />
         }
         @case ('io') {
           <app-admin-album-io [albumId]="albumId!" [published]="published()" (changed)="refreshCounts()" (metaChanged)="reloadAlbum()" />

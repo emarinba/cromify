@@ -460,8 +460,23 @@ export class AdminDataService {
     return this.mutate((c) => c.from('stickers').update(fields).eq('id', id).select('id'));
   }
 
+  /** Asigna sección a muchos cromos en lotes de 200 (evita URLs enormes en el `IN`). */
   async moveStickers(ids: readonly string[], sectionId: string | null): Promise<Outcome> {
-    return this.mutate((c) => c.from('stickers').update({ section_id: sectionId }).in('id', [...ids]).select('id'));
+    return this.updateInBatches(ids, { section_id: sectionId });
+  }
+
+  /** Asigna variante/rareza a muchos cromos en lotes de 200. */
+  async setStickersVariant(ids: readonly string[], variant: string): Promise<Outcome> {
+    return this.updateInBatches(ids, { variant });
+  }
+
+  private async updateInBatches(ids: readonly string[], fields: Record<string, unknown>): Promise<Outcome> {
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const r = await this.mutate((c) => c.from('stickers').update(fields).in('id', chunk).select('id'));
+      if (!r.ok) return r;
+    }
+    return { ok: true, value: undefined };
   }
 
   async deleteStickers(ids: readonly string[]): Promise<Outcome> {

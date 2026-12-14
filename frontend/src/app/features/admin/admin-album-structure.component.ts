@@ -5,6 +5,12 @@ import { ADMIN_CSS } from './admin-styles';
 
 type Filter = 'all' | 'nophoto' | 'special';
 
+interface AiPreview {
+  readonly sections: readonly string[];
+  readonly assignments: readonly { id: string; code: string; section: string; variant: string }[];
+  readonly unassigned: number;
+}
+
 interface Group {
   readonly id: string | null;
   readonly key: string;
@@ -48,19 +54,46 @@ const MAX_RANGE = 1000;
     } @else if (state() === 'error') {
       <button type="button" class="kr-btn kr-btn--secondary" (click)="load()">Reintentar carga</button>
     } @else {
-      <div class="grid2">
-        <section class="card" aria-labelledby="sec-h">
-          <h2 id="sec-h">Secciones</h2>
-          <form class="row" (submit)="addSection($event, sectionName)">
-            <input #sectionName aria-label="Nueva sección" placeholder="Nombre de la sección" maxlength="120" />
-            <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">Añadir sección</button>
-          </form>
-          <p class="muted pad">
-            {{ sections().length === 0 ? 'Aún no hay secciones.' : sections().length + ' secciones.' }}
-            Renombra, reordena o elimina cada sección desde su cabecera, más abajo.
-          </p>
-        </section>
+      <section class="card block" aria-labelledby="sec-h">
+        <h2 id="sec-h">Secciones del álbum</h2>
+        <div class="chips wrap" role="group" aria-label="Filtrar por sección">
+          <button type="button" class="chip" [class.on]="sectionFilter() === 'all'" [attr.aria-pressed]="sectionFilter() === 'all'" (click)="sectionFilter.set('all')">Todas ({{ stickers().length }})</button>
+          <button type="button" class="chip chip--warn" [class.on]="sectionFilter() === 'none'" [attr.aria-pressed]="sectionFilter() === 'none'" (click)="sectionFilter.set('none')">Sin sección ({{ noSectionCount() }})</button>
+          @for (s of sections(); track s.id) {
+            <button type="button" class="chip" [class.on]="sectionFilter() === s.id" [attr.aria-pressed]="sectionFilter() === s.id" (click)="sectionFilter.set(s.id)">{{ s.title }} ({{ countOf(s.id) }})</button>
+          }
+        </div>
+        <form class="row" (submit)="addSection($event, sectionName)">
+          <input #sectionName aria-label="Nueva sección" placeholder="Nombre de la sección (p. ej. Athletic Club)" maxlength="120" />
+          <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">+ Añadir sección</button>
+          <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [disabled]="aiBusy() || stickers().length === 0" (click)="detectSections()">
+            {{ aiBusy() ? 'Analizando con IA…' : 'Detectar y asignar secciones con IA' }}
+          </button>
+        </form>
+        <p class="muted">
+          {{ sections().length === 0 ? 'Aún no hay secciones.' : sections().length + ' secciones.' }}
+          Renombra, reordena o elimina cada sección desde su cabecera, más abajo (sus cromos pasan a «Sin sección»).
+        </p>
+        @if (aiPreview(); as p) {
+          <div class="ai-preview" role="region" aria-label="Propuesta de la IA">
+            <strong>Propuesta de la IA: {{ p.assignments.length }} cromos en {{ aiSummary().length }} secciones</strong>
+            @if (p.unassigned > 0) {
+              <span class="muted"> · {{ p.unassigned }} sin clasificar</span>
+            }
+            <ul class="ai-list">
+              @for (r of aiSummary(); track r.title) {
+                <li><span>{{ r.title }}</span><span class="pill">{{ r.count }}</span>@if (r.isNew) {<span class="badge badge--admin">nueva</span>}</li>
+              }
+            </ul>
+            <div class="row">
+              <button type="button" class="kr-btn kr-btn--primary kr-btn--small" [disabled]="busy()" (click)="applyAi()">{{ busy() ? 'Aplicando…' : 'Aplicar propuesta' }}</button>
+              <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [disabled]="busy()" (click)="aiPreview.set(null)">Descartar</button>
+            </div>
+          </div>
+        }
+      </section>
 
+      <div class="grid2">
         <section class="card" aria-labelledby="add-h">
           <h2 id="add-h">Añadir cromos</h2>
           <label class="field">
@@ -100,17 +133,37 @@ const MAX_RANGE = 1000;
         <p class="muted">{{ visibleCount() }} de {{ stickers().length }} cromos</p>
       </div>
 
+      <div class="card selbar" role="group" aria-label="Seleccionar cromos">
+        <label class="mini"><span>Desde #</span><input type="number" min="1" [value]="rangeFrom()" (input)="rangeFrom.set($any($event.target).value)" /></label>
+        <label class="mini"><span>Hasta #</span><input type="number" min="1" [value]="rangeTo()" (input)="rangeTo.set($any($event.target).value)" /></label>
+        <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" (click)="selectRange()">Seleccionar rango</button>
+        <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [disabled]="visibleCount() === 0" (click)="selectVisible()">Seleccionar filtrados ({{ visibleCount() }})</button>
+        <span class="muted">El número # es la posición en el álbum. Con Shift + clic en una casilla seleccionas un bloque entero.</span>
+      </div>
+
       @if (selected().size > 0) {
         <div class="card bulk" role="region" aria-label="Acciones sobre la selección">
           <strong>{{ selected().size }} seleccionados</strong>
-          <select aria-label="Mover a sección" (change)="moveSelected($any($event.target))">
-            <option value="__none">Mover a…</option>
-            <option value="">Sin sección</option>
+          <select aria-label="Sección de destino" (change)="bulkSection.set($any($event.target).value)">
+            <option value="__pick" [selected]="bulkSection() === '__pick'">Elegir sección…</option>
+            <option value="__none" [selected]="bulkSection() === '__none'">Sin sección</option>
             @for (s of sections(); track s.id) {
-              <option [value]="s.id">{{ s.title }}</option>
+              <option [value]="s.id" [selected]="bulkSection() === s.id">{{ s.title }}</option>
+            }
+            <option value="__new" [selected]="bulkSection() === '__new'">+ Nueva sección…</option>
+          </select>
+          @if (bulkSection() === '__new') {
+            <input class="bulk-new" aria-label="Nombre de la nueva sección" placeholder="Nombre de la nueva sección" maxlength="120" [value]="bulkNew()" (input)="bulkNew.set($any($event.target).value)" />
+          }
+          <button type="button" class="kr-btn kr-btn--primary kr-btn--small" [disabled]="busy() || bulkSection() === '__pick'" (click)="assignSection()">Asignar sección</button>
+          <select aria-label="Variante o rareza" (change)="bulkVariant.set($any($event.target).value)">
+            <option value="__pick" [selected]="bulkVariant() === '__pick'">Variante…</option>
+            @for (v of variants; track v.id) {
+              <option [value]="v.id" [selected]="bulkVariant() === v.id">{{ v.label }}</option>
             }
           </select>
-          <button type="button" class="kr-btn kr-btn--danger kr-btn--small" (click)="askDeleteSelected()">Eliminar selección</button>
+          <button type="button" class="kr-btn kr-btn--primary kr-btn--small" [disabled]="busy() || bulkVariant() === '__pick'" (click)="assignVariant()">Asignar variante</button>
+          <button type="button" class="kr-btn kr-btn--danger kr-btn--small" [disabled]="busy()" (click)="askDeleteSelected()">Eliminar seleccionados</button>
           <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" (click)="selected.set(emptySet)">Quitar selección</button>
         </div>
       }
@@ -168,7 +221,7 @@ const MAX_RANGE = 1000;
             <ul class="stickers" [id]="'acc-' + g.key">
               @for (st of g.stickers; track st.id) {
                 <li class="srow" [class.picked]="selected().has(st.id)">
-                  <input type="checkbox" class="pick" [attr.aria-label]="'Seleccionar ' + st.code" [checked]="selected().has(st.id)" (change)="toggle(st.id)" />
+                  <label class="pick"><input type="checkbox" [attr.aria-label]="'Seleccionar ' + st.code" [checked]="selected().has(st.id)" (click)="pick(st, $event)" /><small>#{{ position(st) }}</small></label>
                   <span class="thumb" aria-hidden="true">
                     @if (st.imageUrl) {
                       <img [src]="st.imageUrl" alt="" loading="lazy" />
@@ -214,8 +267,19 @@ const MAX_RANGE = 1000;
       .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-3); margin-block-end: var(--kr-space-3); }
       .toolbar input[type='search'] { flex: 1; min-width: 12rem; width: auto; }
       .chips { display: flex; gap: var(--kr-space-1); }
+      .chips.wrap { flex-wrap: wrap; margin-block-end: var(--kr-space-3); }
+      .chip--warn:not(.on) { color: var(--kr-orange-600); border-color: var(--kr-orange-500); }
+      .block { margin-block-end: var(--kr-space-4); }
+      .selbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--kr-space-3); margin-block-end: var(--kr-space-3); }
+      .mini { display: flex; flex-direction: column; gap: var(--kr-space-1); font-size: 0.75rem; font-weight: 600; }
+      .mini input { width: 6rem; }
+      .bulk-new { width: 14rem; }
+      .ai-preview { margin-block-start: var(--kr-space-3); padding: var(--kr-space-3); background: var(--kr-blue-100); border: 1px solid #c3d3f7; border-radius: var(--kr-radius-md); }
+      .ai-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--kr-space-1) var(--kr-space-3); max-height: 14rem; margin: var(--kr-space-2) 0 var(--kr-space-3); padding: 0; overflow: auto; list-style: none; font-size: 0.875rem; }
+      .ai-list li { display: flex; align-items: center; gap: var(--kr-space-2); }
       .chip { min-height: 2.25rem; padding: 0 var(--kr-space-3); font: inherit; font-size: 0.8125rem; font-weight: 600; color: var(--kr-blue-700); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-full); cursor: pointer; }
       .chip.on { color: #fff; background: var(--kr-blue-600); border-color: var(--kr-blue-600); box-shadow: 2px 2px 0 var(--kr-orange-500); }
+      .bulk { position: sticky; top: var(--kr-space-2); z-index: 5; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); }
       .bulk, .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-3); margin-block-end: var(--kr-space-3); }
       .bulk select { width: auto; }
       .accbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-2); margin: var(--kr-space-5) 0 var(--kr-space-3); }
@@ -247,7 +311,9 @@ const MAX_RANGE = 1000;
       .srow { display: grid; grid-template-columns: auto 2.5rem minmax(4.5rem, 7rem) 1fr; grid-template-areas: 'pick thumb code name' '. . variant variant' '. . url url' '. . up up'; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); border-block-end: 1px solid var(--kr-line); }
       .srow:last-child { border-block-end: 0; }
       .srow.picked { background: var(--kr-blue-100); }
-      .pick { grid-area: pick; width: 1.25rem; min-height: 1.25rem; }
+      .pick { grid-area: pick; display: flex; flex-direction: column; align-items: center; gap: 0.125rem; cursor: pointer; }
+      .pick input { width: 1.25rem; min-height: 1.25rem; }
+      .pick small { font-size: 0.625rem; color: var(--kr-muted); }
       .thumb { grid-area: thumb; display: flex; align-items: center; justify-content: center; width: 2.5rem; aspect-ratio: 3 / 4; overflow: hidden; background: var(--kr-bg); border: 1px dashed var(--kr-line-strong); border-radius: 0.375rem; }
       .thumb img { width: 100%; height: 100%; object-fit: cover; }
       .nophoto { font-size: 0.5625rem; text-align: center; color: var(--kr-muted); }
@@ -265,12 +331,15 @@ const MAX_RANGE = 1000;
 })
 export class AdminAlbumStructureComponent implements OnInit {
   readonly albumId = input.required<string>();
+  /** Título del álbum (contexto para la IA de secciones). */
+  readonly albumTitle = input('');
   /** Se emite tras cualquier cambio de secciones o cromos (el editor refresca los contadores). */
   readonly changed = output<void>();
 
   private readonly data = inject(AdminDataService);
 
   protected readonly emptySet: ReadonlySet<string> = new Set<string>();
+  protected readonly variants = STICKER_VARIANTS;
   protected readonly filters: readonly { id: Filter; label: string }[] = [
     { id: 'all', label: 'Todos' },
     { id: 'nophoto', label: 'Sin foto' },
@@ -282,6 +351,16 @@ export class AdminAlbumStructureComponent implements OnInit {
   protected readonly stickers = signal<readonly AdminSticker[]>([]);
   protected readonly query = signal('');
   protected readonly filter = signal<Filter>('all');
+  /** `all` | `none` (sin sección) | id de sección. */
+  protected readonly sectionFilter = signal<string>('all');
+  protected readonly rangeFrom = signal('');
+  protected readonly rangeTo = signal('');
+  protected readonly bulkSection = signal('__pick');
+  protected readonly bulkNew = signal('');
+  protected readonly bulkVariant = signal('__pick');
+  protected readonly aiBusy = signal(false);
+  protected readonly aiPreview = signal<AiPreview | null>(null);
+  private lastPicked: string | null = null;
   protected readonly target = signal<string | null>(null);
   protected readonly selected = signal<ReadonlySet<string>>(this.emptySet);
   protected readonly busy = signal(false);
@@ -289,10 +368,39 @@ export class AdminAlbumStructureComponent implements OnInit {
   protected readonly isError = signal(false);
   protected readonly confirmation = signal<{ text: string; run: () => Promise<void> } | null>(null);
 
+  private readonly sectionIds = computed(() => new Set(this.sections().map((s) => s.id)));
+
+  private isUnsectioned(st: AdminSticker): boolean {
+    return !st.sectionId || !this.sectionIds().has(st.sectionId);
+  }
+
+  protected readonly noSectionCount = computed(() => this.stickers().filter((s) => this.isUnsectioned(s)).length);
+
+  private readonly sectionCounts = computed(() => {
+    const map = new Map<string, number>();
+    for (const st of this.stickers()) if (st.sectionId) map.set(st.sectionId, (map.get(st.sectionId) ?? 0) + 1);
+    return map;
+  });
+
+  /** Posición (1..n) de cada cromo en el orden del álbum. */
+  private readonly positions = computed(() => new Map(this.stickers().map((s, i) => [s.id, i + 1] as const)));
+
+  protected readonly aiSummary = computed(() => {
+    const p = this.aiPreview();
+    if (!p) return [];
+    const counts = new Map<string, number>();
+    for (const a of p.assignments) if (a.section) counts.set(normalize(a.section), (counts.get(normalize(a.section)) ?? 0) + 1);
+    const known = new Set(this.sections().map((s) => normalize(s.title)));
+    return p.sections.map((title) => ({ title, count: counts.get(normalize(title)) ?? 0, isNew: !known.has(normalize(title)) }));
+  });
+
   private readonly visible = computed(() => {
     const q = normalize(this.query());
     const f = this.filter();
+    const sf = this.sectionFilter();
     return this.stickers().filter((s) => {
+      if (sf === 'none' && !this.isUnsectioned(s)) return false;
+      if (sf !== 'all' && sf !== 'none' && s.sectionId !== sf) return false;
       if (f === 'nophoto' && s.imageUrl) return false;
       if (f === 'special' && !isSpecialVariant(s.variant)) return false;
       return !q || normalize(`${s.code} ${s.name}`).includes(q);
@@ -301,7 +409,7 @@ export class AdminAlbumStructureComponent implements OnInit {
 
   protected readonly visibleCount = computed(() => this.visible().length);
 
-  protected readonly filtering = computed(() => this.query().trim() !== '' || this.filter() !== 'all');
+  protected readonly filtering = computed(() => this.query().trim() !== '' || this.filter() !== 'all' || this.sectionFilter() !== 'all');
 
   protected readonly groups = computed<readonly Group[]>(() => {
     const visible = this.visible();
@@ -551,12 +659,176 @@ export class AdminAlbumStructureComponent implements OnInit {
 
   /* ---- selección ---- */
 
-  protected toggle(id: string): void {
+  protected position(st: AdminSticker): number {
+    return this.positions().get(st.id) ?? 0;
+  }
+
+  protected countOf(sectionId: string): number {
+    return this.sectionCounts().get(sectionId) ?? 0;
+  }
+
+  /** Casilla de una fila: clic normal alterna; Shift + clic aplica el mismo estado a todo el bloque desde la última marcada. */
+  protected pick(st: AdminSticker, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    const order = this.groups().flatMap((g) => g.stickers.map((x) => x.id));
+    let ids = [st.id];
+    if ((event as MouseEvent).shiftKey && this.lastPicked) {
+      const a = order.indexOf(this.lastPicked);
+      const b = order.indexOf(st.id);
+      if (a >= 0 && b >= 0) ids = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+    }
     this.selected.update((set) => {
       const next = new Set(set);
-      if (!next.delete(id)) next.add(id);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
+    this.lastPicked = st.id;
+  }
+
+  /** Selecciona por posición los cromos del rango que pasan el filtro actual. */
+  protected selectRange(): void {
+    const from = Math.trunc(Number(this.rangeFrom()));
+    const to = Math.trunc(Number(this.rangeTo()));
+    if (!this.rangeFrom() || !this.rangeTo() || !Number.isFinite(from) || !Number.isFinite(to) || from < 1 || to < from) {
+      return this.fail('Rango no válido: indica «Desde #» y «Hasta #» (Hasta ≥ Desde).');
+    }
+    const visible = new Set(this.visible().map((s) => s.id));
+    const ids = this.stickers().slice(from - 1, to).map((s) => s.id).filter((id) => visible.has(id));
+    this.selected.update((set) => new Set([...set, ...ids]));
+    this.ok(`${ids.length} cromos del rango #${from}–#${to} seleccionados${ids.length < to - from + 1 ? ' (los demás no pasan el filtro actual)' : ''}.`);
+  }
+
+  protected selectVisible(): void {
+    const ids = this.visible().map((s) => s.id);
+    this.selected.update((set) => new Set([...set, ...ids]));
+    this.ok(`${ids.length} cromos seleccionados.`);
+  }
+
+  /** Asigna la sección elegida (o una nueva escrita al vuelo) a la selección, en lotes. */
+  protected async assignSection(): Promise<void> {
+    const ids = [...this.selected()];
+    const choice = this.bulkSection();
+    if (ids.length === 0 || choice === '__pick') return;
+    this.busy.set(true);
+    try {
+      let target: AdminSection | null = null;
+      if (choice === '__new') {
+        const title = this.bulkNew().trim();
+        if (!title) return this.fail('Escribe el nombre de la nueva sección.');
+        target = this.sections().find((s) => normalize(s.title) === normalize(title)) ?? null;
+        if (!target) {
+          const order = this.sections().reduce((m, s) => Math.max(m, s.sortOrder), 0) + 1;
+          const created = await this.data.addSection(this.albumId(), title, order);
+          if (!created.ok) return this.fail(created.error);
+          target = created.value;
+          const added = created.value;
+          this.sections.update((l) => [...l, added]);
+        }
+      } else if (choice !== '__none') {
+        target = this.sections().find((s) => s.id === choice) ?? null;
+        if (!target) return this.fail('La sección elegida ya no existe.');
+      }
+      const sectionId = target?.id ?? null;
+      const r = await this.data.moveStickers(ids, sectionId);
+      if (!r.ok) return this.fail(r.error);
+      const moved = new Set(ids);
+      this.stickers.update((l) => l.map((s) => (moved.has(s.id) ? { ...s, sectionId } : s)));
+      this.selected.set(this.emptySet);
+      this.lastPicked = null;
+      if (choice === '__new' && target) {
+        this.bulkSection.set(target.id);
+        this.bulkNew.set('');
+      }
+      this.ok(`${ids.length} cromos asignados a «${target?.title ?? 'Sin sección'}».`);
+      this.changed.emit();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async assignVariant(): Promise<void> {
+    const ids = [...this.selected()];
+    const variant = this.bulkVariant();
+    if (ids.length === 0 || variant === '__pick') return;
+    this.busy.set(true);
+    const r = await this.data.setStickersVariant(ids, variant);
+    this.busy.set(false);
+    if (!r.ok) return this.fail(r.error);
+    const changedIds = new Set(ids);
+    this.stickers.update((l) => l.map((s) => (changedIds.has(s.id) ? { ...s, variant } : s)));
+    this.selected.set(this.emptySet);
+    this.lastPicked = null;
+    this.ok(`${ids.length} cromos marcados como «${variant}».`);
+  }
+
+  /* ---- IA: detectar secciones ---- */
+
+  /** Clasifica los cromos sin sección (o todos, si ya tienen) con la Edge Function y muestra la propuesta. */
+  protected async detectSections(): Promise<void> {
+    const pending = this.stickers().filter((s) => this.isUnsectioned(s));
+    const list = pending.length > 0 ? pending : this.stickers();
+    this.aiBusy.set(true);
+    this.aiPreview.set(null);
+    this.message.set('');
+    const r = await this.data.callAlbumFunction<AiPreview>({
+      action: 'classify_sections',
+      albumTitle: this.albumTitle(),
+      stickers: list.map((s) => ({ id: s.id, code: s.code, name: s.name }))
+    });
+    this.aiBusy.set(false);
+    if (!r.ok) return this.fail(r.error);
+    if (!r.value.assignments || r.value.assignments.length === 0) return this.fail('La IA no pudo deducir secciones con los nombres disponibles. Asígnalas a mano con la selección masiva.');
+    this.aiPreview.set(r.value);
+  }
+
+  protected async applyAi(): Promise<void> {
+    const p = this.aiPreview();
+    if (!p) return;
+    this.busy.set(true);
+    try {
+      const byKey = new Map(this.sections().map((s) => [normalize(s.title), s] as const));
+      let order = this.sections().reduce((m, s) => Math.max(m, s.sortOrder), 0);
+      for (const title of p.sections) {
+        const key = normalize(title);
+        if (byKey.has(key)) continue;
+        const created = await this.data.addSection(this.albumId(), title, ++order);
+        if (!created.ok) return this.fail(created.error);
+        const sec = created.value;
+        byKey.set(key, sec);
+        this.sections.update((l) => [...l, sec]);
+      }
+      const current = new Map(this.stickers().map((s) => [s.id, s] as const));
+      const bySection = new Map<string, string[]>();
+      const byVariant = new Map<string, string[]>();
+      for (const a of p.assignments) {
+        const st = current.get(a.id);
+        if (!st) continue;
+        const sec = a.section ? byKey.get(normalize(a.section)) : undefined;
+        if (sec) bySection.set(sec.id, [...(bySection.get(sec.id) ?? []), st.id]);
+        if (a.variant && a.variant !== 'normal' && st.variant === 'normal') byVariant.set(a.variant, [...(byVariant.get(a.variant) ?? []), st.id]);
+      }
+      const sectionOf = new Map<string, string>();
+      for (const [secId, ids] of bySection) {
+        const r = await this.data.moveStickers(ids, secId);
+        if (!r.ok) return this.fail(r.error);
+        for (const id of ids) sectionOf.set(id, secId);
+      }
+      const variantOf = new Map<string, string>();
+      for (const [variant, ids] of byVariant) {
+        const r = await this.data.setStickersVariant(ids, variant);
+        if (!r.ok) return this.fail(r.error);
+        for (const id of ids) variantOf.set(id, variant);
+      }
+      this.stickers.update((l) => l.map((s) => ({ ...s, sectionId: sectionOf.get(s.id) ?? s.sectionId, variant: variantOf.get(s.id) ?? s.variant })));
+      this.aiPreview.set(null);
+      this.ok(`Propuesta aplicada: ${sectionOf.size} cromos asignados a sección y ${variantOf.size} con rareza.`);
+      this.changed.emit();
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected askDeleteSelected(): void {
@@ -573,20 +845,6 @@ export class AdminAlbumStructureComponent implements OnInit {
         this.changed.emit();
       }
     });
-  }
-
-  protected async moveSelected(select: HTMLSelectElement): Promise<void> {
-    const value = select.value;
-    select.value = '__none';
-    if (value === '__none') return;
-    const ids = [...this.selected()];
-    const sectionId = value || null;
-    const r = await this.data.moveStickers(ids, sectionId);
-    if (!r.ok) return this.fail(r.error);
-    const moved = new Set(ids);
-    this.stickers.update((l) => l.map((s) => (moved.has(s.id) ? { ...s, sectionId } : s)));
-    this.selected.set(this.emptySet);
-    this.ok(`${ids.length} cromos movidos.`);
   }
 
   protected async runConfirmed(): Promise<void> {
