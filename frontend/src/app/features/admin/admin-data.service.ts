@@ -16,6 +16,7 @@ export interface AdminAlbum {
   readonly publisher: string | null;
   readonly seasonYear: string | null;
   readonly description: string | null;
+  readonly createdAt: string | null;
   readonly sectionCount: number;
   readonly stickerCount: number;
 }
@@ -80,7 +81,7 @@ export interface AdminStats {
 
 export type Outcome<T = void> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 
-const ALBUM_COLUMNS = 'id,slug,title,category,kind,cover_url,published,publisher,season_year,description';
+const ALBUM_COLUMNS = 'id,slug,title,category,kind,cover_url,published,publisher,season_year,description,created_at';
 const NOT_CONFIGURED = 'Supabase no está configurado en este entorno.';
 
 interface AlbumRow {
@@ -94,6 +95,7 @@ interface AlbumRow {
   readonly publisher?: string | null;
   readonly season_year?: string | null;
   readonly description?: string | null;
+  readonly created_at?: string | null;
 }
 
 interface StickerRow {
@@ -548,6 +550,7 @@ export class AdminDataService {
       publisher: row.publisher ?? null,
       seasonYear: row.season_year ?? null,
       description: row.description ?? null,
+      createdAt: row.created_at ?? null,
       sectionCount,
       stickerCount
     };
