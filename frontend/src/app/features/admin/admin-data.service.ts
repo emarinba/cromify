@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserRole, parseUserRole } from '../../core/auth/auth-session.service';
+import { AlbumExport, IoSticker, ParsedImport } from './album-io';
 import { fetchAll } from '../../core/supabase/fetch-all';
 import { supabase } from '../../core/supabase/supabase.client';
 
@@ -26,7 +28,35 @@ export interface AlbumDraft {
   readonly description: string;
   readonly category: string;
   readonly kind: string;
-  readonly published: boolean;
+}
+
+export interface AdminSection {
+  readonly id: string;
+  readonly title: string;
+  readonly sortOrder: number;
+}
+
+export interface AdminSticker {
+  readonly id: string;
+  readonly sectionId: string | null;
+  readonly code: string;
+  readonly name: string;
+  readonly variant: string;
+  readonly imageUrl: string | null;
+  readonly sortOrder: number;
+}
+
+export interface StickerPatch {
+  readonly code?: string;
+  readonly name?: string;
+  readonly variant?: string;
+  readonly imageUrl?: string | null;
+}
+
+export interface ImportSummary {
+  readonly sectionsCreated: number;
+  readonly stickersCreated: number;
+  readonly stickersSkipped: number;
 }
 
 export interface AdminProfile {
@@ -63,6 +93,16 @@ interface AlbumRow {
   readonly publisher?: string | null;
   readonly season_year?: string | null;
   readonly description?: string | null;
+}
+
+interface StickerRow {
+  readonly id: string;
+  readonly section_id: string | null;
+  readonly code: string;
+  readonly name: string | null;
+  readonly variant: string | null;
+  readonly image_url: string | null;
+  readonly sort_order: number;
 }
 
 interface ProfileRow {
@@ -149,7 +189,6 @@ export class AdminDataService {
       category: draft.category,
       kind: draft.kind,
       cover_url: draft.coverUrl.trim() || null,
-      published: draft.published,
       publisher: draft.publisher.trim() || null,
       season_year: draft.seasonYear.trim() || null,
       description: draft.description.trim() || null
@@ -163,7 +202,7 @@ export class AdminDataService {
       }
       // El slug es único: se añade un sufijo corto aleatorio para evitar colisiones entre títulos iguales.
       const slug = `${this.slugify(fields.title)}-${Math.random().toString(36).slice(2, 6)}`;
-      const { data, error } = await client.from('albums').insert({ ...fields, slug }).select('id').single();
+      const { data, error } = await client.from('albums').insert({ ...fields, slug, published: false }).select('id').single();
       if (error || !data) return { ok: false, error: this.describe(error?.message ?? '') };
       return { ok: true, value: (data as { id: string }).id };
     } catch {
@@ -213,6 +252,256 @@ export class AdminDataService {
     }
   }
 
+  /* -------- Publicación explícita -------- */
+
+  async countContent(albumId: string): Promise<Outcome<{ sections: number; stickers: number }>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const [s, c] = await Promise.all([
+        client.from('album_sections').select('id', { count: 'exact', head: true }).eq('album_id', albumId),
+        client.from('stickers').select('id', { count: 'exact', head: true }).eq('album_id', albumId)
+      ]);
+      if (s.error || c.error) return { ok: false, error: 'No hemos podido contar el contenido del álbum.' };
+      return { ok: true, value: { sections: s.count ?? 0, stickers: c.count ?? 0 } };
+    } catch {
+      return { ok: false, error: 'No hemos podido contar el contenido del álbum.' };
+    }
+  }
+
+  /** Única vía para publicar o despublicar. */
+  async setPublished(albumId: string, published: boolean): Promise<Outcome<boolean>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const { data, error } = await client.from('albums').update({ published }).eq('id', albumId).select('id,published').maybeSingle();
+      if (error) return { ok: false, error: this.describe(error.message) };
+      if (!data) return { ok: false, error: 'No se aplicó el cambio: sin permisos o el álbum ya no existe.' };
+      return { ok: true, value: (data as { published: boolean }).published };
+    } catch {
+      return { ok: false, error: 'No hemos podido cambiar el estado. Revisa tu conexión.' };
+    }
+  }
+
+  /* -------- Storage -------- */
+
+  /** Sube una imagen a `album-assets` y devuelve su URL pública. */
+  async uploadImage(albumId: string, file: File, kind: 'cover' | 'sticker'): Promise<Outcome<string>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    const types: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+    const ext = types[file.type];
+    if (!ext) return { ok: false, error: 'Formato no admitido. Usa JPG, PNG, WebP o GIF.' };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: 'La imagen supera los 5 MB.' };
+    const path = `${albumId}/${kind}-${crypto.randomUUID()}.${ext}`;
+    try {
+      const { error } = await client.storage.from('album-assets').upload(path, file, { contentType: file.type, cacheControl: '31536000' });
+      if (error) return { ok: false, error: 'No hemos podido subir la imagen (¿existe el bucket album-assets y la migración 003?).' };
+      return { ok: true, value: client.storage.from('album-assets').getPublicUrl(path).data.publicUrl };
+    } catch {
+      return { ok: false, error: 'No hemos podido subir la imagen. Revisa tu conexión.' };
+    }
+  }
+
+  /* -------- Secciones -------- */
+
+  async listSections(albumId: string): Promise<Outcome<readonly AdminSection[]>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const rows = await fetchAll((from, to) =>
+        client.from('album_sections').select('id,title,sort_order').eq('album_id', albumId).order('sort_order').order('id').range(from, to)
+      );
+      return { ok: true, value: (rows as { id: string; title: string; sort_order: number }[]).map((r) => ({ id: r.id, title: r.title, sortOrder: r.sort_order })) };
+    } catch {
+      return { ok: false, error: 'No hemos podido cargar las secciones.' };
+    }
+  }
+
+  async addSection(albumId: string, title: string, sortOrder: number): Promise<Outcome<AdminSection>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const { data, error } = await client.from('album_sections').insert({ album_id: albumId, title: title.trim(), sort_order: sortOrder }).select('id,title,sort_order').single();
+      if (error || !data) return { ok: false, error: this.describe(error?.message ?? '') };
+      const r = data as { id: string; title: string; sort_order: number };
+      return { ok: true, value: { id: r.id, title: r.title, sortOrder: r.sort_order } };
+    } catch {
+      return { ok: false, error: 'No hemos podido crear la sección.' };
+    }
+  }
+
+  async renameSection(id: string, title: string): Promise<Outcome> {
+    return this.mutate((c) => c.from('album_sections').update({ title: title.trim() }).eq('id', id).select('id'));
+  }
+
+  async setSectionOrder(id: string, sortOrder: number): Promise<Outcome> {
+    return this.mutate((c) => c.from('album_sections').update({ sort_order: sortOrder }).eq('id', id).select('id'));
+  }
+
+  /** Los cromos de la sección quedan «sin sección» (`ON DELETE SET NULL`). */
+  async deleteSection(id: string): Promise<Outcome> {
+    return this.mutate((c) => c.from('album_sections').delete().eq('id', id).select('id'));
+  }
+
+  /* -------- Cromos -------- */
+
+  async listStickers(albumId: string): Promise<Outcome<readonly AdminSticker[]>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const rows = await fetchAll((from, to) =>
+        client.from('stickers').select('id,section_id,code,name,variant,image_url,sort_order').eq('album_id', albumId).order('sort_order').order('id').range(from, to)
+      );
+      return { ok: true, value: (rows as StickerRow[]).map((r) => this.mapSticker(r)) };
+    } catch {
+      return { ok: false, error: 'No hemos podido cargar los cromos.' };
+    }
+  }
+
+  async addStickers(albumId: string, sectionId: string | null, items: readonly { code: string; name?: string }[], startOrder: number): Promise<Outcome<readonly AdminSticker[]>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    const created: AdminSticker[] = [];
+    try {
+      for (let i = 0; i < items.length; i += 500) {
+        const chunk = items.slice(i, i + 500).map((item, j) => ({
+          album_id: albumId,
+          section_id: sectionId,
+          code: item.code.trim(),
+          name: item.name?.trim() || null,
+          variant: 'normal',
+          sort_order: startOrder + i + j
+        }));
+        const { data, error } = await client.from('stickers').insert(chunk).select('id,section_id,code,name,variant,image_url,sort_order');
+        if (error) return { ok: false, error: this.describe(error.message, error.code) };
+        created.push(...(data as StickerRow[]).map((r) => this.mapSticker(r)));
+      }
+      return { ok: true, value: created };
+    } catch {
+      return { ok: false, error: 'No hemos podido añadir los cromos.' };
+    }
+  }
+
+  async updateSticker(id: string, patch: StickerPatch): Promise<Outcome> {
+    const fields: Record<string, unknown> = {};
+    if (patch.code !== undefined) fields['code'] = patch.code.trim();
+    if (patch.name !== undefined) fields['name'] = patch.name.trim() || null;
+    if (patch.variant !== undefined) fields['variant'] = patch.variant === 'normal' ? 'normal' : patch.variant;
+    if (patch.imageUrl !== undefined) fields['image_url'] = patch.imageUrl?.trim() || null;
+    return this.mutate((c) => c.from('stickers').update(fields).eq('id', id).select('id'));
+  }
+
+  async moveStickers(ids: readonly string[], sectionId: string | null): Promise<Outcome> {
+    return this.mutate((c) => c.from('stickers').update({ section_id: sectionId }).in('id', [...ids]).select('id'));
+  }
+
+  async deleteStickers(ids: readonly string[]): Promise<Outcome> {
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const r = await this.mutate((c) => c.from('stickers').delete().in('id', chunk).select('id'));
+      if (!r.ok) return r;
+    }
+    return { ok: true, value: undefined };
+  }
+
+  /* -------- Exportar / importar -------- */
+
+  async exportAlbum(albumId: string): Promise<Outcome<AlbumExport>> {
+    const [album, sections, stickers] = await Promise.all([this.getAlbum(albumId), this.listSections(albumId), this.listStickers(albumId)]);
+    if (!album.ok) return album;
+    if (!album.value) return { ok: false, error: 'No se ha encontrado el álbum.' };
+    if (!sections.ok) return sections;
+    if (!stickers.ok) return stickers;
+    const titles = new Map(sections.value.map((s) => [s.id, s.title]));
+    const a = album.value;
+    return {
+      ok: true,
+      value: {
+        album: { title: a.title, publisher: a.publisher ?? '', seasonYear: a.seasonYear ?? '', category: a.category, kind: a.kind, description: a.description ?? '', coverUrl: a.coverUrl ?? '' },
+        sections: sections.value.map((s) => ({ title: s.title, sortOrder: s.sortOrder })),
+        stickers: stickers.value.map<IoSticker>((s) => ({ section: (s.sectionId && titles.get(s.sectionId)) || '', code: s.code, name: s.name, variant: s.variant, imageUrl: s.imageUrl ?? '', sortOrder: s.sortOrder }))
+      }
+    };
+  }
+
+  /**
+   * Aplica un import ya validado. Nunca toca `published`: un álbum publicado se rechaza antes de escribir nada,
+   * y un borrador sigue siendo borrador. «replace» borra primero cromos y secciones del borrador.
+   */
+  async importInto(albumId: string, parsed: ParsedImport, mode: 'add' | 'replace'): Promise<Outcome<ImportSummary>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    if (parsed.errors.length > 0) return { ok: false, error: 'Corrige los errores del fichero antes de importar.' };
+    try {
+      const { data: album, error: albumError } = await client.from('albums').select('published').eq('id', albumId).maybeSingle();
+      if (albumError || !album) return { ok: false, error: 'No hemos podido comprobar el estado del álbum.' };
+      if ((album as { published: boolean }).published) return { ok: false, error: 'Pasa el álbum a borrador antes de importar.' };
+
+      if (mode === 'replace') {
+        const delStickers = await client.from('stickers').delete().eq('album_id', albumId);
+        if (delStickers.error) return { ok: false, error: this.describe(delStickers.error.message) };
+        const delSections = await client.from('album_sections').delete().eq('album_id', albumId);
+        if (delSections.error) return { ok: false, error: this.describe(delSections.error.message) };
+      }
+
+      const existingSections = await this.listSections(albumId);
+      const existingStickers = await this.listStickers(albumId);
+      if (!existingSections.ok) return existingSections;
+      if (!existingStickers.ok) return existingStickers;
+      const key = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+      const sectionIds = new Map(existingSections.value.map((s) => [key(s.title), s.id]));
+      const maxSection = existingSections.value.reduce((m, s) => Math.max(m, s.sortOrder), 0);
+
+      const newSections = parsed.sections.filter((s) => !sectionIds.has(key(s.title)));
+      if (newSections.length > 0) {
+        const { data, error } = await client
+          .from('album_sections')
+          .insert(newSections.map((s, i) => ({ album_id: albumId, title: s.title, sort_order: maxSection + (mode === 'replace' ? s.sortOrder : i + 1) })))
+          .select('id,title');
+        if (error) return { ok: false, error: this.describe(error.message) };
+        for (const row of data as { id: string; title: string }[]) sectionIds.set(key(row.title), row.id);
+      }
+
+      const knownCodes = new Set(existingStickers.value.map((s) => s.code));
+      const maxSticker = existingStickers.value.reduce((m, s) => Math.max(m, s.sortOrder), 0);
+      const fresh = parsed.stickers.filter((s) => !knownCodes.has(s.code));
+      for (let i = 0; i < fresh.length; i += 500) {
+        const rows = fresh.slice(i, i + 500).map((s, j) => ({
+          album_id: albumId,
+          section_id: s.section ? (sectionIds.get(key(s.section)) ?? null) : null,
+          code: s.code,
+          name: s.name || null,
+          variant: s.variant || 'normal',
+          image_url: s.imageUrl || null,
+          sort_order: maxSticker + i + j + 1
+        }));
+        const { error } = await client.from('stickers').insert(rows);
+        if (error) return { ok: false, error: this.describe(error.message, error.code) };
+      }
+      return { ok: true, value: { sectionsCreated: newSections.length, stickersCreated: fresh.length, stickersSkipped: parsed.stickers.length - fresh.length } };
+    } catch {
+      return { ok: false, error: 'La importación se interrumpió. Revisa el estado del álbum y reintenta.' };
+    }
+  }
+
+  private async mutate(run: (client: SupabaseClient) => PromiseLike<{ data: unknown[] | null; error: { message: string; code?: string } | null }>): Promise<Outcome> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const { data, error } = await run(client);
+      if (error) return { ok: false, error: this.describe(error.message, error.code) };
+      if (!data || data.length === 0) return { ok: false, error: 'No se aplicó el cambio: sin permisos o el elemento ya no existe.' };
+      return { ok: true, value: undefined };
+    } catch {
+      return { ok: false, error: 'No hemos podido guardar el cambio. Revisa tu conexión.' };
+    }
+  }
+
+  private mapSticker(r: StickerRow): AdminSticker {
+    return { id: r.id, sectionId: r.section_id, code: r.code, name: r.name ?? '', variant: r.variant?.trim() || 'normal', imageUrl: r.image_url, sortOrder: r.sort_order };
+  }
+
   private mapAlbum(row: AlbumRow, sectionCount: number, stickerCount: number): AdminAlbum {
     return {
       id: row.id,
@@ -240,8 +529,9 @@ export class AdminDataService {
     return base || 'album';
   }
 
-  private describe(message: string): string {
+  private describe(message: string, code?: string): string {
     const m = message.toLowerCase();
+    if (code === '23505') return 'Ya existe un cromo con ese código en este álbum.';
     if (m.includes('row-level security') || m.includes('permission denied') || m.includes('superadmin')) {
       return 'No tienes permisos para realizar esta acción.';
     }

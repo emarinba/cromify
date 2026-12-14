@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { superAdminGuard } from '../../core/auth/auth.guards';
-import { AdminAlbumFormComponent } from './admin-album-form.component';
+import { AdminAlbumEditorComponent } from './admin-album-editor.component';
 import { AdminAlbumsComponent } from './admin-albums.component';
 import { AdminDashboardComponent } from './admin-dashboard.component';
 import { AdminLayoutComponent } from './admin-layout.component';
@@ -14,8 +14,8 @@ export const adminRoutes: Routes = [
     children: [
       { path: '', pathMatch: 'full', component: AdminDashboardComponent, title: 'Administración · Kromly' },
       { path: 'albums', pathMatch: 'full', component: AdminAlbumsComponent, title: 'Álbumes · Administración · Kromly' },
-      { path: 'albums/new', component: AdminAlbumFormComponent, title: 'Nuevo álbum · Administración · Kromly' },
-      { path: 'albums/:albumId', component: AdminAlbumFormComponent, title: 'Editar álbum · Administración · Kromly' },
+      { path: 'albums/new', component: AdminAlbumEditorComponent, title: 'Nuevo álbum · Administración · Kromly' },
+      { path: 'albums/:albumId', component: AdminAlbumEditorComponent, title: 'Editar álbum · Administración · Kromly' },
       {
         path: 'users',
         component: AdminUsersComponent,
