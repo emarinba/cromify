@@ -12,6 +12,9 @@ interface AlbumRow {
   readonly category: string;
   readonly kind: string;
   readonly cover_url: string | null;
+  readonly publisher?: string | null;
+  readonly season_year?: string | null;
+  readonly description?: string | null;
 }
 
 interface SectionRow {
@@ -46,6 +49,8 @@ export class CatalogStore {
   private stickerAlbum: ReadonlyMap<string, string> = new Map();
 
   readonly albums = this.albumState.asReadonly();
+  /** `live` = datos de Supabase; `demo` = Supabase sin configurar (álbumes de demostración). */
+  readonly source: 'live' | 'demo' = supabase ? 'live' : 'demo';
   readonly status = this.statusState.asReadonly();
 
   /** Se resuelve (nunca rechaza) cuando termina la carga en curso. */
@@ -89,7 +94,7 @@ export class CatalogStore {
         fetchAll((from, to) =>
           client
             .from('albums')
-            .select('id,title,category,kind,cover_url')
+            .select('id,title,category,kind,cover_url,publisher,season_year,description')
             .eq('published', true)
             .order('title')
             .order('id')
@@ -118,7 +123,10 @@ export class CatalogStore {
         title: row.title,
         category: row.category,
         kind: row.kind,
-        ...(row.cover_url ? { coverUrl: row.cover_url } : {})
+        ...(row.cover_url ? { coverUrl: row.cover_url } : {}),
+        ...(row.publisher?.trim() ? { publisher: row.publisher.trim() } : {}),
+        ...(row.season_year?.trim() ? { seasonYear: row.season_year.trim() } : {}),
+        ...(row.description?.trim() ? { description: row.description.trim() } : {})
       }));
       const published = new Set(albums.map((album) => album.id));
 

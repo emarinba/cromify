@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
+import { DemoCollectionStore } from '../../features/catalog-demo/demo-collection-store';
 import { AppNavComponent } from './app-nav.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
@@ -26,12 +27,58 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
     <main id="main-content" tabindex="-1" [class.visitor]="!auth.isAuthenticated()">
       <div class="content"><router-outlet /></div>
     </main>
+    @if (collection.syncNotice(); as notice) {
+      <div class="sync-notice" role="status" aria-live="polite">
+        <span>{{ notice }}</span>
+        <button type="button" aria-label="Cerrar aviso" (click)="collection.dismissNotice()">✕</button>
+      </div>
+    }
   `,
   styles: [
     `
       :host {
         display: block;
         min-height: 100vh;
+      }
+
+      .sync-notice {
+        position: fixed;
+        inset-inline: 0.75rem;
+        bottom: calc(3.75rem + 14px + 0.75rem + env(safe-area-inset-bottom));
+        z-index: 60;
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        justify-content: space-between;
+        box-sizing: border-box;
+        max-width: 28rem;
+        margin-inline: auto;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        color: #7c2d12;
+        background: #fff7ed;
+        border: 1px solid #fb923c;
+        border-radius: 0.75rem;
+        box-shadow: 0 6px 18px -6px rgba(15, 27, 51, 0.35);
+      }
+
+      .sync-notice button {
+        flex: none;
+        width: 2rem;
+        height: 2rem;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background: none;
+        border: 0;
+      }
+
+      @media (min-width: 48rem) {
+        .sync-notice {
+          bottom: 1rem;
+          margin-inline-start: auto;
+          margin-inline-end: 1rem;
+        }
       }
 
       .public-bar {
@@ -120,4 +167,5 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 })
 export class AppShellComponent {
   protected readonly auth = inject(AuthSessionService);
+  protected readonly collection = inject(DemoCollectionStore);
 }

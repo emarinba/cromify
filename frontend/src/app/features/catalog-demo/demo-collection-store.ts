@@ -62,6 +62,26 @@ export const TRADE_COLORS = ['#F97316', '#2563EB', '#7C3AED', '#DB2777', '#0D948
 /** Clave de `localStorage` con los cambios (nombre, color y cromos) de cada usuario. */
 const TRADES_KEY = 'kromly.trades.v1.';
 
+/** UUID v4 (los cambios de Supabase usan `uuid` como clave). */
+function uuid(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const n = Math.floor(Math.random() * 16);
+    return (char === 'x' ? n : (n & 0x3) | 0x8).toString(16);
+  });
+}
+
+/** Tamaño de lote al guardar cromos: una sola petición por cada 500 filas. */
+const WRITE_CHUNK = 500;
+/** Espera antes de enviar, para agrupar en un único lote las pulsaciones seguidas. */
+const FLUSH_DELAY_MS = 250;
+
+/** ¿El error indica que falta aplicar la migración 006 (tabla o columna inexistente)? */
+function isMissingSchema(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /user_trades|trade_id|schema cache|does not exist|42P01|42703|PGRST20[45]/i.test(message);
+}
+
 function newId(prefix: string): string {
   const random = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
   return `${prefix}-${Date.now().toString(36)}${random}`;
@@ -94,6 +114,15 @@ interface UserStickerRow {
   readonly owned: boolean;
   readonly extras: number;
   readonly swapped: boolean;
+  readonly trade_id?: string | null;
+}
+
+interface UserTradeRow {
+  readonly id: string;
+  readonly album_id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly created_at: string;
 }
 
 /**
@@ -146,8 +175,22 @@ export class DemoCollectionStore {
   /** Intercambios de demostración: única fuente de los cromos «Conseguidos» (pendientes de recibir). */
   private readonly tradeState = signal<readonly DemoTrade[]>(supabase ? [] : this.readSavedTrades(null) ?? seedTrades());
   readonly trades = this.tradeState.asReadonly();
-  /** Los cambios solo se guardan cuando ya se han cargado: así un estado vacío transitorio no pisa lo guardado. */
+  /** Los cambios solo se guardan en local cuando ya se han cargado: un estado vacío transitorio no pisa lo guardado. */
   private tradesHydrated = !supabase;
+  /** `true` si el servidor aún no tiene la migración 006: los cambios se conservan solo en `localStorage`. */
+  private legacySchema = false;
+
+  /** Aviso discreto de sincronización (p. ej. «No se pudo guardar»). `null` = sin aviso. */
+  private readonly noticeState = signal<string | null>(null);
+  readonly syncNotice = this.noticeState.asReadonly();
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Cromos y cambios pendientes de enviar al servidor; se envían juntos en un único lote. */
+  private readonly dirtyStickers = new Set<string>();
+  private readonly dirtyTrades = new Set<string>();
+  private flushTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Clave de `localStorage` cuyos cambios ya se migraron al servidor y deben borrarse tras guardarlos. */
+  private migratedKey: string | null = null;
 
   private readonly auth = inject(AuthSessionService);
   private readonly catalog = inject(CatalogStore);
@@ -165,7 +208,7 @@ export class DemoCollectionStore {
   constructor() {
     effect(() => {
       const trades = this.tradeState();
-      if (this.tradesHydrated) this.writeSavedTrades(trades);
+      if (this.tradesHydrated && (!supabase || this.legacySchema)) this.writeSavedTrades(trades);
     });
     if (!supabase) return;
     this.switchUser(this.auth.currentUser()?.id ?? null);
@@ -178,6 +221,11 @@ export class DemoCollectionStore {
     this.ownedState.set(new Set());
     this.extrasState.set(new Map());
     this.tradesHydrated = false;
+    this.legacySchema = false;
+    this.dirtyStickers.clear();
+    this.dirtyTrades.clear();
+    clearTimeout(this.flushTimer);
+    this.migratedKey = null;
     this.tradeState.set([]);
     this.added.set(new Set());
     this.sharing.set(new Set());
@@ -192,48 +240,161 @@ export class DemoCollectionStore {
     });
   }
 
-  /** Lee `user_albums` y `user_stickers` del usuario en paralelo y reconstruye las señales. */
-  private async loadUserData(userId: string): Promise<void> {
+  /** Lee `user_albums`, `user_stickers` y `user_trades` del usuario en paralelo y reconstruye las señales. */
+  private async loadUserData(userId: string, recovery = false): Promise<void> {
     const client = supabase;
     if (!client) return;
     try {
-      const [albumRows, stickerRows] = await Promise.all([
+      // Hace falta el catálogo para validar álbumes al migrar cambios guardados en local.
+      await this.catalog.loaded;
+      const fetchStickers = (columns: string): Promise<unknown[]> =>
         fetchAll((from, to) =>
-          client.from('user_albums').select('album_id').eq('user_id', userId).order('album_id').range(from, to)
-        ),
-        fetchAll((from, to) =>
-          client
-            .from('user_stickers')
-            .select('album_id,sticker_id,owned,extras,swapped')
-            .eq('user_id', userId)
-            .order('sticker_id')
-            .range(from, to)
-        )
-      ]);
+          client.from('user_stickers').select(columns).eq('user_id', userId).order('sticker_id').range(from, to)
+        );
+      const albumsPromise = fetchAll((from, to) =>
+        client.from('user_albums').select('album_id').eq('user_id', userId).order('album_id').range(from, to)
+      );
+      let legacy = false;
+      let stickerRows: UserStickerRow[];
+      let tradeRows: UserTradeRow[] = [];
+      let albumRows: unknown[];
+      try {
+        [albumRows, stickerRows, tradeRows] = (await Promise.all([
+          albumsPromise,
+          fetchStickers('album_id,sticker_id,owned,extras,swapped,trade_id'),
+          fetchAll((from, to) =>
+            client
+              .from('user_trades')
+              .select('id,album_id,name,color,created_at')
+              .eq('user_id', userId)
+              .order('created_at')
+              .order('id')
+              .range(from, to)
+          )
+        ])) as [unknown[], UserStickerRow[], UserTradeRow[]];
+      } catch (error) {
+        if (!isMissingSchema(error)) throw error;
+        // Migración 006 sin aplicar: se sigue funcionando sin vínculo cromo→cambio.
+        legacy = true;
+        albumRows = await albumsPromise;
+        stickerRows = (await fetchStickers('album_id,sticker_id,owned,extras,swapped')) as UserStickerRow[];
+      }
       if (this.userId !== userId) return;
 
       const owned = new Set<string>();
       const extras = new Map<string, number>();
-      const swappedByAlbum = new Map<string, string[]>();
-      for (const row of stickerRows as UserStickerRow[]) {
+      for (const row of stickerRows) {
         if (row.owned) owned.add(row.sticker_id);
         if (row.extras > 0) extras.set(row.sticker_id, row.extras);
-        if (row.swapped && !row.owned) {
-          const list = swappedByAlbum.get(row.album_id) ?? [];
-          list.push(row.sticker_id);
-          swappedByAlbum.set(row.album_id, list);
-        }
       }
-      const trades = this.reconcileTrades(userId, owned, swappedByAlbum);
+
+      this.legacySchema = legacy;
+      const trades = legacy ? this.legacyTrades(userId, stickerRows, owned) : this.buildTrades(userId, stickerRows, tradeRows, owned);
+      if (legacy) this.notify('Falta aplicar la migración 006 en Supabase: los cambios solo se guardan en este dispositivo.');
 
       this.ownedState.set(owned);
       this.extrasState.set(extras);
       this.tradeState.set(trades);
       this.tradesHydrated = true;
       this.added.set(new Set((albumRows as { album_id: string }[]).map((row) => row.album_id)));
+      if (!recovery) this.scheduleFlush();
     } catch {
       // Sin lectura: se queda en vacío; la siguiente carga de sesión lo recupera.
     }
+  }
+
+  /** Cambios con la migración 006: nombre y color vienen de `user_trades`; los cromos, de `trade_id`. */
+  private buildTrades(
+    userId: string,
+    stickerRows: readonly UserStickerRow[],
+    tradeRows: readonly UserTradeRow[],
+    owned: ReadonlySet<string>
+  ): DemoTrade[] {
+    const byId = new Map<string, DemoTrade>(
+      tradeRows.map((row) => [
+        row.id,
+        { id: row.id, albumId: row.album_id, name: row.name, color: row.color, createdAt: Date.parse(row.created_at) || Date.now(), items: [] }
+      ])
+    );
+    const itemsOf = new Map<string, DemoTradeItem[]>();
+    const unassigned = new Map<string, string[]>();
+    for (const row of stickerRows) {
+      if (!row.swapped || owned.has(row.sticker_id)) continue;
+      const tradeId = row.trade_id ?? null;
+      if (tradeId && byId.has(tradeId)) {
+        const list = itemsOf.get(tradeId) ?? [];
+        list.push({ id: newId('item'), stickerId: row.sticker_id, status: 'pending' });
+        itemsOf.set(tradeId, list);
+      } else {
+        const list = unassigned.get(row.album_id) ?? [];
+        list.push(row.sticker_id);
+        unassigned.set(row.album_id, list);
+      }
+    }
+    const trades: DemoTrade[] = [];
+    const empty: string[] = [];
+    for (const trade of byId.values()) {
+      const items = itemsOf.get(trade.id);
+      if (items) trades.push({ ...trade, items });
+      else empty.push(trade.id);
+    }
+    // Cambios sin cromos pendientes: ya completados o cancelados. Se limpian en segundo plano.
+    if (empty.length > 0) {
+      for (const id of empty) this.dirtyTrades.add(id);
+    }
+
+    // Cromos «Cambiados» sin cambio asignado (datos anteriores a la 006): se adoptan los cambios guardados en
+    // `localStorage` que correspondan a álbumes reales; el resto cae en «Cambio pendiente» de su álbum.
+    if (unassigned.size > 0) {
+      const key = TRADES_KEY + userId;
+      const saved = this.readSavedTrades(userId) ?? [];
+      const taken = new Set<string>();
+      for (const local of saved) {
+        if (!this.catalog.albumById(local.albumId)) continue;
+        const items = local.items
+          .filter((item) => item.status === 'pending')
+          .filter((item) => unassigned.get(local.albumId)?.includes(item.stickerId) && !taken.has(item.stickerId))
+          .map((item) => ({ id: newId('item'), stickerId: item.stickerId, status: 'pending' as const }));
+        if (items.length === 0) continue;
+        for (const item of items) taken.add(item.stickerId);
+        const adopted = { ...local, id: uuid(), items };
+        trades.push(adopted);
+        this.markTradeDirty(adopted.id);
+        for (const item of items) this.dirtyStickers.add(item.stickerId);
+      }
+      for (const [albumId, ids] of unassigned) {
+        const orphans = ids.filter((id) => !taken.has(id));
+        if (orphans.length === 0) continue;
+        const restored: DemoTrade = {
+          id: uuid(),
+          albumId,
+          name: 'Cambio pendiente',
+          color: TRADE_COLORS[0],
+          createdAt: Date.now(),
+          items: orphans.map((stickerId) => ({ id: newId('item'), stickerId, status: 'pending' as const }))
+        };
+        trades.push(restored);
+        this.markTradeDirty(restored.id);
+        for (const id of orphans) this.dirtyStickers.add(id);
+      }
+      this.migratedKey = key;
+    } else {
+      // Nada que migrar: la copia local ya no hace falta.
+      this.clearSavedTrades(userId);
+    }
+    return trades;
+  }
+
+  /** Sin migración 006: se agrupan en «Cambio pendiente» o en los cambios guardados en local. */
+  private legacyTrades(userId: string, stickerRows: readonly UserStickerRow[], owned: ReadonlySet<string>): DemoTrade[] {
+    const swappedByAlbum = new Map<string, string[]>();
+    for (const row of stickerRows) {
+      if (!row.swapped || row.owned) continue;
+      const list = swappedByAlbum.get(row.album_id) ?? [];
+      list.push(row.sticker_id);
+      swappedByAlbum.set(row.album_id, list);
+    }
+    return this.reconcileTrades(userId, owned, swappedByAlbum);
   }
 
   /**
@@ -322,37 +483,132 @@ export class DemoCollectionStore {
     }
   }
 
+  private clearSavedTrades(userId: string): void {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(TRADES_KEY + userId);
+    } catch {
+      // Sin almacenamiento disponible: nada que limpiar.
+    }
+  }
+
+  /** Muestra un aviso discreto durante unos segundos. */
+  private notify(message: string): void {
+    this.noticeState.set(message);
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.noticeState.set(null), 7000);
+  }
+
+  dismissNotice(): void {
+    clearTimeout(this.noticeTimer);
+    this.noticeState.set(null);
+  }
+
   /** Escrituras en serie: así dos cambios rápidos nunca llegan al servidor en orden inverso. */
   private enqueue(job: () => Promise<void>): void {
     this.queue = this.queue.then(job).catch(() => undefined);
   }
 
-  /** Guarda el estado actual de un cromo (`owned`, `extras`, `swapped`) con `upsert`. */
+  /** Marca un cromo para guardarlo en el próximo lote. Su cambio (si lo tiene) se guarda con él. */
   private persistSticker(stickerId: string): void {
+    if (!supabase || !this.userId) return;
+    this.dirtyStickers.add(stickerId);
+    const pending = this.pendingBySticker().get(stickerId);
+    if (pending) this.dirtyTrades.add(pending.tradeId);
+    this.scheduleFlush();
+  }
+
+  /** Marca un cambio para crearlo, actualizarlo o borrarlo en el próximo lote. */
+  private markTradeDirty(tradeId: string): void {
+    if (!supabase || !this.userId || this.legacySchema) return;
+    this.dirtyTrades.add(tradeId);
+    this.scheduleFlush();
+  }
+
+  private scheduleFlush(): void {
+    if (!supabase || !this.userId) return;
+    if (this.dirtyStickers.size === 0 && this.dirtyTrades.size === 0) return;
+    clearTimeout(this.flushTimer);
+    this.flushTimer = setTimeout(() => this.enqueue(() => this.flush()), FLUSH_DELAY_MS);
+  }
+
+  /**
+   * Envía el lote: primero los cambios (los cromos los referencian), luego los cromos en bloques de 500 con un
+   * único `upsert`, y al final se borran los cambios que ya no tienen cromos pendientes. La interfaz ya se
+   * actualizó al instante; si algo falla, se vuelve a leer el servidor (revierte) y se avisa.
+   */
+  private async flush(): Promise<void> {
     const client = supabase;
     const user = this.userId;
     if (!client || !user) return;
-    const albumId = this.catalog.albumIdOfSticker(stickerId);
-    if (!albumId) return;
-    this.enqueue(async () => {
-      if (this.userId !== user) return;
-      // Se lee el estado al ejecutar, no al encolar: gana siempre el último valor.
-      const row = {
-        user_id: user,
-        album_id: albumId,
-        sticker_id: stickerId,
-        owned: this.ownedState().has(stickerId),
-        extras: this.extrasState().get(stickerId) ?? 0,
-        swapped: this.pendingBySticker().has(stickerId),
-        updated_at: new Date().toISOString()
-      };
-      try {
-        const { error } = await client.from('user_stickers').upsert(row, { onConflict: 'user_id,sticker_id' });
-        if (error) throw new Error(error.message);
-      } catch {
-        await this.loadUserData(user);
+    const stickerIds = [...this.dirtyStickers];
+    const tradeIds = [...this.dirtyTrades];
+    this.dirtyStickers.clear();
+    this.dirtyTrades.clear();
+    if (stickerIds.length === 0 && tradeIds.length === 0) return;
+
+    // El estado se lee al enviar, no al marcar: gana siempre el último valor.
+    const owned = this.ownedState();
+    const extras = this.extrasState();
+    const pending = this.pendingBySticker();
+    const trades = this.tradeState();
+    const live = !this.legacySchema;
+    const keep: Record<string, unknown>[] = [];
+    const drop: string[] = [];
+    if (live) {
+      for (const id of tradeIds) {
+        const trade = trades.find((t) => t.id === id);
+        if (trade && trade.items.some((item) => item.status === 'pending')) {
+          keep.push({ id: trade.id, user_id: user, album_id: trade.albumId, name: trade.name, color: trade.color });
+        } else {
+          drop.push(id);
+        }
       }
+    }
+    const rows = stickerIds.flatMap((stickerId) => {
+      const albumId = this.catalog.albumIdOfSticker(stickerId);
+      if (!albumId) return [];
+      const trade = pending.get(stickerId);
+      return [
+        {
+          user_id: user,
+          album_id: albumId,
+          sticker_id: stickerId,
+          owned: owned.has(stickerId),
+          extras: extras.get(stickerId) ?? 0,
+          swapped: !!trade,
+          ...(live ? { trade_id: trade?.tradeId ?? null } : {}),
+          updated_at: new Date().toISOString()
+        }
+      ];
     });
+
+    try {
+      if (keep.length > 0) {
+        const { error } = await client.from('user_trades').upsert(keep, { onConflict: 'id' });
+        if (error) throw new Error(error.message);
+      }
+      for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
+        const { error } = await client
+          .from('user_stickers')
+          .upsert(rows.slice(i, i + WRITE_CHUNK), { onConflict: 'user_id,sticker_id' });
+        if (error) throw new Error(error.message);
+      }
+      if (drop.length > 0) {
+        const { error } = await client.from('user_trades').delete().eq('user_id', user).in('id', drop);
+        if (error) throw new Error(error.message);
+      }
+      if (this.migratedKey && this.dirtyStickers.size === 0) {
+        this.clearSavedTrades(user);
+        this.migratedKey = null;
+      }
+    } catch {
+      if (this.userId !== user) return;
+      this.notify('No se pudieron guardar los últimos cambios. Se ha restaurado el estado guardado.');
+      await this.loadUserData(user, true);
+      // Tras restaurar, lo pendiente de la migración no se reintenta en bucle si el servidor rechaza las escrituras.
+      this.dirtyStickers.clear();
+      this.dirtyTrades.clear();
+    }
   }
 
   /** Guarda la asociación de un álbum (`upsert`) o su retirada (`delete`). Si falla, deshace el cambio local. */
@@ -369,6 +625,7 @@ export class DemoCollectionStore {
         if (error) throw new Error(error.message);
       } catch {
         if (this.userId !== user) return;
+        this.notify('No se pudo guardar el cambio del álbum. Inténtalo de nuevo.');
         this.added.update((current) => {
           const next = new Set(current);
           if (associated) next.delete(albumId);
@@ -406,7 +663,7 @@ export class DemoCollectionStore {
    * distingue con un número). Sin color (o con uno fuera de la paleta) se usa el menos usado; los existentes no cambian.
    */
   createTrade(albumId: string, name: string, color?: string): string {
-    const id = newId('trade');
+    const id = supabase ? uuid() : newId('trade');
     const inAlbum = this.tradeState().filter((trade) => trade.albumId === albumId);
     const taken = new Set(inAlbum.map((trade) => trade.name.toLowerCase()));
     const base = name.trim().slice(0, 40);
@@ -422,6 +679,7 @@ export class DemoCollectionStore {
       ...current,
       { id, albumId, name: unique, color: chosen, createdAt: Date.now(), items: [] }
     ]);
+    this.markTradeDirty(id);
     return id;
   }
 
@@ -463,8 +721,28 @@ export class DemoCollectionStore {
         list.map((current) => (current.id === tradeId ? { ...current, items: [...current.items, ...added] } : current))
       );
       for (const id of accepted) this.persistSticker(id);
+      this.markTradeDirty(tradeId);
     }
     return { marked: accepted.length, skipped: ids.length - accepted.length };
+  }
+
+  /**
+   * Renombra y/o cambia el color de un cambio. El nombre debe ser único en el álbum y el color, de la paleta.
+   * Devuelve `false` si no se aplicó nada.
+   */
+  updateTrade(tradeId: string, changes: { readonly name?: string; readonly color?: string }): boolean {
+    const trade = this.tradeState().find((t) => t.id === tradeId);
+    if (!trade) return false;
+    const name = changes.name === undefined ? trade.name : changes.name.trim().slice(0, 40);
+    const color = changes.color === undefined ? trade.color : (TRADE_COLORS.find((c) => c === changes.color) ?? trade.color);
+    if (!name) return false;
+    const clash = this.tradeState().some(
+      (t) => t.id !== tradeId && t.albumId === trade.albumId && t.name.trim().toLowerCase() === name.toLowerCase()
+    );
+    if (clash || (name === trade.name && color === trade.color)) return false;
+    this.tradeState.update((list) => list.map((t) => (t.id === tradeId ? { ...t, name, color } : t)));
+    this.markTradeDirty(tradeId);
+    return true;
   }
 
   /** Cancela un cambio: libera todos sus cromos pendientes (vuelven a «Me falta»). Los ya recibidos no se tocan. */
@@ -474,7 +752,10 @@ export class DemoCollectionStore {
     const released = trade.items.filter((item) => item.status === 'pending').map((item) => item.stickerId);
     if (released.length === 0) {
       // Un cambio vacío (recién creado) se elimina al cancelarlo; uno con recibidos se conserva como historial.
-      if (trade.items.length === 0) this.tradeState.update((list) => list.filter((current) => current.id !== tradeId));
+      if (trade.items.length === 0) {
+        this.tradeState.update((list) => list.filter((current) => current.id !== tradeId));
+        this.markTradeDirty(tradeId);
+      }
       return 0;
     }
     const keep = trade.items.filter((item) => item.status === 'received');
@@ -484,6 +765,7 @@ export class DemoCollectionStore {
         : list.map((current) => (current.id === tradeId ? { ...current, items: keep } : current))
     );
     for (const id of released) this.persistSticker(id);
+    this.markTradeDirty(tradeId);
     return released.length;
   }
 
@@ -524,6 +806,7 @@ export class DemoCollectionStore {
       })
     );
     if (removedStickerId) this.persistSticker(removedStickerId);
+    this.markTradeDirty(tradeId);
   }
 
   /** «Conseguido» → «Me falta»: retira el cambio pendiente del cromo. No cambia posesión ni repetidos. */
@@ -574,6 +857,7 @@ export class DemoCollectionStore {
       )
     );
     for (const item of received) this.persistSticker(item.stickerId);
+    this.markTradeDirty(tradeId);
     return { completed: received.length, pending: 0 };
   }
 
@@ -641,6 +925,8 @@ export class DemoCollectionStore {
   }
 
   addAlbum(albumId: string): void {
+    // Un visitante no puede asociar álbumes: las pantallas lo llevan al registro antes de llegar aquí.
+    if (supabase && !this.userId) return;
     if (this.added().has(albumId)) return;
     this.added.update((current) => new Set(current).add(albumId));
     this.persistAlbum(albumId, true);

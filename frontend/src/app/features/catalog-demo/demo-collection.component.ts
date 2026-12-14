@@ -110,6 +110,9 @@ interface SectionNode {
               <div class="title-text">
                 <h1 id="collection-heading">{{ currentAlbum.title }}</h1>
                 <p class="subtitle">{{ caption() }}</p>
+                @if (currentAlbum.description) {
+                  <p class="subtitle desc">{{ currentAlbum.description }}</p>
+                }
               </div>
               <div class="menu-wrap">
                 <button
@@ -1444,6 +1447,7 @@ interface SectionNode {
       @media (min-width: 48rem) {
         .q-bar {
           bottom: 1rem;
+          inset-inline-start: calc(6rem + 0.5rem);
         }
 
         .bar-pad {
@@ -1452,6 +1456,12 @@ interface SectionNode {
 
         .to-top.lifted {
           bottom: 5rem;
+        }
+      }
+
+      @media (min-width: 75rem) {
+        .q-bar {
+          inset-inline-start: calc(16rem + 0.5rem);
         }
       }
 
@@ -1619,7 +1629,14 @@ export class DemoCollectionComponent {
     if (!album) return '';
     const label = (list: readonly { id: string; label: string }[], id: string): string =>
       list.find((item) => item.id === id)?.label ?? id;
-    return `${label(demoCategories, album.category)} · ${label(demoCollectionKinds, album.kind)}`;
+    return [
+      label(demoCategories, album.category),
+      label(demoCollectionKinds, album.kind),
+      album.publisher,
+      album.seasonYear
+    ]
+      .filter(Boolean)
+      .join(' · ');
   });
   /** Menú «⋯» de opciones del álbum. */
   readonly menuOpen = signal(false);

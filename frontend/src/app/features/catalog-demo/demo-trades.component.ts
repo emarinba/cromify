@@ -1,6 +1,6 @@
 import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { CatalogStore } from './catalog-store';
-import { DemoCollectionStore, DemoTrade } from './demo-collection-store';
+import { DemoCollectionStore, DemoTrade, TRADE_COLORS } from './demo-collection-store';
 import { DemoSticker } from './demo-stickers';
 
 interface ItemView {
@@ -76,6 +76,9 @@ interface AlbumGroup {
                       Todo recibido (pasar a Lo tengo)
                     </button>
                   }
+                  <button type="button" (click)="startEdit(view.trade)" [attr.aria-expanded]="editingId() === view.trade.id">
+                    Editar
+                  </button>
                   <button
                     type="button"
                     class="remove"
@@ -85,6 +88,34 @@ interface AlbumGroup {
                     {{ view.total === 0 ? 'Eliminar cambio' : 'Cancelar cambio' }}
                   </button>
                 </div>
+                @if (editingId() === view.trade.id) {
+                  <div class="edit">
+                    <label>
+                      <span class="kr-visually-hidden">Nombre del cambio</span>
+                      <input
+                        type="text"
+                        maxlength="40"
+                        [value]="editName()"
+                        (input)="editName.set($any($event.target).value)"
+                      />
+                    </label>
+                    <div class="swatches" role="radiogroup" aria-label="Color del cambio">
+                      @for (color of colors; track color) {
+                        <button
+                          type="button"
+                          role="radio"
+                          class="swatch"
+                          [style.background]="color"
+                          [attr.aria-checked]="editColor() === color"
+                          [attr.aria-label]="'Color ' + color"
+                          (click)="editColor.set(color)"
+                        ></button>
+                      }
+                    </div>
+                    <button type="button" class="primary" (click)="saveEdit(view.trade)">Guardar</button>
+                    <button type="button" (click)="editingId.set(null)">Cancelar</button>
+                  </div>
+                }
                 @if (view.total === 0) {
                   <p class="empty">Todavía no hay cromos en este cambio.</p>
                 }
@@ -272,6 +303,41 @@ interface AlbumGroup {
         white-space: nowrap;
       }
 
+      .edit {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+        margin-block-start: 0.5rem;
+      }
+
+      .edit input {
+        min-height: 2.75rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        border: 1px solid #5f6368;
+        border-radius: 0.5rem;
+      }
+
+      .swatches {
+        display: flex;
+        gap: 0.375rem;
+      }
+
+      .swatch {
+        width: 1.75rem;
+        min-height: 1.75rem;
+        height: 1.75rem;
+        padding: 0;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+      }
+
+      .swatch[aria-checked='true'] {
+        box-shadow: 0 0 0 2px #fff, 0 0 0 4px #202124;
+      }
+
       .actions {
         display: flex;
         flex-wrap: wrap;
@@ -435,6 +501,31 @@ export class DemoTradesComponent {
   protected receiveAll(trade: DemoTrade): void {
     const result = this.store.receiveAll(trade.id);
     this.message.set(`${trade.name}: ${result.completed} ${result.completed === 1 ? 'cromo recibido' : 'cromos recibidos'}.`);
+  }
+
+  protected readonly colors = TRADE_COLORS;
+  protected readonly editingId = signal<string | null>(null);
+  protected readonly editName = signal('');
+  protected readonly editColor = signal('');
+
+  protected startEdit(trade: DemoTrade): void {
+    if (this.editingId() === trade.id) {
+      this.editingId.set(null);
+      return;
+    }
+    this.editName.set(trade.name);
+    this.editColor.set(trade.color);
+    this.editingId.set(trade.id);
+  }
+
+  protected saveEdit(trade: DemoTrade): void {
+    const done = this.store.updateTrade(trade.id, { name: this.editName(), color: this.editColor() });
+    this.message.set(
+      done || (this.editName().trim() === trade.name && this.editColor() === trade.color)
+        ? null
+        : 'Ese nombre ya existe en el álbum o está vacío.'
+    );
+    if (done || !this.message()) this.editingId.set(null);
   }
 
   protected cancel(trade: DemoTrade): void {

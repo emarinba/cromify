@@ -65,6 +65,7 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
       <ul class="stats" aria-label="Métricas del coleccionista">
         <li class="card stat"><strong>{{ albumsActive() }}</strong><span>{{ albumsActive() === 1 ? 'Álbum activo' : 'Álbumes activos' }}</span></li>
         <li class="card stat"><strong>{{ owned() }}</strong><span>{{ owned() === 1 ? 'Cromo conseguido' : 'Cromos conseguidos' }}</span></li>
+        <li class="card stat"><strong>{{ traded() }}</strong><span>{{ traded() === 1 ? 'Cromo en cambio' : 'Cromos en cambio' }}</span></li>
         <li class="card stat"><strong>{{ extras() }}</strong><span>{{ extras() === 1 ? 'Repetido para cambiar' : 'Repetidos para cambiar' }}</span></li>
       </ul>
 
@@ -164,7 +165,7 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
       .opt:hover:not([disabled]) { background: var(--kr-blue-100); }
       .opt.on { background: var(--kr-blue-100); border-color: var(--kr-blue-600); box-shadow: inset 0 -3px 0 var(--kr-orange-500); font-weight: 700; }
       .opt[disabled] { cursor: progress; opacity: 0.7; }
-      .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kr-space-2); margin: var(--kr-space-4) 0 0; padding: 0; list-style: none; }
+      .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--kr-space-2); margin: var(--kr-space-4) 0 0; padding: 0; list-style: none; }
       .stat { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; padding: var(--kr-space-3); text-align: center; }
       .stat strong { font-family: var(--kr-font-display); font-size: 1.5rem; color: var(--kr-blue-700); }
       .stat span { font-size: 0.75rem; color: var(--kr-muted); }
@@ -212,6 +213,8 @@ export class ProfileComponent implements OnDestroy {
   });
   protected readonly albumsActive = computed(() => this.store.addedAlbumIds().size);
   protected readonly owned = computed(() => this.store.ownedIds().size);
+  /** Cromos «Cambiados» pendientes de recibir. */
+  protected readonly traded = computed(() => this.store.obtainedIds().size);
   protected readonly extras = computed(() => {
     let total = 0;
     for (const n of this.store.extras().values()) total += n;

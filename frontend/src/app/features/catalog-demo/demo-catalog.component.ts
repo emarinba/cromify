@@ -104,6 +104,12 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
         </div>
       }
 
+      @if (demoMode) {
+        <p class="demo-note" role="note">
+          Supabase no está configurado: se muestran álbumes de demostración y nada se guarda en el servidor.
+        </p>
+      }
+
       @if (state() === 'loading') {
         <p class="kr-visually-hidden" role="status">Cargando el catálogo</p>
         <div class="grid" aria-hidden="true">
@@ -113,7 +119,7 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
         </div>
       } @else if (state() === 'error') {
         <div class="none" role="alert">
-          <p>No hemos podido cargar el catálogo.</p>
+          <p>No hemos podido cargar el catálogo. Comprueba tu conexión y que la base de datos tenga aplicadas las migraciones 001–006.</p>
           <button type="button" class="kr-btn kr-btn--secondary" (click)="retry()">Reintentar</button>
         </div>
       } @else if (albums().length === 0) {
@@ -148,6 +154,15 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
   `,
   styles: [
     `
+      .demo-note {
+        margin: 0 0 1rem;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        background: #fff7ed;
+        border: 1px solid #fdba74;
+        border-radius: 0.5rem;
+      }
+
       .tools {
         display: grid;
         gap: var(--kr-space-3);
@@ -347,6 +362,11 @@ export class DemoCatalogComponent {
     const term = this.query().trim();
     return term ? `Ningún álbum coincide con «${term}».` : 'Ningún álbum coincide con los filtros.';
   });
+
+  /** `true` si Supabase no está configurado y se sirven álbumes de demostración. */
+  protected get demoMode(): boolean {
+    return this.catalog.source === 'demo';
+  }
 
   protected isAssociated(id: string): boolean {
     return this.auth.isAuthenticated() && this.store.addedAlbumIds().has(id);

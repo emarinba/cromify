@@ -27,6 +27,11 @@ export interface DemoAlbum {
   readonly kind: string;
   /** Portada (3:4). Sin ella se muestra el marcador tonal con el título. */
   readonly coverUrl?: string;
+  /** Editorial (solo álbumes de Supabase). */
+  readonly publisher?: string;
+  /** Año o temporada, p. ej. «2024-25». */
+  readonly seasonYear?: string;
+  readonly description?: string;
 }
 
 export const demoAlbums: readonly DemoAlbum[] = [
