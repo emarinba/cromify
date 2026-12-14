@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { AdministrationShellComponent } from './core/shells/administration-shell.component';
-import { requireAuthGuard, visitorOnlyGuard } from './core/auth/auth.guards';
+import { adminGuard, requireAuthGuard, visitorOnlyGuard } from './core/auth/auth.guards';
 import { AppShellComponent } from './core/shells/app-shell.component';
 import { ZonePlaceholderComponent } from './core/shells/zone-placeholder.component';
 import { AuthComponent } from './features/auth/auth.component';
@@ -48,6 +48,12 @@ export const routes: Routes = [
       { path: 'favoritos', component: FavoritesComponent, canActivate: [requireAuthGuard], title: 'Favoritos · Kromly' },
       { path: 'mi-espacio', pathMatch: 'full', component: MySpaceComponent, canActivate: [requireAuthGuard], title: 'Mi espacio · Kromly' },
       { path: 'mi-espacio/perfil', component: ProfileComponent, canActivate: [requireAuthGuard], title: 'Perfil y ajustes · Kromly' },
+      // Administración: solo admin y superadmin (usuarios y roles añade su propio guard de superadmin).
+      {
+        path: 'admin',
+        canActivate: [adminGuard],
+        loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes)
+      },
       // Consulta pública: visitantes y usuarios.
       { path: 'catalogo', component: DemoCatalogComponent, title: 'Catálogo · Kromly' },
       {

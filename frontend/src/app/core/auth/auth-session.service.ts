@@ -7,6 +7,13 @@ export const SESSION_KEY = 'kromly_session';
 
 export type AuthProvider = 'email' | 'google';
 
+/** Rol de una cuenta (`public.profiles.role`). */
+export type UserRole = 'user' | 'admin' | 'superadmin';
+
+export function parseUserRole(value: unknown): UserRole {
+  return value === 'admin' || value === 'superadmin' ? value : 'user';
+}
+
 export interface AuthUser {
   readonly id: string;
   readonly email: string;
@@ -39,6 +46,10 @@ export class AuthSessionService {
 
   private readonly listeners = new Set<(user: AuthUser | null) => void>();
 
+  private readonly roleState = signal<UserRole>('user');
+  private rolePromise: Promise<void> = Promise.resolve();
+  private roleRequest = 0;
+
   constructor() {
     this.ready = this.client ? this.initSupabase() : Promise.resolve();
   }
@@ -46,6 +57,16 @@ export class AuthSessionService {
   /** Usuario con sesión, o `null` si es visitante. */
   readonly currentUser = this.user.asReadonly();
   readonly isAuthenticated = computed(() => this.user() !== null);
+
+  /** Rol del usuario actual; `'user'` si no hay sesión, no hay fila en `profiles` o aún se está cargando. */
+  readonly role = this.roleState.asReadonly();
+  readonly isAdmin = computed(() => this.roleState() === 'admin' || this.roleState() === 'superadmin');
+  readonly isSuperAdmin = computed(() => this.roleState() === 'superadmin');
+
+  /** Se resuelve (nunca rechaza) cuando el rol de la sesión actual ya está cargado. Los guards de admin lo esperan. */
+  roleResolved(): Promise<void> {
+    return this.rolePromise;
+  }
 
   async loginWithEmail(email: string, password: string): Promise<AuthResult> {
     const invalid = this.validate(email, password, false);
@@ -55,6 +76,7 @@ export class AuthSessionService {
         const { data, error } = await this.client.auth.signInWithPassword({ email: email.trim(), password });
         if (error) return { ok: false, error: this.translateError(error.message) };
         this.setUser(this.mapUser(data.user));
+        await this.rolePromise;
         return { ok: true };
       } catch {
         return { ok: false, error: this.translateError('network') };
@@ -135,6 +157,7 @@ export class AuthSessionService {
     const previousId = this.user()?.id ?? null;
     this.user.set(user);
     if (previousId === (user?.id ?? null)) return;
+    this.rolePromise = this.client ? this.loadRole(user?.id ?? null) : Promise.resolve();
     for (const listener of this.listeners) listener(user);
   }
 
@@ -147,10 +170,37 @@ export class AuthSessionService {
     } catch {
       this.setUser(null);
     }
+    // El estado inicial incluye el rol: los guards no se liberan hasta conocerlo.
+    await this.rolePromise;
     // Sin `await` dentro del callback (recomendación de Supabase para evitar bloqueos).
     client.auth.onAuthStateChange((_event, session) => {
       this.setUser(session ? this.mapUser(session.user) : null);
     });
+  }
+
+  /** Lee `profiles.role` del usuario. Cualquier fallo (sin fila, sin red, RLS) deja el rol en `'user'`. */
+  private async loadRole(userId: string | null): Promise<void> {
+    const request = ++this.roleRequest;
+    const client = this.client;
+    if (!client || !userId) {
+      this.roleState.set('user');
+      return;
+    }
+    // Hasta saber el rol real, nunca se muestra nada de administración.
+    this.roleState.set('user');
+    let role: UserRole = 'user';
+    try {
+      const { data, error } = await client
+        .from('profiles')
+        .select('id, email, full_name, avatar_url, role')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!error && data) role = parseUserRole((data as { role?: unknown }).role);
+    } catch {
+      // Se queda en 'user'.
+    }
+    // Si mientras tanto cambió la sesión, esta respuesta ya no vale.
+    if (request === this.roleRequest) this.roleState.set(role);
   }
 
   private mapUser(user: User): AuthUser {

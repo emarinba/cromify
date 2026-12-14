@@ -1,14 +1,17 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthSessionService } from '../auth/auth-session.service';
 
 interface NavItem {
   readonly path: string;
   readonly label: string;
-  readonly icon: 'collections' | 'catalog' | 'favorites' | 'space';
+  /** Etiqueta corta para barra inferior y carril, donde cabe poco texto. */
+  readonly short?: string;
+  readonly icon: 'collections' | 'catalog' | 'favorites' | 'space' | 'admin';
 }
 
 /**
- * Navegación principal con los mismos cuatro destinos en tres presentaciones:
+ * Navegación principal con los mismos cuatro destinos (más «Administración» para admins) en tres presentaciones:
  * barra inferior (< 768 px), carril de 96 px (768–1199 px) y menú lateral de 256 px (≥ 1200 px).
  */
 @Component({
@@ -22,7 +25,7 @@ interface NavItem {
         <span class="wordmark" aria-hidden="true">Kromly</span>
       </a>
       <ul>
-        @for (item of items; track item.path) {
+        @for (item of items(); track item.path) {
           <li>
             <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
               <span class="icon" aria-hidden="true">
@@ -39,6 +42,10 @@ interface NavItem {
                     @case ('favorites') {
                       <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
                     }
+                    @case ('admin') {
+                      <path d="M12 3 4.5 6v5.5c0 4.4 3 8.1 7.5 9.5 4.5-1.4 7.5-5.1 7.5-9.5V6z" />
+                      <path d="M9 12.2h6M12 9.2v6" />
+                    }
                     @case ('space') {
                       <circle cx="12" cy="12" r="9" />
                       <circle cx="12" cy="10" r="3" />
@@ -47,7 +54,13 @@ interface NavItem {
                   }
                 </svg>
               </span>
-              <span class="label">{{ item.label }}</span>
+              @if (item.short) {
+                <span class="label label-short" aria-hidden="true">{{ item.short }}</span>
+                <span class="kr-visually-hidden label-full">{{ item.label }}</span>
+                <span class="label label-long" aria-hidden="true">{{ item.label }}</span>
+              } @else {
+                <span class="label">{{ item.label }}</span>
+              }
             </a>
           </li>
         }
@@ -119,6 +132,10 @@ interface NavItem {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+
+      .label-long {
+        display: none;
       }
 
       li a.active {
@@ -234,6 +251,14 @@ interface NavItem {
           display: inline;
         }
 
+        .label-short {
+          display: none;
+        }
+
+        .label-long {
+          display: block;
+        }
+
         ul {
           gap: var(--kr-space-1);
         }
@@ -274,10 +299,19 @@ interface NavItem {
   ]
 })
 export class AppNavComponent {
-  protected readonly items: readonly NavItem[] = [
+  private readonly auth = inject(AuthSessionService);
+
+  private readonly baseItems: readonly NavItem[] = [
     { path: '/colecciones', label: 'Colecciones', icon: 'collections' },
     { path: '/catalogo', label: 'Catálogo', icon: 'catalog' },
     { path: '/favoritos', label: 'Favoritos', icon: 'favorites' },
     { path: '/mi-espacio', label: 'Mi espacio', icon: 'space' }
   ];
+
+  /** «Administración» solo existe en el DOM para `admin` y `superadmin`. */
+  protected readonly items = computed<readonly NavItem[]>(() =>
+    this.auth.isAdmin()
+      ? [...this.baseItems, { path: '/admin', label: 'Administración', short: 'Admin', icon: 'admin' }]
+      : this.baseItems
+  );
 }
