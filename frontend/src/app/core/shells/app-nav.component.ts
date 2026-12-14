@@ -199,6 +199,7 @@ interface NavItem {
         line-height: 1.33;
         color: var(--kr-muted);
         text-decoration: none;
+        transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
       }
 
       .icon {
@@ -266,10 +267,54 @@ interface NavItem {
         }
       }
 
+      /* Móvil: la cápsula activa abarca icono y etiqueta. */
       @media (max-width: 47.99rem) {
+        li {
+          min-width: 3.25rem;
+        }
+
+        li a {
+          position: relative;
+          height: calc(100% - 0.5rem);
+          margin-block: 0.25rem;
+          padding-inline: 0.25rem;
+          font-size: 0.6875rem;
+          border-radius: 9999px;
+        }
+
+        .icon {
+          width: 2rem;
+        }
+
+        li a.active {
+          color: #fff;
+          background: #1e3a8a;
+          box-shadow: 0 4px 10px -4px rgba(30, 58, 138, 0.6);
+        }
+
         li a.active .icon {
-          background: var(--brand-primary, #1e3a8a);
-          box-shadow: 2px 2px 0 var(--brand-accent, #f97316);
+          color: #fff;
+          background: none;
+          box-shadow: none;
+        }
+
+        /* Acento naranja bajo la etiqueta. */
+        li a.active::after {
+          content: '';
+          position: absolute;
+          inset-block-end: 0.25rem;
+          inset-inline: 50% auto;
+          width: 1rem;
+          height: 3px;
+          background: #f97316;
+          border-radius: 3px;
+          transform: translateX(-50%);
+        }
+      }
+
+      @media (min-width: 24rem) and (max-width: 47.99rem) {
+        li a {
+          font-size: 0.75rem;
         }
       }
 
@@ -400,11 +445,6 @@ interface NavItem {
           border-radius: 0;
         }
 
-        li a.active {
-          background: var(--kr-blue-100);
-          box-shadow: inset 4px 0 0 var(--kr-orange-500);
-        }
-
         .label--identity {
           font-size: inherit;
         }
@@ -414,14 +454,58 @@ interface NavItem {
           height: 1.75rem;
         }
 
+        li a:focus-visible {
+          outline-offset: 0.125rem;
+        }
+      }
+
+      /* Escritorio (carril y menú): icono con color vivo al estar activo y gesto simpático al pasar el ratón. */
+      @media (min-width: 48rem) {
+        li a.active {
+          color: #1e3a8a;
+          background: rgba(30, 58, 138, 0.08);
+          box-shadow: inset 0 0 0 1px rgba(30, 58, 138, 0.28), inset 4px 0 0 #1e3a8a;
+        }
+
         li a.active .icon {
-          color: var(--kr-blue-600);
+          color: #1e3a8a;
           background: none;
           box-shadow: none;
         }
 
-        li a:focus-visible {
-          outline-offset: 0.125rem;
+        li a.active .icon svg {
+          filter: drop-shadow(1.5px 1.5px 0 #f97316);
+        }
+
+        li a {
+          border-radius: var(--kr-radius-md);
+        }
+      }
+
+      @media (min-width: 48rem) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+        .icon svg,
+        .label {
+          transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 240ms ease;
+        }
+
+        li a:hover:not(.active) {
+          background: rgba(30, 58, 138, 0.06);
+        }
+
+        li a:hover .icon svg {
+          transform: translateY(-1.5px) scale(1.08) rotate(-4deg);
+        }
+      }
+
+      @media (min-width: 75rem) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+        li a:hover .label {
+          transform: translateX(2px);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        li a {
+          transition: none;
         }
       }
     `

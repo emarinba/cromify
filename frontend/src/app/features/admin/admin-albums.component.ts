@@ -106,7 +106,7 @@ const normalize = (text: string): string =>
                     }
                   </span>
                   <span class="info">
-                    <span class="title">{{ album.title }}</span>
+                    <span class="title" [attr.title]="album.title">{{ album.title }}</span>
                     <span class="muted line">{{ meta(album) }}</span>
                     <span class="muted line">{{ album.sectionCount }} {{ album.sectionCount === 1 ? 'sección' : 'secciones' }} · {{ album.stickerCount }} {{ album.stickerCount === 1 ? 'cromo' : 'cromos' }}</span>
                   </span>
@@ -132,8 +132,9 @@ const normalize = (text: string): string =>
       .sel { flex: 1 1 11rem; max-width: 16rem; }
       .sel select { min-height: 2.5rem; }
       .summary { margin: 0; }
-      .list { display: grid; gap: var(--kr-space-2); margin: 0; padding: 0; list-style: none; }
-      .item { display: flex; align-items: center; gap: var(--kr-space-3); padding: var(--kr-space-3) var(--kr-space-4); color: var(--kr-ink); text-decoration: none; cursor: pointer; border: 1px solid var(--kr-line); border-inline-start-width: 5px; border-radius: var(--kr-radius-lg); transition: box-shadow 0.15s, border-color 0.15s, background-color 0.15s; }
+      .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: var(--kr-space-2); margin: 0; padding: 0; list-style: none; }
+      .list > li { min-width: 0; }
+      .item { display: flex; align-items: center; gap: var(--kr-space-2); box-sizing: border-box; width: 100%; min-width: 0; height: 4.5rem; overflow: hidden; padding: var(--kr-space-2) var(--kr-space-3); color: var(--kr-ink); text-decoration: none; cursor: pointer; border: 1px solid var(--kr-line); border-inline-start-width: 5px; border-radius: var(--kr-radius-lg); transition: box-shadow 0.15s, border-color 0.15s, background-color 0.15s; }
       .item--published { background: #f3faf5; border-color: #cfe7d8; border-inline-start-color: #3f9b68; }
       .item--draft { background: #f1f2f5; border-color: #dcdfe6; border-inline-start-color: #a4abbb; }
       .item--draft .title { color: #3c465c; }
@@ -141,14 +142,15 @@ const normalize = (text: string): string =>
       .item--published:hover { background: #e9f6ee; border-color: #3f9b68; }
       .item--draft:hover { background: #e8eaf0; border-color: var(--kr-line-strong); }
       .item:focus-visible { outline: 3px solid var(--kr-blue-600); outline-offset: 2px; }
-      .cover { display: flex; align-items: center; justify-content: center; flex: none; width: 2.75rem; aspect-ratio: 3 / 4; overflow: hidden; font-family: var(--kr-font-display); font-weight: 700; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: 0.375rem; }
+      .cover { display: flex; align-items: center; justify-content: center; flex: none; width: 2.25rem; aspect-ratio: 3 / 4; overflow: hidden; font-family: var(--kr-font-display); font-weight: 700; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: 0.375rem; }
       .cover img { width: 100%; height: 100%; object-fit: cover; }
       .info { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 0.125rem; }
       .title { overflow: hidden; font-family: var(--kr-font-display); font-weight: 600; color: var(--kr-blue-900); text-overflow: ellipsis; white-space: nowrap; }
-      .line { font-size: 0.8125rem; }
+      .line { min-width: 0; overflow: hidden; font-size: 0.75rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+      .item .badge { flex: none; max-width: 5.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .item .badge--published { color: #17744a; background: #dff2e6; border: 1px solid #b9e0c9; }
       .item .badge--draft { color: #4a5468; background: #e4e7ee; border: 1px solid #cfd4df; }
-      .go { flex: none; color: var(--kr-line-strong); }
+      .go { flex: none; width: 1rem; height: 1rem; color: var(--kr-line-strong); }
       @media (min-width: 48rem) {
         .go { display: none; }
         .filters { grid-template-columns: 1fr auto; align-items: center; }
