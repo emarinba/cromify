@@ -32,6 +32,8 @@ const normalize = (t: string): string =>
     .trim();
 
 const MAX_RANGE = 1000;
+/** Cromos por llamada a `classify_sections` (la función responde en pocos segundos por lote). */
+const CHUNK_SIZE = 120;
 
 /** Pestaña «Secciones y cromos»: secciones (`album_sections`) y checklist (`stickers`) editables. */
 @Component({
@@ -67,7 +69,7 @@ const MAX_RANGE = 1000;
           <input #sectionName aria-label="Nueva sección" placeholder="Nombre de la sección (p. ej. Athletic Club)" maxlength="120" />
           <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">+ Añadir sección</button>
           <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [disabled]="aiBusy() || stickers().length === 0" (click)="detectSections()">
-            {{ aiBusy() ? 'Analizando con IA…' : 'Detectar y asignar secciones con IA' }}
+            {{ aiBusy() ? aiProgress() || 'Analizando con IA…' : 'Detectar y asignar secciones con IA' }}
           </button>
         </form>
         <p class="muted">
@@ -359,6 +361,7 @@ export class AdminAlbumStructureComponent implements OnInit {
   protected readonly bulkNew = signal('');
   protected readonly bulkVariant = signal('__pick');
   protected readonly aiBusy = signal(false);
+  protected readonly aiProgress = signal('');
   protected readonly aiPreview = signal<AiPreview | null>(null);
   private lastPicked: string | null = null;
   protected readonly target = signal<string | null>(null);
@@ -766,22 +769,53 @@ export class AdminAlbumStructureComponent implements OnInit {
 
   /* ---- IA: detectar secciones ---- */
 
-  /** Clasifica los cromos sin sección (o todos, si ya tienen) con la Edge Function y muestra la propuesta. */
+  /**
+   * Clasifica los cromos sin sección (o todos) en lotes de 120 para no superar el límite de tiempo de la función.
+   * Cada lote recibe las secciones ya detectadas para reutilizar nombres. Si un lote falla se conserva lo obtenido.
+   */
   protected async detectSections(): Promise<void> {
     const pending = this.stickers().filter((s) => this.isUnsectioned(s));
     const list = pending.length > 0 ? pending : this.stickers();
+    const batches = Math.ceil(list.length / CHUNK_SIZE);
+    const sections: string[] = [];
+    const known = new Set<string>();
+    const assignments: AiPreview['assignments'][number][] = [];
+    let unassigned = 0;
+    let failure = '';
+
     this.aiBusy.set(true);
     this.aiPreview.set(null);
     this.message.set('');
-    const r = await this.data.callAlbumFunction<AiPreview>({
-      action: 'classify_sections',
-      albumTitle: this.albumTitle(),
-      stickers: list.map((s) => ({ id: s.id, code: s.code, name: s.name }))
-    });
+    for (let b = 0; b < batches; b++) {
+      this.aiProgress.set(`Clasificando cromos con IA (lote ${b + 1}/${batches})…`);
+      const chunk = list.slice(b * CHUNK_SIZE, (b + 1) * CHUNK_SIZE);
+      const r = await this.data.callAlbumFunction<AiPreview>({
+        action: 'classify_sections',
+        albumTitle: this.albumTitle(),
+        existingSections: [...new Set([...this.sections().map((s) => s.title), ...sections])],
+        stickers: chunk.map((s) => ({ id: s.id, code: s.code, name: s.name }))
+      });
+      if (!r.ok) {
+        failure = `El lote ${b + 1} de ${batches} falló: ${r.error}`;
+        break;
+      }
+      for (const t of r.value.sections ?? []) {
+        if (!known.has(normalize(t))) {
+          known.add(normalize(t));
+          sections.push(t);
+        }
+      }
+      assignments.push(...(r.value.assignments ?? []));
+      unassigned += r.value.unassigned ?? 0;
+    }
     this.aiBusy.set(false);
-    if (!r.ok) return this.fail(r.error);
-    if (!r.value.assignments || r.value.assignments.length === 0) return this.fail('La IA no pudo deducir secciones con los nombres disponibles. Asígnalas a mano con la selección masiva.');
-    this.aiPreview.set(r.value);
+    this.aiProgress.set('');
+
+    if (assignments.length === 0) {
+      return this.fail(failure || 'La IA no pudo deducir secciones con los nombres disponibles. Asígnalas a mano con la selección masiva.');
+    }
+    this.aiPreview.set({ sections, assignments, unassigned });
+    if (failure) this.fail(`${failure}. Se conserva la propuesta de los lotes anteriores (${assignments.length} cromos): puedes aplicarla y volver a pulsar el botón para clasificar el resto.`);
   }
 
   protected async applyAi(): Promise<void> {

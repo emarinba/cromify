@@ -1516,9 +1516,10 @@ async function continueImages(admin: SupabaseClient, body: Record<string, unknow
 // ---------------------------------------------------------------------
 // Acción: classify_sections
 // ---------------------------------------------------------------------
-const CLASSIFY_SPLIT_OVER = 350;
-const CLASSIFY_CHUNK = 300;
-const CLASSIFY_TIMEOUT_MS = 45_000;
+/** Sub-lote interno máximo y timeout por llamada: cada petición HTTP debe responder en < 35 s (límite de la plataforma: 150 s). */
+const CLASSIFY_CHUNK = 150;
+const CLASSIFY_TIMEOUT_MS = 30_000;
+const MAX_EXISTING_SECTIONS = 150;
 
 const CLASSIFY_SCHEMA = {
   type: 'OBJECT',
@@ -1550,7 +1551,7 @@ interface ClassifyItem {
 }
 
 /** Una llamada a Gemini (sin búsqueda) para un trozo de la lista `code | name`. */
-async function classifyChunk(geminiKey: string, albumTitle: string, items: readonly ClassifyItem[]): Promise<{ sections: { title: string; codes: string[] }[]; variants: { variant: string; codes: string[] }[] }> {
+async function classifyChunk(geminiKey: string, albumTitle: string, items: readonly ClassifyItem[], existing: readonly string[]): Promise<{ sections: { title: string; codes: string[] }[]; variants: { variant: string; codes: string[] }[] }> {
   const list = items.map((i) => `${i.code} | ${i.name}`).join('\n');
   const r = await callGeminiWithRetry(
     GEMINI_STRUCTURE_MODEL,
@@ -1560,7 +1561,8 @@ async function classifyChunk(geminiKey: string, albumTitle: string, items: reado
           role: 'user',
           parts: [
             {
-              text: `Colección: "${albumTitle}". Lista de cromos (código | nombre):
+              text: `Colección: "${albumTitle}".${existing.length > 0 ? `\nSecciones ya detectadas (REUTILIZA exactamente estos nombres cuando el cromo les corresponda; crea una nueva solo si no encaja en ninguna): ${existing.join('; ')}.` : ''}
+Lista de cromos (código | nombre):
 ${list}
 
 Agrupa los cromos por SECCIÓN real de la colección (club o equipo, selección, serie o categoría especial como "Ídolos" o "Balón de Oro", etc.) usando los nombres y tu conocimiento de la colección. Devuelve JSON:
@@ -1584,7 +1586,7 @@ Reglas: usa únicamente códigos de la lista; cada código en una sola sección;
       }
     },
     geminiKey,
-    1,
+    0, // sin reintentos: un 429 se devuelve enseguida y el cliente conserva lo ya clasificado
     CLASSIFY_TIMEOUT_MS
   );
   if (r.finishReason === 'MAX_TOKENS') throw new HttpError(422, 'CLASSIFY_TOO_LARGE', 'La respuesta de la IA fue demasiado larga. Inténtalo con menos cromos.');
@@ -1614,24 +1616,32 @@ async function classifySections(geminiKey: string, body: Record<string, unknown>
     .filter((s) => s.code !== '');
   if (items.length === 0) throw new HttpError(400, 'BAD_REQUEST', 'No hay cromos que clasificar.');
 
-  // Más de 350 cromos → trozos iguales de ~300 en paralelo (salida corta y respuesta rápida).
-  const nChunks = items.length > CLASSIFY_SPLIT_OVER ? Math.max(2, Math.ceil(items.length / CLASSIFY_CHUNK)) : 1;
+  const existing = (Array.isArray(body['existingSections']) ? (body['existingSections'] as unknown[]) : [])
+    .map((t) => str(t, 160))
+    .filter((t) => t !== '')
+    .slice(0, MAX_EXISTING_SECTIONS);
+
+  // Trozos iguales de como máximo 150 cromos, en paralelo (salida corta y respuesta rápida).
+  const nChunks = Math.max(1, Math.ceil(items.length / CLASSIFY_CHUNK));
   const size = Math.ceil(items.length / nChunks);
   const chunks = Array.from({ length: nChunks }, (_v, i) => items.slice(i * size, (i + 1) * size)).filter((c) => c.length > 0);
-  const results = await Promise.all(chunks.map((c) => classifyChunk(geminiKey, albumTitle, c)));
+  const results = await Promise.all(chunks.map((c) => classifyChunk(geminiKey, albumTitle, c, existing)));
 
   const byCode = new Map(items.map((i) => [i.code, i]));
   const sectionOf = new Map<string, string>();
   const variantOf = new Map<string, string>();
   const titles: string[] = [];
-  const canonical = new Map<string, string>();
+  // Los nombres ya existentes tienen prioridad como forma canónica (coherencia entre lotes).
+  const canonical = new Map<string, string>(existing.map((t) => [normKey(t), t] as const));
+  const listed = new Set<string>();
   for (const res of results) {
     for (const g of res.sections) {
       if (!g.title) continue;
       const key = normKey(g.title);
-      if (!canonical.has(key)) {
-        canonical.set(key, g.title);
-        titles.push(g.title);
+      if (!canonical.has(key)) canonical.set(key, g.title);
+      if (!listed.has(key)) {
+        listed.add(key);
+        titles.push(canonical.get(key) as string);
       }
       for (const code of g.codes) if (byCode.has(code) && !sectionOf.has(code)) sectionOf.set(code, canonical.get(key) as string);
     }
