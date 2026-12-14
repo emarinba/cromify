@@ -18,8 +18,15 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 // ---------------------------------------------------------------------
 // Constantes
 // ---------------------------------------------------------------------
-const GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+/** Investigación con búsqueda web (grounding): solo cuando hace falta. */
+const GEMINI_RESEARCH_MODEL = 'gemini-3-flash-preview';
+/** Estructurado JSON y fallback sin búsqueda: no necesita grounding y tiene más cuota gratuita. */
+const GEMINI_STRUCTURE_MODEL = 'gemini-2.5-flash-lite';
+const geminiUrl = (model: string): string => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+const RETRY_DEFAULT_WAIT_MS = 18_000;
+const RETRY_MAX_WAIT_MS = 25_000;
+/** Si las fuentes del administrador aportan al menos este texto, se omite la investigación con grounding. */
+const MIN_REFERENCE_CHARS_TO_SKIP_RESEARCH = 3_000;
 const BUCKET = 'album-assets';
 
 /** Presupuesto de pared de toda la invocación (el límite de Supabase ronda los 150 s en plan gratuito). */
@@ -417,32 +424,60 @@ async function fetchReferencePage(url: string): Promise<ReferencePage | null> {
 // ---------------------------------------------------------------------
 // Gemini
 // ---------------------------------------------------------------------
-async function callGemini(apiKey: string, body: unknown, timeoutMs: number): Promise<{ text: string; finishReason: string }> {
-  let res: Response;
-  try {
-    res = await fetch(GEMINI_URL, {
-      method: 'POST',
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body)
-    });
-  } catch {
-    throw new HttpError(504, 'GEMINI_TIMEOUT', 'Gemini tardó demasiado en responder. Inténtalo de nuevo o añade URLs de referencia más concretas.');
-  }
-  if (!res.ok) {
-    const detail = (await res.text()).slice(0, 400);
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Segundos de `Retry-After` (solo formato numérico) → ms, con tope; si falta, el valor por defecto. */
+function retryWaitMs(res: Response): number {
+  const secs = Number(res.headers.get('retry-after'));
+  const ms = Number.isFinite(secs) && secs > 0 ? secs * 1000 : RETRY_DEFAULT_WAIT_MS;
+  return Math.min(ms, RETRY_MAX_WAIT_MS);
+}
+
+/**
+ * Llama a Gemini; ante 429 espera (~18 s o `Retry-After`, máx. 25 s) y reintenta hasta `maxRetries` veces.
+ * Un 429 por cuota DIARIA (PerDay) no se reintenta: esperar segundos no lo arregla.
+ * Tras agotar reintentos lanza HttpError 429 `GEMINI_RATE_LIMIT`.
+ */
+async function callGeminiWithRetry(
+  model: string,
+  body: unknown,
+  apiKey: string,
+  maxRetries = 2,
+  timeoutMs = STRUCTURE_TIMEOUT_MS
+): Promise<{ text: string; finishReason: string }> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(geminiUrl(model), {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body)
+      });
+    } catch {
+      throw new HttpError(504, 'GEMINI_TIMEOUT', 'Gemini tardó demasiado en responder. Inténtalo de nuevo o añade URLs de referencia más concretas.');
+    }
+    if (res.ok) {
+      const data = (await res.json()) as {
+        candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+      };
+      const cand = data.candidates?.[0];
+      return { text: (cand?.content?.parts ?? []).map((p) => p.text ?? '').join(''), finishReason: cand?.finishReason ?? '' };
+    }
+    const detail = (await res.text()).slice(0, 600);
     if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail)) {
       throw new HttpError(503, 'INVALID_GEMINI_KEY', 'La GEMINI_API_KEY configurada no es válida.');
     }
-    if (res.status === 429) throw new HttpError(429, 'GEMINI_RATE_LIMIT', 'Se ha superado la cuota de Gemini. Espera un momento y reintenta.');
+    if (res.status === 429) {
+      const daily = /PerDay/i.test(detail);
+      if (!daily && attempt < maxRetries) {
+        await sleep(retryWaitMs(res));
+        continue;
+      }
+      throw new HttpError(429, 'GEMINI_RATE_LIMIT', 'Se ha superado la cuota de Gemini. Espera un minuto y reintenta (o mañana si es la cuota diaria).');
+    }
     throw new HttpError(502, 'GEMINI_ERROR', `Gemini devolvió un error (${res.status}).`);
   }
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-  };
-  const cand = data.candidates?.[0];
-  const text = (cand?.content?.parts ?? []).map((p) => p.text ?? '').join('');
-  return { text, finishReason: cand?.finishReason ?? '' };
 }
 
 const EXTRACTION_SCHEMA = {
@@ -513,7 +548,8 @@ function buildStructurePrompt(input: GenerateInput, research: string): string {
 
 Reglas estrictas:
 - No añadas cromos que no aparezcan en la investigación. Si no hay checklist, devuelve sections vacío y explica el motivo en "notes".
-- "sections": en orden de álbum; cada sección con todos sus cromos. Cada cromo: c = código oficial único (texto), n = nombre, v = variante (por defecto "normal"), u = URLs directas de imagen que aparezcan en la investigación (vacío si no hay).
+- "sections": en orden de álbum; cada sección con todos sus cromos. Cada cromo: c = código oficial único (texto), n = nombre, v = variante, u = URLs directas de imagen que aparezcan literalmente en la investigación.
+- SALIDA COMPACTA (importante): OMITE los campos vacíos o redundantes. No incluyas "v" si es "normal"; no incluyas "u" si no hay URLs reales; no incluyas "publisher", "seasonYear", "description", "coverCandidateUrls" ni "notes" si no tienes valor. Nunca escribas "u": [] ni cadenas vacías. No repitas el nombre de la sección dentro de cada cromo.
 - "category" ∈ ${CATEGORIES.join(', ')}; "kind" ∈ ${KINDS.join(', ')}.
 - "seasonYear" en formato "2024-25" o "2024".
 - "coverCandidateUrls": URLs directas de portada si aparecen.
@@ -631,44 +667,101 @@ async function generate(admin: SupabaseClient, geminiKey: string, serperKey: str
   ]);
   const pages = pageResults.filter((p): p is ReferencePage => p !== null);
 
-  // 2. Investigación con grounding de Google Search (no admite JSON estructurado en la misma llamada).
-  const research = await callGemini(
-    geminiKey,
-    {
-      contents: [{ role: 'user', parts: [{ text: buildResearchPrompt(input, serperDigest(serperData), pages) }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 32_768, thinkingConfig: { thinkingBudget: 1024 } }
-    },
-    RESEARCH_TIMEOUT_MS
-  );
-  if (research.text.trim().length < 40) {
-    throw new HttpError(422, 'NO_CHECKLIST_FOUND', 'No se encontró información suficiente sobre esa colección. Prueba con un nombre más concreto o aporta URLs de referencia.');
-  }
+  const warnings: string[] = [];
+  const serperText = serperDigest(serperData);
+  const pageChars = pages.reduce((n, p) => n + p.text.length, 0);
 
-  // 3. Estructuración a JSON con esquema.
-  const structured = await callGemini(
-    geminiKey,
-    {
-      contents: [{ role: 'user', parts: [{ text: buildStructurePrompt(input, research.text) }] }],
-      generationConfig: {
-        temperature: 0,
-        maxOutputTokens: 65_535,
-        responseMimeType: 'application/json',
-        responseSchema: EXTRACTION_SCHEMA,
-        thinkingConfig: { thinkingBudget: 0 }
+  // 2. Investigación. Con grounding de Google Search (gemini-3-flash-preview) solo si hace falta:
+  //    si el administrador ya aportó fuentes con checklist suficiente se ahorra esa cuota.
+  //    Si el grounding agota la cuota (429), se cae a Serper + gemini-2.5-flash-lite sin búsqueda.
+  const research = async (): Promise<string> => {
+    try {
+      const r = await callGeminiWithRetry(
+        GEMINI_RESEARCH_MODEL,
+        {
+          contents: [{ role: 'user', parts: [{ text: buildResearchPrompt(input, serperText, pages) }] }],
+          tools: [{ google_search: {} }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 32_768 }
+        },
+        geminiKey,
+        2,
+        RESEARCH_TIMEOUT_MS
+      );
+      return r.text;
+    } catch (e) {
+      if (!(e instanceof HttpError) || e.code !== 'GEMINI_RATE_LIMIT') throw e;
+      warnings.push('Cuota de búsqueda directa de Gemini alcanzada; se usó Serper + Gemini Lite.');
+      let extra = serperText;
+      if (serperKey) {
+        const more = serperDigest(await serperSearch(serperKey, 'search', `${input.query} checklist oficial lista completa de cromos`));
+        extra = [serperText, more].filter(Boolean).join('\n');
+      } else {
+        warnings.push('No hay SERPER_API_KEY: el fallback solo usa el conocimiento del modelo y la checklist puede estar incompleta.');
       }
-    },
-    STRUCTURE_TIMEOUT_MS
-  );
-  if (structured.finishReason === 'MAX_TOKENS') {
-    throw new HttpError(422, 'STRUCTURING_FAILED', 'La colección es demasiado grande para generarla de una vez. Usa el modo alternativo CSV / JSON o divide la colección.');
+      const r = await callGeminiWithRetry(
+        GEMINI_STRUCTURE_MODEL,
+        {
+          contents: [{ role: 'user', parts: [{ text: buildResearchPrompt(input, extra, pages).replace('Investiga en la web (usa la búsqueda) la colección', 'Usa los resultados de búsqueda aportados y tu conocimiento para describir la colección') }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 32_768, thinkingConfig: { thinkingBudget: 0 } }
+        },
+        geminiKey,
+        2,
+        RESEARCH_TIMEOUT_MS
+      );
+      return r.text;
+    }
+  };
+
+  // 3. Estructuración a JSON con esquema (modelo lite: sin búsqueda, más cuota).
+  const structure = async (researchText: string): Promise<Extracted> => {
+    const r = await callGeminiWithRetry(
+      GEMINI_STRUCTURE_MODEL,
+      {
+        contents: [{ role: 'user', parts: [{ text: buildStructurePrompt(input, researchText) }] }],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 65_535,
+          responseMimeType: 'application/json',
+          responseSchema: EXTRACTION_SCHEMA,
+          thinkingConfig: { thinkingBudget: 0 }
+        }
+      },
+      geminiKey,
+      2,
+      STRUCTURE_TIMEOUT_MS
+    );
+    if (r.finishReason === 'MAX_TOKENS') {
+      throw new HttpError(422, 'STRUCTURING_FAILED', 'La colección es demasiado grande para generarla de una vez. Usa el modo alternativo CSV / JSON o divide la colección.');
+    }
+    return parseExtraction(r.text, input);
+  };
+
+  const skipResearch = pageChars >= MIN_REFERENCE_CHARS_TO_SKIP_RESEARCH;
+  let researchText: string;
+  if (skipResearch) {
+    // Fuentes del administrador (y Serper) como contexto directo, sin llamada con grounding.
+    researchText = [
+      ...pages.map((p) => `### Fuente: ${p.url}\n${p.text}`),
+      serperText && `### Resultados de búsqueda\n${serperText}`
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  } else {
+    researchText = await research();
+    if (researchText.trim().length < 40) {
+      throw new HttpError(422, 'NO_CHECKLIST_FOUND', 'No se encontró información suficiente sobre esa colección. Prueba con un nombre más concreto o aporta URLs de referencia.');
+    }
   }
-  const extracted = parseExtraction(structured.text, input);
+  let extracted = await structure(researchText);
+  if (extracted.stickers.length === 0 && skipResearch) {
+    // Las fuentes aportadas no traían checklist utilizable: se investiga en la web y se reintenta una vez.
+    researchText = await research();
+    extracted = await structure(researchText);
+  }
   if (extracted.stickers.length === 0) {
     throw new HttpError(422, 'NO_CHECKLIST_FOUND', extracted.notes || 'No se pudo obtener la lista de cromos de esa colección. Aporta URLs de referencia con la checklist.');
   }
 
-  const warnings: string[] = [];
   if (extracted.notes) warnings.push(extracted.notes);
   if (pages.length < input.referenceUrls.length) warnings.push('Alguna URL de referencia no se pudo leer.');
 
