@@ -26,7 +26,7 @@ import {
   sectionPath,
   stickerIdsInSubtree
 } from './demo-stickers';
-import { DemoCollectionStore, StickerPending } from './demo-collection-store';
+import { DemoCollectionStore, StickerPending, TRADE_COLORS } from './demo-collection-store';
 import { DemoFavoritesStore } from './demo-favorites-store';
 import { getDemoAlbumPages } from './demo-album-pages';
 import { DemoAlbumBookComponent } from './demo-album-book.component';
@@ -35,6 +35,20 @@ import { DemoListExportModalComponent, ExportList } from './demo-list-export-mod
 import { CoverComponent } from '../../shared/ui/cover/cover.component';
 
 const NEW_TRADE = '__new';
+
+/** Nombres de los colores de la paleta, para las etiquetas accesibles. */
+const COLOR_NAMES: Readonly<Record<string, string>> = {
+  '#F97316': 'naranja',
+  '#2563EB': 'azul',
+  '#7C3AED': 'morado',
+  '#DB2777': 'rosa',
+  '#0D9488': 'turquesa',
+  '#D97706': 'ámbar',
+  '#4F46E5': 'índigo'
+};
+
+/** `status` = Marcado rápido (Lo tengo / Me falta). `trade` = Marcar cambios (Cambiado, con nombre y color). */
+type QuickKind = 'status' | 'trade';
 
 type ViewKey = 'all' | 'missing' | 'owned' | 'duplicates' | 'obtained';
 /** Estados excluyentes: me falta, lo tengo, conseguido (por cambio, pendiente de recibir). */
@@ -81,7 +95,7 @@ interface SectionNode {
     DemoListExportModalComponent
   ],
   template: `
-    <section aria-labelledby="collection-heading">
+    <section aria-labelledby="collection-heading" [class.bar-pad]="quickOpen() && isEditable()">
       @if (album(); as currentAlbum) {
         <a class="back-link" routerLink="/catalogo">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
@@ -114,8 +128,11 @@ interface SectionNode {
                       {{ isFavorite() ? 'Quitar de favoritos' : 'Añadir a favoritos' }}
                     </button>
                     @if (isEditable()) {
-                      <button type="button" role="menuitem" (click)="quickOpen.set(!quickOpen()); menuOpen.set(false)">
-                        {{ quickOpen() ? 'Cerrar marcado rápido' : 'Marcado rápido' }}
+                      <button type="button" role="menuitem" (click)="openQuick('status')">
+                        {{ quickOpen() && quickKind() === 'status' ? 'Cerrar marcado rápido' : 'Marcado rápido' }}
+                      </button>
+                      <button type="button" role="menuitem" (click)="openQuick('trade')">
+                        {{ quickOpen() && quickKind() === 'trade' ? 'Cerrar marcar cambios' : 'Marcar cambios' }}
                       </button>
                       <button type="button" role="menuitem" class="danger" (click)="store.removeAlbum(currentAlbum.id); menuOpen.set(false)">
                         Quitar de mis colecciones
@@ -174,8 +191,75 @@ interface SectionNode {
 
         @if (quickOpen() && isEditable()) {
           <section class="quick" aria-labelledby="quick-heading">
-            <h3 id="quick-heading">Marcado rápido</h3>
-            <p class="note">Toca los números de los cromos y aplica la acción a toda la selección. Los cromos conseguidos no se modifican.</p>
+            <h3 id="quick-heading">{{ quickKind() === 'trade' ? 'Marcar cambios' : 'Marcado rápido' }}</h3>
+            @if (quickKind() === 'trade') {
+              <p class="note">
+                Elige el cambio, toca los cromos que te faltan y márcalos como «Cambiado». Los que ya tienes o están en otro cambio no se pueden elegir.
+              </p>
+              <div class="t-pick" role="group" aria-label="Cambio donde marcar los cromos">
+                <div class="t-chips">
+                  @for (trade of albumTrades(); track trade.id) {
+                    <button
+                      type="button"
+                      class="t-chip"
+                      [style.--trade]="trade.color"
+                      [attr.aria-pressed]="effectiveTargetId() === trade.id"
+                      (click)="targetTradeId.set(trade.id)"
+                    >
+                      <i aria-hidden="true"></i>
+                      <span>{{ trade.name }}</span>
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="t-chip t-new"
+                    [attr.aria-pressed]="effectiveTargetId() === newTradeValue"
+                    (click)="targetTradeId.set(newTradeValue)"
+                  >
+                    + Nuevo cambio
+                  </button>
+                </div>
+                @if (effectiveTargetId() === newTradeValue) {
+                  <div class="t-form">
+                    <label class="t-name">
+                      <span class="kr-visually-hidden">Nombre del cambio</span>
+                      <input
+                        type="text"
+                        maxlength="40"
+                        autocomplete="off"
+                        placeholder="Nombre (p. ej. Carlos)"
+                        [value]="newTradeName()"
+                        (input)="newTradeName.set($any($event.target).value)"
+                      />
+                    </label>
+                    <div class="t-colors" role="radiogroup" aria-label="Color del cambio">
+                      @for (color of tradeColors; track color) {
+                        <button
+                          type="button"
+                          role="radio"
+                          class="swatch"
+                          [style.--c]="color"
+                          [attr.aria-checked]="effectiveNewColor() === color"
+                          [attr.aria-label]="'Color ' + colorName(color)"
+                          (click)="newTradeColor.set(color)"
+                        ></button>
+                      }
+                    </div>
+                  </div>
+                  @if (typedExisting(); as existing) {
+                    <p class="note t-hint">Ya existe «{{ existing.name }}»: los cromos se añadirán a ese cambio.</p>
+                  }
+                }
+              </div>
+            } @else {
+              <p class="note">Toca los números de los cromos y aplica la acción a toda la selección. Los cromos cambiados no se modifican.</p>
+            }
+            <div class="q-tools">
+              <button type="button" class="mini" [attr.aria-pressed]="rangeMode()" (click)="toggleRange()">Rango</button>
+              <span class="q-tip">
+                {{ rangeMode() ? 'Toca el primer y el último cromo del tramo.' : 'Activa «Rango» para elegir un tramo de una vez.' }}
+              </span>
+            </div>
             @for (group of quickGroups(); track group.id) {
               <div class="q-group" [style.--depth]="group.depth">
                 <div class="q-head">
@@ -191,9 +275,9 @@ interface SectionNode {
                       class="qchip"
                       [attr.data-state]="stateOf(sticker.id)"
                       [attr.aria-pressed]="selected().has(sticker.id)"
-                      [disabled]="!isEditable() || stateOf(sticker.id) === 'obtained'"
+                      [disabled]="chipDisabled(sticker.id)"
                       [attr.aria-label]="(sticker.visibleCode ?? sticker.title) + ': ' + stateName(sticker.id)"
-                      (click)="toggleSelected(sticker.id)"
+                      (click)="toggleSelected(sticker.id, $event)"
                     >
                       {{ sticker.visibleCode ?? sticker.title }}
                     </button>
@@ -201,18 +285,28 @@ interface SectionNode {
                 </div>
               </div>
             }
-            <div class="q-bar" role="group" aria-label="Acciones sobre la selección">
-              <p class="q-count" role="status" aria-live="polite">
-                {{ selected().size }} {{ selected().size === 1 ? 'seleccionado' : 'seleccionados' }}
-              </p>
-              <button type="button" class="mini primary" [disabled]="!isEditable() || selected().size === 0" (click)="applyQuick('have')">Lo tengo</button>
-              <button type="button" class="mini danger" [disabled]="!isEditable() || selected().size === 0" (click)="applyQuick('missing')">Me falta</button>
-              <button type="button" class="mini" [disabled]="selected().size === 0" (click)="selected.set(emptySet)">Limpiar</button>
-              <button type="button" class="mini" (click)="quickOpen.set(false)">Cerrar</button>
-            </div>
             @if (quickMessage(); as text) {
               <p class="msg-ok" role="status">{{ text }}</p>
             }
+            <div class="q-bar" role="group" aria-label="Acciones sobre la selección">
+              <p class="q-count" role="status" aria-live="polite">
+                <strong>{{ selected().size }}</strong>
+                <span class="q-count-text">{{ selected().size === 1 ? 'seleccionado' : 'seleccionados' }}</span>
+              </p>
+              @if (quickKind() === 'trade') {
+                <button type="button" class="mini primary swapbtn" [disabled]="selected().size === 0" (click)="applyTrade()">
+                  <span class="bdot" [style.background]="barTradeColor()" aria-hidden="true"></span>
+                  <span class="blabel">Marcar cambiado</span>
+                </button>
+              } @else {
+                <button type="button" class="mini primary" [disabled]="selected().size === 0" (click)="applyQuick('have')">Lo tengo</button>
+                <button type="button" class="mini danger" [disabled]="selected().size === 0" (click)="applyQuick('missing')">Me falta</button>
+              }
+              <button type="button" class="mini" [disabled]="selected().size === 0" (click)="clearSelection()">Limpiar</button>
+              <button type="button" class="q-close" aria-label="Cerrar y salir de la selección" (click)="closeQuick()">
+                <span aria-hidden="true">✕</span>
+              </button>
+            </div>
           </section>
         }
 
@@ -421,7 +515,7 @@ interface SectionNode {
       }
 
       @if (showTop()) {
-        <button type="button" class="to-top" aria-label="Subir arriba" (click)="scrollTop()">
+        <button type="button" class="to-top" [class.lifted]="quickOpen() && isEditable()" aria-label="Subir arriba" (click)="scrollTop()">
           <span aria-hidden="true">↑</span>
         </button>
       }
@@ -1177,24 +1271,276 @@ interface SectionNode {
         border: 2px solid #1a3d7c;
       }
 
-      .q-bar {
-        position: sticky;
-        inset-block-end: 0;
+      .qchip:disabled[data-state='owned'] {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .q-tools {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.5rem;
         margin-block-start: 0.75rem;
+      }
+
+      .q-tools .mini[aria-pressed='true'] {
+        color: #fff;
+        background: #1a3d7c;
+        border-color: #1a3d7c;
+      }
+
+      .q-tip {
+        font-size: 0.8125rem;
+        color: #3c4043;
+      }
+
+      .t-pick {
+        margin-block-start: 0.5rem;
         padding: 0.5rem;
+        background: #fff7ed;
+        border: 1px solid #fdba74;
+        border-radius: 0.75rem;
+      }
+
+      .t-chips {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 0.375rem;
+        padding-block-end: 0.125rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .t-chips::-webkit-scrollbar {
+        display: none;
+      }
+
+      .t-chip {
+        display: inline-flex;
+        flex: none;
+        gap: 0.375rem;
+        align-items: center;
+        max-width: 11rem;
+        min-height: 2.5rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #202124;
+        white-space: nowrap;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: #fff;
+        border: 1.5px solid #9aa0a6;
+        border-radius: 999px;
+      }
+
+      .t-chip i {
+        flex: none;
+        width: 0.75rem;
+        height: 0.75rem;
+        background: var(--trade);
+        border-radius: 50%;
+      }
+
+      .t-chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .t-chip[aria-pressed='true'] {
+        border-color: var(--trade, #1a3d7c);
+        box-shadow: inset 0 0 0 1.5px var(--trade, #1a3d7c);
+      }
+
+      .t-new[aria-pressed='true'] {
+        color: #fff;
+        background: #1a3d7c;
+        border-color: #1a3d7c;
+        box-shadow: none;
+      }
+
+      .t-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-block-start: 0.5rem;
+      }
+
+      .t-name {
+        flex: 1 1 11rem;
+        min-width: 0;
+      }
+
+      .t-name input {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 2.5rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        color: #202124;
         background: #fff;
         border: 1px solid #5f6368;
         border-radius: 0.5rem;
       }
 
+      .t-colors {
+        display: flex;
+        gap: 0.375rem;
+      }
+
+      .swatch {
+        flex: none;
+        width: 1.75rem;
+        height: 1.75rem;
+        padding: 0;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: var(--c);
+        border: 2px solid #fff;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+      }
+
+      .swatch[aria-checked='true'] {
+        box-shadow: 0 0 0 2px #fff, 0 0 0 4px #202124;
+      }
+
+      .t-hint {
+        margin: 0.375rem 0 0;
+        font-size: 0.8125rem;
+      }
+
+      /* Barra flotante: siempre visible sobre el dock; todos los botones en una sola línea y ✕ fijo al final. */
+      .bar-pad {
+        padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+      }
+
+      .to-top.lifted {
+        bottom: calc(64px + env(safe-area-inset-bottom) + 16px + 3.75rem);
+      }
+
+      .q-bar {
+        position: fixed;
+        inset-inline: 0.5rem;
+        bottom: calc(14px + 3.75rem + 0.5rem + env(safe-area-inset-bottom));
+        z-index: 35;
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 0.375rem;
+        align-items: center;
+        box-sizing: border-box;
+        max-width: 36rem;
+        margin-inline: auto;
+        padding: 0.375rem;
+        background: #fff;
+        border: 1px solid #9fb1d6;
+        border-radius: 0.875rem;
+        box-shadow: 0 8px 24px -6px rgba(15, 27, 51, 0.35);
+      }
+
+      @media (min-width: 48rem) {
+        .q-bar {
+          bottom: 1rem;
+        }
+
+        .bar-pad {
+          padding-block-end: 6rem;
+        }
+
+        .to-top.lifted {
+          bottom: 5rem;
+        }
+      }
+
       .q-count {
-        flex: 1 1 10rem;
+        display: flex;
+        flex: none;
+        gap: 0.25rem;
+        align-items: baseline;
         margin: 0;
+        padding-inline: 0.375rem;
+        font-size: 0.875rem;
         font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .q-count strong {
+        min-width: 1.25rem;
+        font-size: 1rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .q-bar .mini {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 0 0.5rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .swapbtn {
+        display: inline-flex;
+        gap: 0.375rem;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .bdot {
+        flex: none;
+        width: 0.75rem;
+        height: 0.75rem;
+        border: 2px solid #fff;
+        border-radius: 50%;
+      }
+
+      .blabel {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .q-close {
+        flex: none;
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        font: inherit;
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: #202124;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: #f1f3f4;
+        border: 1px solid #5f6368;
+        border-radius: 50%;
+      }
+
+      .q-close:hover {
+        background: #e3e5e8;
+      }
+
+      @media (max-width: 29.99rem) {
+        .q-count-text {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+
+        .q-count {
+          padding-inline: 0.125rem;
+        }
+
+        .q-bar .mini {
+          padding: 0 0.25rem;
+          font-size: 0.75rem;
+        }
       }
 
       .mini {
@@ -1309,6 +1655,15 @@ export class DemoCollectionComponent {
 
   /** Marcado rápido: panel abierto, cromos seleccionados y resultado de la última aplicación. */
   readonly quickOpen = signal(false);
+  /** Qué hace el panel: marcado rápido de posesión o marcado de cromos como «Cambiado». */
+  readonly quickKind = signal<QuickKind>('status');
+  /** Con «Rango» activo, tocar un cromo selecciona todo el tramo desde el último tocado. */
+  readonly rangeMode = signal(false);
+  private anchorId: string | null = null;
+  /** Color elegido para el cambio nuevo; `null` = el sugerido (el menos usado). */
+  readonly newTradeColor = signal<string | null>(null);
+  protected readonly newTradeValue = NEW_TRADE;
+  protected readonly tradeColors = TRADE_COLORS;
   readonly emptySet: ReadonlySet<string> = new Set<string>();
   readonly selected = signal<ReadonlySet<string>>(this.emptySet);
   readonly quickMessage = signal<string | null>(null);
@@ -1341,6 +1696,16 @@ export class DemoCollectionComponent {
     if (target === NEW_TRADE || trades.length === 0) return NEW_TRADE;
     return trades.find((trade) => trade.id === target)?.id ?? trades[0].id;
   });
+  protected readonly effectiveNewColor = computed(() => this.newTradeColor() ?? this.store.suggestColor());
+  /** Color que muestra el botón «Marcar cambiado»: el del cambio elegido o el del nuevo. */
+  protected readonly barTradeColor = computed(() =>
+    this.effectiveTargetId() === NEW_TRADE ? this.effectiveNewColor() : this.targetColor()
+  );
+  /** Si el nombre escrito coincide con un cambio existente del álbum, se reutilizará. */
+  protected readonly typedExisting = computed(() => {
+    const name = this.newTradeName().trim().toLowerCase();
+    return name ? this.albumTrades().find((trade) => trade.name.trim().toLowerCase() === name) : undefined;
+  });
   readonly targetColor = computed(
     () => this.albumTrades().find((trade) => trade.id === this.effectiveTargetId())?.color ?? 'transparent'
   );
@@ -1368,7 +1733,10 @@ export class DemoCollectionComponent {
       this.mode.set('collection');
       this.targetTradeId.set(null);
       this.newTradeName.set('');
+      this.newTradeColor.set(null);
       this.selected.set(this.emptySet);
+      this.anchorId = null;
+      this.rangeMode.set(false);
       this.quickMessage.set(null);
       this.listModal.set(null);
       this.menuOpen.set(false);
@@ -1381,6 +1749,8 @@ export class DemoCollectionComponent {
     if (this.isEditable()) return;
     untracked(() => {
       this.quickOpen.set(false);
+      this.rangeMode.set(false);
+      this.anchorId = null;
       this.listModal.set(null);
       this.selected.set(this.emptySet);
       this.quickMessage.set(null);
@@ -1694,21 +2064,82 @@ export class DemoCollectionComponent {
     return groups;
   });
 
-  /** Los conseguidos no se pueden seleccionar: así el marcado rápido nunca toca cambios pendientes. */
+  /** Cromos del álbum en el orden del panel; sirve para resolver los rangos. */
+  private readonly quickOrder = computed(() => this.quickGroups().flatMap((group) => group.stickers.map((sticker) => sticker.id)));
+
+  /**
+   * Los cambiados no se pueden seleccionar: así el marcado nunca toca cambios pendientes. En «Marcar cambios»
+   * tampoco los que ya se tienen (solo se reservan cromos que faltan).
+   */
   private selectable(ids: readonly string[]): string[] {
     const obtained = this.obtainedIds();
-    return ids.filter((id) => !obtained.has(id));
+    const owned = this.ownedIds();
+    const tradeMode = this.quickKind() === 'trade';
+    return ids.filter((id) => !obtained.has(id) && !(tradeMode && owned.has(id)));
   }
 
-  toggleSelected(id: string): void {
-    if (!this.isEditable()) return;
-    if (this.stateOf(id) === 'obtained') return;
+  protected chipDisabled(id: string): boolean {
+    return !this.isEditable() || this.selectable([id]).length === 0;
+  }
+
+  /** Abre el panel en ese modo; si ya estaba abierto en el mismo modo, lo cierra. */
+  protected openQuick(kind: QuickKind): void {
+    this.menuOpen.set(false);
+    if (this.quickOpen() && this.quickKind() === kind) {
+      this.closeQuick();
+      return;
+    }
+    this.quickKind.set(kind);
+    this.selected.set(this.emptySet);
+    this.anchorId = null;
     this.quickMessage.set(null);
+    this.quickOpen.set(true);
+  }
+
+  protected closeQuick(): void {
+    this.quickOpen.set(false);
+    this.selected.set(this.emptySet);
+    this.anchorId = null;
+    this.rangeMode.set(false);
+    this.quickMessage.set(null);
+  }
+
+  protected clearSelection(): void {
+    this.selected.set(this.emptySet);
+    this.anchorId = null;
+  }
+
+  protected toggleRange(): void {
+    this.rangeMode.update((on) => !on);
+    this.anchorId = null;
+  }
+
+  protected colorName(color: string): string {
+    return COLOR_NAMES[color] ?? color;
+  }
+
+  /** Con «Rango» (o Mays + clic) y un cromo de partida, selecciona el tramo; si no, alterna el cromo tocado. */
+  toggleSelected(id: string, event?: MouseEvent): void {
+    if (!this.isEditable() || this.chipDisabled(id)) return;
+    this.quickMessage.set(null);
+    const anchor = this.anchorId;
+    if ((this.rangeMode() || event?.shiftKey) && anchor !== null && anchor !== id) {
+      const order = this.quickOrder();
+      const from = order.indexOf(anchor);
+      const to = order.indexOf(id);
+      if (from >= 0 && to >= 0) {
+        const ids = this.selectable(order.slice(Math.min(from, to), Math.max(from, to) + 1));
+        this.selected.update((current) => new Set([...current, ...ids]));
+        this.anchorId = id;
+        return;
+      }
+    }
     this.selected.update((current) => {
       const next = new Set(current);
       if (!next.delete(id)) next.add(id);
       return next;
     });
+    this.anchorId = id;
   }
 
   groupFullySelected(group: QuickGroup): boolean {
@@ -1732,7 +2163,31 @@ export class DemoCollectionComponent {
     });
   }
 
-  /** Aplica la acción solo a la selección. Los cromos conseguidos nunca se tocan. */
+  /** «Marcar cambiado»: asigna la selección al cambio elegido (o al nuevo, con su nombre y color). */
+  applyTrade(): void {
+    const albumId = this.albumId();
+    if (!this.isEditable() || !albumId) return;
+    const ids = this.selectable([...this.selected()]);
+    if (ids.length === 0) return;
+    const target = this.effectiveTargetId();
+    const tradeId =
+      target === NEW_TRADE
+        ? this.store.getOrCreateTrade(albumId, this.newTradeName(), this.effectiveNewColor())
+        : target;
+    const result = this.store.markStickersAsTraded(ids, tradeId);
+    const name = this.store.trades().find((trade) => trade.id === tradeId)?.name ?? '';
+    this.targetTradeId.set(tradeId);
+    this.newTradeName.set('');
+    this.newTradeColor.set(null);
+    this.selected.set(this.emptySet);
+    this.anchorId = null;
+    this.quickMessage.set(
+      `${result.marked} ${result.marked === 1 ? 'cromo marcado' : 'cromos marcados'} como «Cambiado» en «${name}»` +
+        (result.skipped > 0 ? ` (${result.skipped} no se pudieron añadir).` : '.')
+    );
+  }
+
+  /** Aplica la acción solo a la selección. Los cromos cambiados nunca se tocan. */
   applyQuick(action: 'have' | 'missing'): void {
     if (!this.isEditable()) return;
     let changed = 0;
@@ -1742,6 +2197,7 @@ export class DemoCollectionComponent {
     }
     const total = this.selected().size;
     this.selected.set(this.emptySet);
+    this.anchorId = null;
     const label = action === 'have' ? 'Lo tengo' : 'Me falta';
     this.quickMessage.set(
       `${changed} ${changed === 1 ? 'cromo marcado' : 'cromos marcados'} como «${label}»` +

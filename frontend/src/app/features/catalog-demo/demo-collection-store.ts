@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { fetchAll } from '../../core/supabase/fetch-all';
 import { supabase } from '../../core/supabase/supabase.client';
@@ -12,6 +12,9 @@ import { demoStickerId } from './demo-stickers';
  * - Conseguido: logrado mediante un cambio, pendiente de recibir. Se deriva de los cambios; no cuenta como posesión.
  * Cantidad total de ejemplares = ejemplar del álbum (0 o 1) + repetidos.
  * Un cromo solo puede estar en un cambio pendiente a la vez, y solo si no se posee.
+ *
+ * «Cambiado» en la interfaz = cromo con un ítem `pending` en un cambio (nombre + color); su `tradeId` es el del
+ * cambio que lo contiene (`StickerPending.tradeId`).
  */
 export type TradeItemStatus = 'pending' | 'received';
 
@@ -28,6 +31,8 @@ export interface DemoTrade {
   readonly name: string;
   /** Color propio de la operación; identifica cambios simultáneos. */
   readonly color: string;
+  /** Marca de tiempo (ms) de creación del cambio. */
+  readonly createdAt: number;
   readonly items: readonly DemoTradeItem[];
 }
 
@@ -39,13 +44,28 @@ export interface StickerPending {
   readonly color: string;
 }
 
+/** Resultado de marcar en lote: cromos asignados y cromos omitidos (ya poseídos o ya en un cambio). */
+export interface MarkTradedResult {
+  readonly marked: number;
+  readonly skipped: number;
+}
+
 /** Resultado de recibir: ítems completados y los que siguen pendientes. */
 export interface SettleResult {
   readonly completed: number;
   readonly pending: number;
 }
 
-const TRADE_COLORS = ['#00796b', '#ad1457', '#3949ab', '#6d4c41', '#558b2f', '#00838f', '#6a1b9a', '#5d4037'] as const;
+/** Paleta de distintivos de cambio: colores bien contrastados entre sí. */
+export const TRADE_COLORS = ['#F97316', '#2563EB', '#7C3AED', '#DB2777', '#0D9488', '#D97706', '#4F46E5'] as const;
+
+/** Clave de `localStorage` con los cambios (nombre, color y cromos) de cada usuario. */
+const TRADES_KEY = 'kromly.trades.v1.';
+
+function newId(prefix: string): string {
+  const random = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${Date.now().toString(36)}${random}`;
+}
 
 function seedTrades(): readonly DemoTrade[] {
   const trade = (id: string, albumId: string, name: string, color: string, keys: readonly string[]): DemoTrade => ({
@@ -53,6 +73,7 @@ function seedTrades(): readonly DemoTrade[] {
     albumId,
     name,
     color,
+    createdAt: Date.now(),
     items: keys.map((key, index) => ({
       id: `${id}-item-${index + 1}`,
       stickerId: demoStickerId(albumId, key),
@@ -123,9 +144,10 @@ export class DemoCollectionStore {
   });
 
   /** Intercambios de demostración: única fuente de los cromos «Conseguidos» (pendientes de recibir). */
-  private readonly tradeState = signal<readonly DemoTrade[]>(supabase ? [] : seedTrades());
+  private readonly tradeState = signal<readonly DemoTrade[]>(supabase ? [] : this.readSavedTrades(null) ?? seedTrades());
   readonly trades = this.tradeState.asReadonly();
-  private nextId = 1;
+  /** Los cambios solo se guardan cuando ya se han cargado: así un estado vacío transitorio no pisa lo guardado. */
+  private tradesHydrated = !supabase;
 
   private readonly auth = inject(AuthSessionService);
   private readonly catalog = inject(CatalogStore);
@@ -141,6 +163,10 @@ export class DemoCollectionStore {
   private queue: Promise<void> = Promise.resolve();
 
   constructor() {
+    effect(() => {
+      const trades = this.tradeState();
+      if (this.tradesHydrated) this.writeSavedTrades(trades);
+    });
     if (!supabase) return;
     this.switchUser(this.auth.currentUser()?.id ?? null);
     this.auth.onUserChange((user) => this.switchUser(user?.id ?? null));
@@ -151,6 +177,7 @@ export class DemoCollectionStore {
     this.userId = userId;
     this.ownedState.set(new Set());
     this.extrasState.set(new Map());
+    this.tradesHydrated = false;
     this.tradeState.set([]);
     this.added.set(new Set());
     this.sharing.set(new Set());
@@ -197,24 +224,101 @@ export class DemoCollectionStore {
           swappedByAlbum.set(row.album_id, list);
         }
       }
-      const trades: DemoTrade[] = [...swappedByAlbum].map(([albumId, ids]) => ({
-        id: `restored-${albumId}`,
-        albumId,
-        name: 'Cambio pendiente',
-        color: TRADE_COLORS[0],
-        items: ids.map((stickerId, index) => ({
-          id: `restored-${albumId}-item-${index + 1}`,
-          stickerId,
-          status: 'pending' as const
-        }))
-      }));
+      const trades = this.reconcileTrades(userId, owned, swappedByAlbum);
 
       this.ownedState.set(owned);
       this.extrasState.set(extras);
       this.tradeState.set(trades);
+      this.tradesHydrated = true;
       this.added.set(new Set((albumRows as { album_id: string }[]).map((row) => row.album_id)));
     } catch {
       // Sin lectura: se queda en vacío; la siguiente carga de sesión lo recupera.
+    }
+  }
+
+  /**
+   * Une lo que dice el servidor (cromos `swapped` y poseídos) con lo guardado en `localStorage` (nombre, color y
+   * agrupación). El servidor manda: un cromo pendiente sin cambio guardado cae en «Cambio pendiente» de su álbum,
+   * y los recibidos guardados solo se conservan si el cromo sigue poseído.
+   */
+  private reconcileTrades(
+    userId: string,
+    owned: ReadonlySet<string>,
+    swappedByAlbum: ReadonlyMap<string, readonly string[]>
+  ): DemoTrade[] {
+    const saved = this.readSavedTrades(userId) ?? [];
+    const swapped = new Set([...swappedByAlbum.values()].flat());
+    const placed = new Set<string>();
+    const result: DemoTrade[] = [];
+    for (const trade of saved) {
+      const items = trade.items.filter((item) => {
+        if (item.status === 'received') return owned.has(item.stickerId);
+        if (!swapped.has(item.stickerId) || owned.has(item.stickerId) || placed.has(item.stickerId)) return false;
+        placed.add(item.stickerId);
+        return true;
+      });
+      // Un cambio vacío se conserva (puede estar recién creado); uno que solo tenía ítems caducados, no.
+      if (items.length > 0 || trade.items.length === 0) result.push({ ...trade, items });
+    }
+    for (const [albumId, ids] of swappedByAlbum) {
+      const orphans = ids.filter((id) => !placed.has(id) && !owned.has(id));
+      if (orphans.length === 0) continue;
+      result.push({
+        id: newId('restored'),
+        albumId,
+        name: 'Cambio pendiente',
+        color: TRADE_COLORS[0],
+        createdAt: Date.now(),
+        items: orphans.map((stickerId) => ({
+          id: newId('item'),
+          stickerId,
+          status: 'pending' as const
+        }))
+      });
+    }
+    return result;
+  }
+
+  private readSavedTrades(userId: string | null): DemoTrade[] | null {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const raw = localStorage.getItem(TRADES_KEY + (userId ?? 'demo'));
+      if (!raw) return null;
+      const data: unknown = JSON.parse(raw);
+      if (!Array.isArray(data)) return null;
+      const valid = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+      const trades: DemoTrade[] = [];
+      for (const entry of data) {
+        if (!valid(entry) || typeof entry['id'] !== 'string' || typeof entry['albumId'] !== 'string') continue;
+        const items = Array.isArray(entry['items']) ? entry['items'] : [];
+        trades.push({
+          id: entry['id'],
+          albumId: entry['albumId'],
+          name: typeof entry['name'] === 'string' ? entry['name'] : 'Cambio',
+          color: typeof entry['color'] === 'string' ? entry['color'] : TRADE_COLORS[0],
+          createdAt: typeof entry['createdAt'] === 'number' ? entry['createdAt'] : Date.now(),
+          items: items
+            .filter(valid)
+            .filter((item) => typeof item['id'] === 'string' && typeof item['stickerId'] === 'string')
+            .map((item) => ({
+              id: item['id'] as string,
+              stickerId: item['stickerId'] as string,
+              status: item['status'] === 'received' ? ('received' as const) : ('pending' as const)
+            }))
+        });
+      }
+      return trades;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeSavedTrades(trades: readonly DemoTrade[]): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(TRADES_KEY + (this.userId ?? 'demo'), JSON.stringify(trades));
+    } catch {
+      // Sin almacenamiento disponible: los cambios siguen funcionando en memoria.
     }
   }
 
@@ -290,16 +394,22 @@ export class DemoCollectionStore {
   /** Ids de cromos en estado «Conseguido». */
   readonly obtainedIds = computed<ReadonlySet<string>>(() => new Set(this.pendingBySticker().keys()));
 
+  /** Color de la paleta menos usado por los cambios existentes; sirve como sugerencia para uno nuevo. */
+  suggestColor(): string {
+    const usage = new Map<string, number>(TRADE_COLORS.map((color) => [color, 0]));
+    for (const trade of this.tradeState()) usage.set(trade.color, (usage.get(trade.color) ?? 0) + 1);
+    return TRADE_COLORS.reduce((best, current) => ((usage.get(current) ?? 0) < (usage.get(best) ?? 0) ? current : best));
+  }
+
   /**
    * Crea un intercambio vacío y devuelve su id. El nombre es único dentro del álbum (si falta o ya existe, se
-   * distingue con un número) y el color es el menos usado de la paleta; los colores existentes no cambian.
+   * distingue con un número). Sin color (o con uno fuera de la paleta) se usa el menos usado; los existentes no cambian.
    */
-  createTrade(albumId: string, name: string): string {
-    const id = `trade-${this.nextId++}`;
-    const list = this.tradeState();
-    const inAlbum = list.filter((trade) => trade.albumId === albumId);
+  createTrade(albumId: string, name: string, color?: string): string {
+    const id = newId('trade');
+    const inAlbum = this.tradeState().filter((trade) => trade.albumId === albumId);
     const taken = new Set(inAlbum.map((trade) => trade.name.toLowerCase()));
-    const base = name.trim();
+    const base = name.trim().slice(0, 40);
     let unique = base;
     if (!unique || taken.has(unique.toLowerCase())) {
       let n = base ? 2 : inAlbum.length + 1;
@@ -307,13 +417,74 @@ export class DemoCollectionStore {
       while (taken.has(label(n).toLowerCase())) n++;
       unique = label(n);
     }
-    const usage = new Map<string, number>(TRADE_COLORS.map((color) => [color, 0]));
-    for (const trade of list) usage.set(trade.color, (usage.get(trade.color) ?? 0) + 1);
-    const color = TRADE_COLORS.reduce((best, current) =>
-      (usage.get(current) ?? 0) < (usage.get(best) ?? 0) ? current : best
-    );
-    this.tradeState.update((current) => [...current, { id, albumId, name: unique, color, items: [] }]);
+    const chosen = TRADE_COLORS.find((candidate) => candidate === color) ?? this.suggestColor();
+    this.tradeState.update((current) => [
+      ...current,
+      { id, albumId, name: unique, color: chosen, createdAt: Date.now(), items: [] }
+    ]);
     return id;
+  }
+
+  /**
+   * Devuelve el cambio del álbum con ese nombre (sin distinguir mayúsculas) o lo crea con el color indicado.
+   * Si ya existe, se reutiliza tal cual: su color no cambia, para no alterar los cromos ya marcados.
+   */
+  getOrCreateTrade(albumId: string, name: string, color?: string): string {
+    const wanted = name.trim().toLowerCase();
+    if (wanted) {
+      const existing = this.tradeState().find(
+        (trade) => trade.albumId === albumId && trade.name.trim().toLowerCase() === wanted
+      );
+      if (existing) return existing.id;
+    }
+    return this.createTrade(albumId, name, color);
+  }
+
+  /**
+   * Asigna en lote cromos «Me falta» a un cambio como «Cambiado» (pendientes de recibir). Se omiten los que ya se
+   * poseen, ya están en un cambio pendiente o no son del álbum del cambio.
+   */
+  markStickersAsTraded(stickerIds: Iterable<string>, tradeId: string): MarkTradedResult {
+    const trade = this.tradeState().find((t) => t.id === tradeId);
+    const ids = [...new Set(stickerIds)];
+    if (!trade) return { marked: 0, skipped: ids.length };
+    const owned = this.ownedState();
+    const pending = this.pendingBySticker();
+    const accepted = ids.filter(
+      (id) => this.catalog.albumIdOfSticker(id) === trade.albumId && !owned.has(id) && !pending.has(id)
+    );
+    if (accepted.length > 0) {
+      const added: DemoTradeItem[] = accepted.map((stickerId) => ({
+        id: newId('item'),
+        stickerId,
+        status: 'pending' as const
+      }));
+      this.tradeState.update((list) =>
+        list.map((current) => (current.id === tradeId ? { ...current, items: [...current.items, ...added] } : current))
+      );
+      for (const id of accepted) this.persistSticker(id);
+    }
+    return { marked: accepted.length, skipped: ids.length - accepted.length };
+  }
+
+  /** Cancela un cambio: libera todos sus cromos pendientes (vuelven a «Me falta»). Los ya recibidos no se tocan. */
+  releaseTrade(tradeId: string): number {
+    const trade = this.tradeState().find((t) => t.id === tradeId);
+    if (!trade) return 0;
+    const released = trade.items.filter((item) => item.status === 'pending').map((item) => item.stickerId);
+    if (released.length === 0) {
+      // Un cambio vacío (recién creado) se elimina al cancelarlo; uno con recibidos se conserva como historial.
+      if (trade.items.length === 0) this.tradeState.update((list) => list.filter((current) => current.id !== tradeId));
+      return 0;
+    }
+    const keep = trade.items.filter((item) => item.status === 'received');
+    this.tradeState.update((list) =>
+      keep.length === 0 && trade.items.length === released.length
+        ? list.filter((current) => current.id !== tradeId)
+        : list.map((current) => (current.id === tradeId ? { ...current, items: keep } : current))
+    );
+    for (const id of released) this.persistSticker(id);
+    return released.length;
   }
 
   /**
@@ -326,7 +497,7 @@ export class DemoCollectionStore {
     // El cromo debe pertenecer al álbum del cambio.
     if (this.catalog.albumIdOfSticker(stickerId) !== trade.albumId) return false;
     if (this.ownedState().has(stickerId) || this.pendingBySticker().has(stickerId)) return false;
-    const itemId = `item-${this.nextId++}`;
+    const itemId = newId('item');
     this.tradeState.update((list) =>
       list.map((current) =>
         current.id === tradeId

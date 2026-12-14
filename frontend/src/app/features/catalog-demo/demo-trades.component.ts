@@ -58,16 +58,33 @@ interface AlbumGroup {
             }
             @for (view of group.active; track view.trade.id) {
               <article class="trade" [style.--trade]="view.trade.color">
-                <header>
+                <header class="band">
                   <h5>
                     <span class="dot" aria-hidden="true"></span>
-                    {{ view.trade.name }}
+                    <span class="tname">{{ view.trade.name }}</span>
                   </h5>
-                  <p class="count">{{ view.pending.length }} por recibir de {{ view.total }}</p>
-                  @if (view.pending.length > 1) {
-                    <button type="button" class="primary" (click)="receiveAll(view.trade)">Marcar todo como recibido</button>
-                  }
+                  <p class="count">
+                    <strong>{{ view.pending.length }}</strong>
+                    {{ view.pending.length === 1 ? 'cromo' : 'cromos' }} por recibir@if (view.received.length > 0) {
+                      · {{ view.received.length }} {{ view.received.length === 1 ? 'recibido' : 'recibidos' }}
+                    }
+                  </p>
                 </header>
+                <div class="actions">
+                  @if (view.pending.length > 1) {
+                    <button type="button" class="primary" (click)="receiveAll(view.trade)">
+                      Todo recibido (pasar a Lo tengo)
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="remove"
+                    (click)="cancel(view.trade)"
+                    [attr.aria-label]="'Cancelar el cambio con ' + view.trade.name + ' y liberar sus cromos'"
+                  >
+                    {{ view.total === 0 ? 'Eliminar cambio' : 'Cancelar cambio' }}
+                  </button>
+                </div>
                 @if (view.total === 0) {
                   <p class="empty">Todavía no hay cromos en este cambio.</p>
                 }
@@ -83,7 +100,7 @@ interface AlbumGroup {
                         (click)="receive(view.trade.id, item.id)"
                         [attr.aria-label]="'Marcar como recibido ' + item.sticker?.title + ' de ' + view.trade.name"
                       >
-                        Recibido
+                        Recibido <small>(pasar a Lo tengo)</small>
                       </button>
                       <button
                         type="button"
@@ -91,7 +108,7 @@ interface AlbumGroup {
                         (click)="remove(view.trade.id, item.id)"
                         [attr.aria-label]="'Quitar de este cambio ' + item.sticker?.title + ' (' + view.trade.name + ')'"
                       >
-                        Quitar de este cambio
+                        Quitar del cambio
                       </button>
                     </li>
                   }
@@ -225,20 +242,49 @@ interface AlbumGroup {
         border-radius: 0.5rem;
       }
 
-      .trade header {
+      /* Banda de cabecera: tinte del color elegido para el cambio, con su punto y nombre. */
+      .band {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem 1rem;
+        gap: 0.25rem 0.75rem;
+        margin: -0.75rem -0.75rem 0.5rem;
+        padding: 0.625rem 0.75rem;
+        background: #fff7ed;
+        background: color-mix(in srgb, var(--trade) 14%, #fff);
+        border-block-end: 2px solid var(--trade);
+        border-start-end-radius: 0.375rem;
       }
 
       .trade h5 {
+        display: flex;
         flex: 1 1 8rem;
+        gap: 0.375rem;
+        align-items: center;
+        min-width: 0;
         margin: 0;
         font-size: 1.0625rem;
       }
 
+      .tname {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .trade li button small {
+        font-size: 0.75rem;
+        font-weight: 400;
+      }
+
       .dot {
+        flex: none;
         display: inline-block;
         width: 0.75rem;
         height: 0.75rem;
@@ -362,6 +408,7 @@ export class DemoTradesComponent {
         const stickers = new Map(this.catalog.contentFor(album.id).stickers.map((sticker) => [sticker.id, sticker]));
         const views = trades
           .filter((trade) => trade.albumId === album.id)
+          .sort((a, b) => a.name.localeCompare(b.name, 'es'))
           .map<TradeView>((trade) => {
             const lookup = (status: 'pending' | 'received'): ItemView[] =>
               trade.items
@@ -388,6 +435,15 @@ export class DemoTradesComponent {
   protected receiveAll(trade: DemoTrade): void {
     const result = this.store.receiveAll(trade.id);
     this.message.set(`${trade.name}: ${result.completed} ${result.completed === 1 ? 'cromo recibido' : 'cromos recibidos'}.`);
+  }
+
+  protected cancel(trade: DemoTrade): void {
+    const released = this.store.releaseTrade(trade.id);
+    this.message.set(
+      released > 0
+        ? `${trade.name}: ${released} ${released === 1 ? 'cromo liberado' : 'cromos liberados'}, vuelven a «Me falta».`
+        : `${trade.name}: cambio eliminado.`
+    );
   }
 
   protected remove(tradeId: string, itemId: string): void {

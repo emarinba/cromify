@@ -48,12 +48,15 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
 
     @if (pending(); as p) {
       <span
-        class="dot"
+        class="pill"
         role="img"
-        [style.background]="p.color"
+        [style.--trade]="p.color"
         [attr.title]="'Cambio con ' + p.name"
         [attr.aria-label]="'Cambio con ' + p.name"
-      ></span>
+      >
+        <i aria-hidden="true"></i>
+        <b aria-hidden="true">{{ p.name }}</b>
+      </span>
     }
 
     @if (!interactive() && state() !== 'catalog') {
@@ -129,7 +132,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       :host {
         --missing: #c5221f;
         --owned: #0b6b3a;
-        --obtained: #ea580c;
+        --obtained: #f97316;
         --qty: #1d4ed8;
         --strip: 1.625rem;
         --slot-w: 7.5rem;
@@ -163,8 +166,10 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         border-color: rgba(16, 185, 129, 0.45);
       }
 
+      /* «Cambiado»: naranja suave con borde naranja. */
       :host([data-state='obtained']) {
-        border-color: var(--obtained);
+        background: #fff7ed;
+        border-color: #fb923c;
       }
 
       :host([data-state='missing']:not([data-interactive])) {
@@ -186,7 +191,8 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
 
       /* En estados con color, el fondo tintado del host se ve a través del arte sin foto. */
       :host([data-state='missing']) .art,
-      :host([data-state='owned']) .art {
+      :host([data-state='owned']) .art,
+      :host([data-state='obtained']) .art {
         background: transparent;
       }
 
@@ -280,17 +286,43 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         overflow-wrap: anywhere;
       }
 
-      .dot {
+      /* Píldora del cambio: punto de color + nombre corto, centrada entre las franjas. */
+      .pill {
         position: absolute;
         top: 0.375rem;
         left: 50%;
         z-index: 2;
-        width: 0.75rem;
-        height: 0.75rem;
-        border: 2px solid #fff;
-        border-radius: 50%;
-        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        box-sizing: border-box;
+        max-width: calc(100% - 2 * var(--strip) - 0.5rem);
+        padding: 0.125rem 0.375rem 0.125rem 0.25rem;
+        color: #202124;
+        pointer-events: none;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1.5px solid var(--trade);
+        border-radius: 999px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
         transform: translateX(-50%);
+      }
+
+      .pill i {
+        flex: none;
+        width: 0.625rem;
+        height: 0.625rem;
+        background: var(--trade);
+        border-radius: 50%;
+      }
+
+      .pill b {
+        min-width: 0;
+        overflow: hidden;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .sr-only {
