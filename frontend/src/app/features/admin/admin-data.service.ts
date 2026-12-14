@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserRole, parseUserRole } from '../../core/auth/auth-session.service';
 import { AlbumExport, IoAlbumMeta, IoSticker, ParsedImport } from './album-io';
+import { environment } from '../../../environments/environment';
 import { fetchAll } from '../../core/supabase/fetch-all';
 import { supabase } from '../../core/supabase/supabase.client';
 
@@ -303,6 +304,70 @@ export class AdminDataService {
       return { ok: true, value: client.storage.from('album-assets').getPublicUrl(path).data.publicUrl };
     } catch {
       return { ok: false, error: 'No hemos podido subir la imagen. Revisa tu conexión.' };
+    }
+  }
+
+  /** Sube una imagen con nombre determinista (`<albumId>/<name>.<ext>`, sobrescribe) y devuelve ruta y URL pública. */
+  async uploadNamedImage(albumId: string, name: string, file: File): Promise<Outcome<{ path: string; url: string }>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    const byExt: Record<string, { type: string; ext: string }> = {
+      jpg: { type: 'image/jpeg', ext: 'jpg' },
+      jpeg: { type: 'image/jpeg', ext: 'jpg' },
+      png: { type: 'image/png', ext: 'png' },
+      webp: { type: 'image/webp', ext: 'webp' },
+      gif: { type: 'image/gif', ext: 'gif' }
+    };
+    const fromExt = byExt[file.name.split('.').pop()?.toLowerCase() ?? ''];
+    const kind = fromExt ?? Object.values(byExt).find((k) => k.type === file.type);
+    if (!kind) return { ok: false, error: 'Formato no admitido.' };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: 'La imagen supera los 5 MB.' };
+    const path = `${albumId}/${name}.${kind.ext}`;
+    try {
+      const { error } = await client.storage.from('album-assets').upload(path, file, { contentType: kind.type, cacheControl: '31536000', upsert: true });
+      if (error) return { ok: false, error: 'No hemos podido subir la imagen.' };
+      return { ok: true, value: { path, url: client.storage.from('album-assets').getPublicUrl(path).data.publicUrl } };
+    } catch {
+      return { ok: false, error: 'No hemos podido subir la imagen. Revisa tu conexión.' };
+    }
+  }
+
+  /** Deshace un alta a medias: borra el álbum (cascada a secciones y cromos) y los ficheros subidos. */
+  async discardAlbum(albumId: string, paths: readonly string[]): Promise<void> {
+    const client = supabase;
+    if (!client) return;
+    try {
+      await client.from('albums').delete().eq('id', albumId);
+      for (let i = 0; i < paths.length; i += 100) await client.storage.from('album-assets').remove(paths.slice(i, i + 100));
+    } catch {
+      /* mejor esfuerzo */
+    }
+  }
+
+  /** Llama a la Edge Function `generate-album-ai` con el JWT de la sesión. */
+  async callAlbumFunction<T>(body: Record<string, unknown>): Promise<Outcome<T>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    try {
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return { ok: false, error: 'Tu sesión ha caducado. Vuelve a iniciar sesión.' };
+      const res = await fetch(`${environment.supabaseUrl.trim().replace(/\/+$/, '')}/functions/v1/generate-album-ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: environment.supabaseAnonKey.trim() },
+        body: JSON.stringify(body)
+      });
+      let payload: unknown = null;
+      try {
+        payload = await res.json();
+      } catch {
+        payload = null;
+      }
+      if (res.ok) return { ok: true, value: payload as T };
+      if (res.status === 404) return { ok: false, error: 'La Edge Function generate-album-ai no está desplegada.' };
+      return { ok: false, error: (payload as { message?: string } | null)?.message ?? `La función respondió con error ${res.status}.` };
+    } catch {
+      return { ok: false, error: 'No se pudo contactar con la Edge Function.' };
     }
   }
 
