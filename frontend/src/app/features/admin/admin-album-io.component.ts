@@ -19,14 +19,14 @@ const PREVIEW_ROWS = 50;
       <h2 id="exp-h">Exportar</h2>
       <p class="muted pad">Descarga el álbum completo (metadatos, secciones y cromos).</p>
       <div class="row">
-        <button type="button" class="kr-btn kr-btn--secondary" [disabled]="busy()" (click)="download('json')">Descargar JSON</button>
-        <button type="button" class="kr-btn kr-btn--secondary" [disabled]="busy()" (click)="download('csv')">Descargar CSV</button>
+        <button type="button" class="kr-btn kr-btn--secondary" [disabled]="busy()" (click)="download('json')">Exportar JSON</button>
+        <button type="button" class="kr-btn kr-btn--secondary" [disabled]="busy()" (click)="download('csv')">Exportar CSV</button>
       </div>
     </section>
 
     <section class="card block" aria-labelledby="imp-h">
       <h2 id="imp-h">Importar</h2>
-      @if (published()) {
+      @if (isPublished()) {
         <p class="alert alert--error" role="status">Este álbum está publicado. Pásalo a borrador para poder importar; el álbum seguirá siendo borrador tras importar.</p>
       }
       <div class="row">
@@ -99,6 +99,12 @@ const PREVIEW_ROWS = 50;
               <span>Entiendo que se borrarán todas las secciones y cromos actuales de este álbum.</span>
             </label>
           }
+          @if (hasMeta()) {
+            <label class="check">
+              <input type="checkbox" [checked]="updateMeta()" (change)="updateMeta.set($any($event.target).checked)" />
+              <span>Actualizar también los datos del álbum (título, editorial, temporada, descripción y portada) si vienen en el fichero.</span>
+            </label>
+          }
           <p class="muted">El álbum se mantiene como <strong>borrador</strong>: importar nunca lo publica.</p>
           <button type="button" class="kr-btn kr-btn--primary" [disabled]="!canImport()" (click)="runImport()">
             {{ busy() ? 'Importando…' : 'Confirmar importación' }}
@@ -130,8 +136,11 @@ const PREVIEW_ROWS = 50;
 })
 export class AdminAlbumIoComponent {
   readonly albumId = input.required<string>();
-  readonly published = input(false);
+  /** Solo `true` estricto bloquea la importación; `false`, `null` o `undefined` son borrador. */
+  readonly published = input<boolean | null | undefined>(false);
   readonly changed = output<void>();
+  /** Se emite cuando la importación ha actualizado los datos del álbum (título, portada…). */
+  readonly metaChanged = output<void>();
 
   private readonly data = inject(AdminDataService);
 
@@ -144,9 +153,16 @@ export class AdminAlbumIoComponent {
   protected readonly message = signal('');
   protected readonly isError = signal(false);
 
+  protected readonly isPublished = computed(() => this.published() === true);
+  protected readonly updateMeta = signal(false);
+  protected readonly hasMeta = computed(() => {
+    const a = this.parsed()?.album;
+    return !!a && !!(a.title || a.publisher || a.seasonYear || a.description || a.coverUrl);
+  });
+
   protected readonly canImport = computed(() => {
     const p = this.parsed();
-    if (!p || p.errors.length > 0 || p.stickers.length === 0 || this.busy() || this.published()) return false;
+    if (!p || p.errors.length > 0 || p.stickers.length === 0 || this.busy() || this.isPublished()) return false;
     return this.mode() === 'add' || this.confirmReplace();
   });
 
@@ -197,15 +213,16 @@ export class AdminAlbumIoComponent {
     const p = this.parsed();
     if (!p || !this.canImport()) return;
     this.busy.set(true);
-    const r = await this.data.importInto(this.albumId(), p, this.mode());
+    const r = await this.data.importInto(this.albumId(), p, this.mode(), this.updateMeta() && this.hasMeta());
     this.busy.set(false);
     if (!r.ok) return this.fail(r.error);
-    const { sectionsCreated, stickersCreated, stickersSkipped } = r.value;
-    this.ok(`Importación completada: ${sectionsCreated} secciones y ${stickersCreated} cromos creados${stickersSkipped ? `, ${stickersSkipped} omitidos por código existente` : ''}. El álbum sigue en borrador.`);
+    const { sectionsCreated, stickersCreated, stickersSkipped, metaUpdated } = r.value;
+    this.ok(`Importación completada: ${sectionsCreated} secciones y ${stickersCreated} cromos creados${stickersSkipped ? `, ${stickersSkipped} omitidos por código existente` : ''}.${metaUpdated ? ' Datos del álbum actualizados.' : ''} El álbum sigue en borrador.`);
     this.parsed.set(null);
     this.text.set('');
     this.confirmReplace.set(false);
     this.changed.emit();
+    if (metaUpdated) this.metaChanged.emit();
   }
 
   private ok(text: string): void {

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { AdminDataService, AdminSection, AdminSticker, StickerPatch } from './admin-data.service';
 import { STICKER_VARIANTS, isSpecialVariant } from './album-io';
 import { ADMIN_CSS } from './admin-styles';
@@ -7,8 +7,15 @@ type Filter = 'all' | 'nophoto' | 'special';
 
 interface Group {
   readonly id: string | null;
+  readonly key: string;
   readonly title: string;
+  readonly section: AdminSection | null;
+  /** Cromos que pasan el filtro actual. */
   readonly stickers: readonly AdminSticker[];
+  /** Totales de la sección sin filtrar. */
+  readonly total: number;
+  readonly withPhoto: number;
+  readonly special: number;
 }
 
 const normalize = (t: string): string =>
@@ -46,21 +53,12 @@ const MAX_RANGE = 1000;
           <h2 id="sec-h">Secciones</h2>
           <form class="row" (submit)="addSection($event, sectionName)">
             <input #sectionName aria-label="Nueva sección" placeholder="Nombre de la sección" maxlength="120" />
-            <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">Crear</button>
+            <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">Añadir sección</button>
           </form>
-          @if (sections().length === 0) {
-            <p class="muted pad">Aún no hay secciones.</p>
-          }
-          <ol class="sections">
-            @for (s of sections(); track s.id; let i = $index) {
-              <li class="row">
-                <input [attr.aria-label]="'Renombrar sección ' + s.title" [value]="s.title" maxlength="120" (change)="rename(s, $any($event.target).value)" />
-                <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [disabled]="i === 0" (click)="move(i, -1)" [attr.aria-label]="'Subir ' + s.title">↑</button>
-                <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [disabled]="i === sections().length - 1" (click)="move(i, 1)" [attr.aria-label]="'Bajar ' + s.title">↓</button>
-                <button type="button" class="kr-btn kr-btn--danger kr-btn--small" (click)="askDeleteSection(s)" [attr.aria-label]="'Eliminar ' + s.title">Eliminar</button>
-              </li>
-            }
-          </ol>
+          <p class="muted pad">
+            {{ sections().length === 0 ? 'Aún no hay secciones.' : sections().length + ' secciones.' }}
+            Renombra, reordena o elimina cada sección desde su cabecera, más abajo.
+          </p>
         </section>
 
         <section class="card" aria-labelledby="add-h">
@@ -77,7 +75,7 @@ const MAX_RANGE = 1000;
           <form class="row" (submit)="addOne($event, oneCode, oneName)">
             <input #oneCode aria-label="Código del cromo" placeholder="Código (p. ej. 12)" maxlength="40" />
             <input #oneName aria-label="Nombre del cromo" placeholder="Nombre (opcional)" maxlength="160" />
-            <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">Añadir</button>
+            <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">Añadir cromo</button>
           </form>
           <form class="range" (submit)="addRange($event, prefix, from, to, pad)">
             <p class="muted">Rango rápido</p>
@@ -117,38 +115,88 @@ const MAX_RANGE = 1000;
         </div>
       }
 
-      @for (g of groups(); track g.id ?? 'none') {
-        <section class="group" [attr.aria-label]="g.title">
-          <h2 class="group-title">{{ g.title }} <span class="muted">· {{ g.stickers.length }}</span></h2>
-          <ul class="stickers">
-            @for (st of g.stickers; track st.id) {
-              <li class="card srow" [class.picked]="selected().has(st.id)">
-                <input type="checkbox" class="pick" [attr.aria-label]="'Seleccionar ' + st.code" [checked]="selected().has(st.id)" (change)="toggle(st.id)" />
-                <span class="thumb" aria-hidden="true">
-                  @if (st.imageUrl) {
-                    <img [src]="st.imageUrl" alt="" loading="lazy" />
-                  } @else {
-                    <span class="nophoto">Sin foto</span>
-                  }
-                </span>
-                <input class="code" [attr.aria-label]="'Código de ' + st.code" [value]="st.code" maxlength="40" (change)="edit(st, { code: $any($event.target).value }, $event)" />
-                <input class="name" [attr.aria-label]="'Nombre de ' + st.code" [value]="st.name" placeholder="Nombre / jugador" maxlength="160" (change)="edit(st, { name: $any($event.target).value }, $event)" />
-                <select class="variant" [attr.aria-label]="'Tipo de ' + st.code" (change)="edit(st, { variant: $any($event.target).value }, $event)">
-                  @for (v of variantsFor(st); track v.id) {
-                    <option [value]="v.id" [selected]="v.id === st.variant">{{ v.label }}</option>
-                  }
-                </select>
-                <input class="url" type="url" [attr.aria-label]="'URL de la foto de ' + st.code" [value]="st.imageUrl ?? ''" placeholder="URL de la foto" (change)="edit(st, { imageUrl: $any($event.target).value }, $event)" />
-                <label class="kr-btn kr-btn--secondary kr-btn--small upload">
-                  Subir foto
-                  <input type="file" class="kr-visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" (change)="upload(st, $event)" />
-                </label>
-              </li>
+      <div class="accbar" role="group" aria-label="Secciones">
+        <h2 class="accbar-title">Cromos por sección</h2>
+        <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" (click)="expandAll()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m7 6 5 5 5-5" /><path d="m7 13 5 5 5-5" /></svg>
+          Expandir todo
+        </button>
+        <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" (click)="collapseAll()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m7 11 5-5 5 5" /><path d="m7 18 5-5 5 5" /></svg>
+          Contraer todo
+        </button>
+      </div>
+
+      @for (g of groups(); track g.key) {
+        <section class="acc" [class.open]="isOpen(g)" [attr.aria-label]="g.title">
+          <div class="acc-head">
+            @if (g.section && renaming() === g.id) {
+              <form class="rename" (submit)="commitRename($event, g.section, rn)">
+                <input #rn [attr.aria-label]="'Nuevo nombre de ' + g.title" [value]="g.title" maxlength="120" (keydown.escape)="renaming.set(null)" />
+                <button type="submit" class="kr-btn kr-btn--primary kr-btn--small">Guardar nombre</button>
+                <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" (click)="renaming.set(null)">Cancelar</button>
+              </form>
+            } @else {
+              <button type="button" class="acc-toggle" [attr.aria-expanded]="isOpen(g)" [attr.aria-controls]="'acc-' + g.key" (click)="toggleGroup(g)">
+                <svg class="chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+                <span class="acc-title">{{ g.title }}</span>
+                <span class="pill">{{ countLabel(g) }}</span>
+                @if (g.total > 0) {
+                  <span class="meta">{{ g.withPhoto }} con foto · {{ g.special }} especiales</span>
+                }
+              </button>
+              @if (g.section; as sec) {
+                <div class="acc-tools" role="group" [attr.aria-label]="'Controles de ' + g.title" (click)="$event.stopPropagation()">
+                  <button type="button" class="icon-btn" [attr.aria-label]="'Renombrar ' + g.title" (click)="renaming.set(sec.id)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+                  </button>
+                  <button type="button" class="icon-btn" [disabled]="indexOf(sec) === 0" [attr.aria-label]="'Subir ' + g.title" (click)="move(indexOf(sec), -1)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6" /></svg>
+                  </button>
+                  <button type="button" class="icon-btn" [disabled]="indexOf(sec) === sections().length - 1" [attr.aria-label]="'Bajar ' + g.title" (click)="move(indexOf(sec), 1)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                  <button type="button" class="icon-btn icon-btn--danger" [attr.aria-label]="'Eliminar ' + g.title" (click)="askDeleteSection(sec)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 14h10l1-14" /></svg>
+                  </button>
+                </div>
+              }
             }
-          </ul>
+          </div>
+
+          @if (isOpen(g)) {
+            <ul class="stickers" [id]="'acc-' + g.key">
+              @for (st of g.stickers; track st.id) {
+                <li class="srow" [class.picked]="selected().has(st.id)">
+                  <input type="checkbox" class="pick" [attr.aria-label]="'Seleccionar ' + st.code" [checked]="selected().has(st.id)" (change)="toggle(st.id)" />
+                  <span class="thumb" aria-hidden="true">
+                    @if (st.imageUrl) {
+                      <img [src]="st.imageUrl" alt="" loading="lazy" />
+                    } @else {
+                      <span class="nophoto">Sin foto</span>
+                    }
+                  </span>
+                  <input class="code" [attr.aria-label]="'Código de ' + st.code" [value]="st.code" maxlength="40" (change)="edit(st, { code: $any($event.target).value }, $event)" />
+                  <input class="name" [attr.aria-label]="'Nombre de ' + st.code" [value]="st.name" placeholder="Nombre / jugador" maxlength="160" (change)="edit(st, { name: $any($event.target).value }, $event)" />
+                  <select class="variant" [attr.aria-label]="'Tipo de ' + st.code" (change)="edit(st, { variant: $any($event.target).value }, $event)">
+                    @for (v of variantsFor(st); track v.id) {
+                      <option [value]="v.id" [selected]="v.id === st.variant">{{ v.label }}</option>
+                    }
+                  </select>
+                  <input class="url" type="url" [attr.aria-label]="'URL de la foto de ' + st.code" [value]="st.imageUrl ?? ''" placeholder="URL de la foto" (change)="edit(st, { imageUrl: $any($event.target).value }, $event)" />
+                  <label class="kr-btn kr-btn--secondary kr-btn--small upload">
+                    Subir foto
+                    <input type="file" class="kr-visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" (change)="upload(st, $event)" />
+                  </label>
+                </li>
+              } @empty {
+                <li class="empty muted">{{ g.total === 0 ? 'Esta sección aún no tiene cromos.' : 'Ningún cromo coincide con el filtro.' }}</li>
+              }
+            </ul>
+          }
         </section>
       } @empty {
-        <p class="card muted">{{ stickers().length === 0 ? 'Aún no hay cromos. Añade uno, un rango, o importa un fichero.' : 'Ningún cromo coincide con el filtro.' }}</p>
+        <p class="card muted">{{ stickers().length === 0 && sections().length === 0 ? 'Aún no hay secciones ni cromos. Añade una sección, cromos, o importa un fichero.' : 'Ningún cromo coincide con el filtro.' }}</p>
       }
     }
   `,
@@ -170,19 +218,48 @@ const MAX_RANGE = 1000;
       .chip.on { color: #fff; background: var(--kr-blue-600); border-color: var(--kr-blue-600); box-shadow: 2px 2px 0 var(--kr-orange-500); }
       .bulk, .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-3); margin-block-end: var(--kr-space-3); }
       .bulk select { width: auto; }
-      .group-title { margin: var(--kr-space-5) 0 var(--kr-space-2); }
-      .stickers { display: grid; gap: var(--kr-space-2); margin: 0; padding: 0; list-style: none; }
-      .srow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); }
-      .srow.picked { border-color: var(--kr-blue-600); background: var(--kr-blue-100); }
-      .pick { width: 1.25rem; min-height: 1.25rem; flex: none; }
-      .thumb { display: flex; align-items: center; justify-content: center; flex: none; width: 2.5rem; aspect-ratio: 3 / 4; overflow: hidden; background: var(--kr-bg); border: 1px dashed var(--kr-line-strong); border-radius: 0.375rem; }
+      .accbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-2); margin: var(--kr-space-5) 0 var(--kr-space-3); }
+      .accbar-title { flex: 1 1 auto; margin: 0; }
+      .acc { margin-block-end: var(--kr-space-3); overflow: hidden; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
+      .acc.open { border-color: #c3d3f7; box-shadow: 0 1px 0 var(--kr-line); }
+      .acc-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-2); padding-inline-end: var(--kr-space-3); background: linear-gradient(180deg, #fff, var(--kr-bg)); }
+      .acc.open .acc-head { border-block-end: 1px solid var(--kr-line); border-inline-start: 4px solid var(--kr-orange-500); }
+      .acc-toggle { display: flex; flex: 1 1 14rem; align-items: center; flex-wrap: wrap; gap: var(--kr-space-2); min-height: 3rem; padding: var(--kr-space-2) var(--kr-space-3); font: inherit; color: var(--kr-ink); text-align: start; background: none; border: 0; cursor: pointer; }
+      .acc-toggle:hover .acc-title { color: var(--kr-blue-700); }
+      .chev { flex: none; color: var(--kr-blue-600); transition: transform 0.2s ease; transform: rotate(-90deg); }
+      .acc.open .chev { transform: rotate(0deg); }
+      .acc-title { font-family: var(--kr-font-display); font-size: 1rem; font-weight: 600; }
+      .pill { padding: 0.125rem var(--kr-space-2); font-size: 0.75rem; font-weight: 700; color: var(--kr-blue-700); background: var(--kr-blue-100); border: 1px solid #c3d3f7; border-radius: var(--kr-radius-full); white-space: nowrap; }
+      .meta { font-size: 0.75rem; color: var(--kr-muted); }
+      .acc-tools { display: flex; gap: var(--kr-space-1); margin-inline-start: auto; }
+      .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; color: var(--kr-blue-700); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); cursor: pointer; }
+      .icon-btn:hover:not([disabled]) { background: var(--kr-blue-100); }
+      .icon-btn:active:not([disabled]) { transform: translateY(1px); }
+      .icon-btn[disabled] { cursor: not-allowed; opacity: 0.4; }
+      .icon-btn--danger { color: var(--kr-red-700); border-color: var(--kr-red-700); }
+      .icon-btn--danger:hover:not([disabled]) { background: #fdecec; }
+      .rename { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); }
+      .rename input { flex: 1 1 10rem; width: auto; }
+      .stickers { margin: 0; padding: 0; list-style: none; animation: acc-in 0.18s ease-out; }
+      @keyframes acc-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .stickers { animation: none; } .chev { transition: none; } }
+      .empty { padding: var(--kr-space-4); }
+      .srow { display: grid; grid-template-columns: auto 2.5rem minmax(4.5rem, 7rem) 1fr; grid-template-areas: 'pick thumb code name' '. . variant variant' '. . url url' '. . up up'; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); border-block-end: 1px solid var(--kr-line); }
+      .srow:last-child { border-block-end: 0; }
+      .srow.picked { background: var(--kr-blue-100); }
+      .pick { grid-area: pick; width: 1.25rem; min-height: 1.25rem; }
+      .thumb { grid-area: thumb; display: flex; align-items: center; justify-content: center; width: 2.5rem; aspect-ratio: 3 / 4; overflow: hidden; background: var(--kr-bg); border: 1px dashed var(--kr-line-strong); border-radius: 0.375rem; }
       .thumb img { width: 100%; height: 100%; object-fit: cover; }
       .nophoto { font-size: 0.5625rem; text-align: center; color: var(--kr-muted); }
-      .code { flex: 0 0 6.5rem; width: 6.5rem; }
-      .name { flex: 1 1 10rem; width: auto; }
-      .variant { flex: 0 0 8.5rem; width: 8.5rem; }
-      .url { flex: 1 1 10rem; width: auto; }
-      .upload { position: relative; }
+      .code { grid-area: code; min-width: 0; }
+      .name { grid-area: name; min-width: 0; }
+      .variant { grid-area: variant; }
+      .url { grid-area: url; min-width: 0; }
+      .upload { grid-area: up; justify-self: start; position: relative; }
+      @media (min-width: 64rem) {
+        .srow { grid-template-columns: auto 2.5rem 7rem minmax(8rem, 1fr) 9rem minmax(8rem, 1fr) auto; grid-template-areas: 'pick thumb code name variant url up'; }
+        .srow input, .srow select { min-height: 2.25rem; }
+      }
     `
   ]
 })
@@ -224,16 +301,83 @@ export class AdminAlbumStructureComponent implements OnInit {
 
   protected readonly visibleCount = computed(() => this.visible().length);
 
+  protected readonly filtering = computed(() => this.query().trim() !== '' || this.filter() !== 'all');
+
   protected readonly groups = computed<readonly Group[]>(() => {
     const visible = this.visible();
-    const list: Group[] = this.sections().map((s) => ({ id: s.id, title: s.title, stickers: visible.filter((st) => st.sectionId === s.id) }));
-    list.push({ id: null, title: 'Sin sección', stickers: visible.filter((st) => !st.sectionId || !this.sections().some((s) => s.id === st.sectionId)) });
-    const filtering = this.query().trim() !== '' || this.filter() !== 'all';
-    return list.filter((g) => g.stickers.length > 0 || (!filtering && g.id !== null));
+    const all = this.stickers();
+    const sections = this.sections();
+    const belongs = (st: AdminSticker, id: string | null): boolean =>
+      id === null ? !st.sectionId || !sections.some((s) => s.id === st.sectionId) : st.sectionId === id;
+    const make = (id: string | null, title: string, section: AdminSection | null): Group => {
+      const own = all.filter((st) => belongs(st, id));
+      return {
+        id,
+        key: id ?? 'none',
+        title,
+        section,
+        stickers: visible.filter((st) => belongs(st, id)),
+        total: own.length,
+        withPhoto: own.filter((st) => !!st.imageUrl).length,
+        special: own.filter((st) => isSpecialVariant(st.variant)).length
+      };
+    };
+    const list = sections.map((s) => make(s.id, s.title, s));
+    list.push(make(null, 'Sin sección', null));
+    // «Sin sección» solo aparece si tiene cromos; con filtro activo, solo los grupos con coincidencias.
+    return list.filter((g) => (this.filtering() ? g.stickers.length > 0 : g.id !== null || g.total > 0));
   });
+
+  /** Claves de los acordeones abiertos. */
+  protected readonly openKeys = signal<ReadonlySet<string>>(new Set<string>());
+  protected readonly renaming = signal<string | null>(null);
+
+  constructor() {
+    // Con búsqueda o filtro activo, las secciones con coincidencias se abren solas.
+    effect(() => {
+      if (!this.filtering()) return;
+      const matching = this.groups().filter((g) => g.stickers.length > 0).map((g) => g.key);
+      this.openKeys.update((set) => new Set([...set, ...matching]));
+    });
+  }
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  protected isOpen(g: Group): boolean {
+    return this.openKeys().has(g.key);
+  }
+
+  protected toggleGroup(g: Group): void {
+    this.openKeys.update((set) => {
+      const next = new Set(set);
+      if (!next.delete(g.key)) next.add(g.key);
+      return next;
+    });
+  }
+
+  protected expandAll(): void {
+    this.openKeys.set(new Set(this.groups().map((g) => g.key)));
+  }
+
+  protected collapseAll(): void {
+    this.openKeys.set(new Set<string>());
+  }
+
+  protected indexOf(section: AdminSection): number {
+    return this.sections().findIndex((s) => s.id === section.id);
+  }
+
+  protected countLabel(g: Group): string {
+    const noun = g.total === 1 ? 'cromo' : 'cromos';
+    return this.filtering() && g.stickers.length !== g.total ? `${g.stickers.length} de ${g.total} ${noun}` : `${g.total} ${noun}`;
+  }
+
+  protected async commitRename(event: Event, section: AdminSection, input: HTMLInputElement): Promise<void> {
+    event.preventDefault();
+    await this.rename(section, input.value);
+    this.renaming.set(null);
   }
 
   protected async load(): Promise<void> {

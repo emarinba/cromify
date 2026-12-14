@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserRole, parseUserRole } from '../../core/auth/auth-session.service';
-import { AlbumExport, IoSticker, ParsedImport } from './album-io';
+import { AlbumExport, IoAlbumMeta, IoSticker, ParsedImport } from './album-io';
 import { fetchAll } from '../../core/supabase/fetch-all';
 import { supabase } from '../../core/supabase/supabase.client';
 
@@ -54,6 +54,7 @@ export interface StickerPatch {
 }
 
 export interface ImportSummary {
+  readonly metaUpdated: boolean;
   readonly sectionsCreated: number;
   readonly stickersCreated: number;
   readonly stickersSkipped: number;
@@ -429,14 +430,15 @@ export class AdminDataService {
    * Aplica un import ya validado. Nunca toca `published`: un álbum publicado se rechaza antes de escribir nada,
    * y un borrador sigue siendo borrador. «replace» borra primero cromos y secciones del borrador.
    */
-  async importInto(albumId: string, parsed: ParsedImport, mode: 'add' | 'replace'): Promise<Outcome<ImportSummary>> {
+  async importInto(albumId: string, parsed: ParsedImport, mode: 'add' | 'replace', updateMeta = false): Promise<Outcome<ImportSummary>> {
     const client = supabase;
     if (!client) return { ok: false, error: NOT_CONFIGURED };
     if (parsed.errors.length > 0) return { ok: false, error: 'Corrige los errores del fichero antes de importar.' };
     try {
       const { data: album, error: albumError } = await client.from('albums').select('published').eq('id', albumId).maybeSingle();
       if (albumError || !album) return { ok: false, error: 'No hemos podido comprobar el estado del álbum.' };
-      if ((album as { published: boolean }).published) return { ok: false, error: 'Pasa el álbum a borrador antes de importar.' };
+      // Solo `true` estricto cuenta como publicado (un borrador nuevo nunca debe bloquearse).
+      if ((album as { published: unknown }).published === true) return { ok: false, error: 'Pasa el álbum a borrador antes de importar.' };
 
       if (mode === 'replace') {
         const delStickers = await client.from('stickers').delete().eq('album_id', albumId);
@@ -479,10 +481,42 @@ export class AdminDataService {
         const { error } = await client.from('stickers').insert(rows);
         if (error) return { ok: false, error: this.describe(error.message, error.code) };
       }
-      return { ok: true, value: { sectionsCreated: newSections.length, stickersCreated: fresh.length, stickersSkipped: parsed.stickers.length - fresh.length } };
+      let metaUpdated = false;
+      if (updateMeta) {
+        const m: Partial<IoAlbumMeta> = parsed.album;
+        const fields: Record<string, string> = {};
+        if (m.title) fields['title'] = m.title;
+        if (m.publisher) fields['publisher'] = m.publisher;
+        if (m.seasonYear) fields['season_year'] = m.seasonYear;
+        if (m.description) fields['description'] = m.description;
+        if (m.coverUrl && /^https?:\/\/\S+$/i.test(m.coverUrl)) fields['cover_url'] = m.coverUrl;
+        if (Object.keys(fields).length > 0) {
+          const { error } = await client.from('albums').update(fields).eq('id', albumId);
+          if (error) return { ok: false, error: this.describe(error.message) };
+          metaUpdated = true;
+        }
+      }
+      return { ok: true, value: { metaUpdated, sectionsCreated: newSections.length, stickersCreated: fresh.length, stickersSkipped: parsed.stickers.length - fresh.length } };
     } catch {
       return { ok: false, error: 'La importación se interrumpió. Revisa el estado del álbum y reintenta.' };
     }
+  }
+
+  /**
+   * Alta completa en un paso: crea el álbum como borrador y le añade secciones y cromos.
+   * Si el contenido falla, se borra el álbum recién creado para no dejar borradores a medias.
+   */
+  async createFromImport(draft: AlbumDraft, parsed: ParsedImport): Promise<Outcome<{ id: string; summary: ImportSummary }>> {
+    const created = await this.saveAlbum(draft);
+    if (!created.ok) return created;
+    const id = created.value;
+    const imported = await this.importInto(id, parsed, 'add', false);
+    if (!imported.ok) {
+      const client = supabase;
+      if (client) await client.from('albums').delete().eq('id', id);
+      return { ok: false, error: `${imported.error} No se ha creado ningún álbum.` };
+    }
+    return { ok: true, value: { id, summary: imported.value } };
   }
 
   private async mutate(run: (client: SupabaseClient) => PromiseLike<{ data: unknown[] | null; error: { message: string; code?: string } | null }>): Promise<Outcome> {

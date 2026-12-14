@@ -61,6 +61,8 @@ export interface AlbumExport {
 }
 
 export interface ParsedImport {
+  /** Metadatos del álbum que traía el fichero (solo los presentes y no vacíos). */
+  readonly album: Partial<IoAlbumMeta>;
   readonly sections: readonly IoSection[];
   readonly stickers: readonly IoSticker[];
   readonly errors: readonly string[];
@@ -77,6 +79,16 @@ const META_CSV_KEY: Record<keyof IoAlbumMeta, string> = {
   kind: 'kind',
   description: 'description',
   coverUrl: 'cover_url'
+};
+
+const CSV_KEY_TO_META: Record<string, keyof IoAlbumMeta | undefined> = {
+  title: 'title',
+  publisher: 'publisher',
+  season_year: 'seasonYear',
+  category: 'category',
+  kind: 'kind',
+  description: 'description',
+  cover_url: 'coverUrl'
 };
 
 export const MAX_IMPORT_STICKERS = 5000;
@@ -154,11 +166,11 @@ const unformula = (v: string): string => (/^'[=+\-@]/.test(v) ? v.slice(1) : v);
 /** Detecta JSON o CSV por el primer carácter útil y devuelve el resultado normalizado. */
 export function parseImport(raw: string): ParsedImport {
   const text = raw.replace(/^﻿/, '').trim();
-  if (!text) return { sections: [], stickers: [], errors: ['El contenido está vacío.'], warnings: [] };
+  if (!text) return { album: {}, sections: [], stickers: [], errors: ['El contenido está vacío.'], warnings: [] };
   return text.startsWith('{') || text.startsWith('[') ? parseJson(text) : parseCsv(text);
 }
 
-function finalize(sectionTitles: string[], explicitOrder: Map<string, number>, stickers: IoSticker[], errors: string[], warnings: string[]): ParsedImport {
+function finalize(album: Partial<IoAlbumMeta>, sectionTitles: string[], explicitOrder: Map<string, number>, stickers: IoSticker[], errors: string[], warnings: string[]): ParsedImport {
   if (stickers.length > MAX_IMPORT_STICKERS) errors.push(`Hay demasiados cromos (máximo ${MAX_IMPORT_STICKERS}).`);
   const seen = new Set<string>();
   for (const s of stickers) {
@@ -170,7 +182,7 @@ function finalize(sectionTitles: string[], explicitOrder: Map<string, number>, s
   for (const t of sectionTitles) if (!ordered.some((o) => norm(o) === norm(t))) ordered.push(t);
   for (const s of stickers) if (s.section && !ordered.some((o) => norm(o) === norm(s.section))) ordered.push(s.section);
   const sections = ordered.map((title, i) => ({ title, sortOrder: explicitOrder.get(norm(title)) ?? i + 1 }));
-  return { sections, stickers, errors: [...new Set(errors)].slice(0, 20), warnings };
+  return { album, sections, stickers, errors: [...new Set(errors)].slice(0, 20), warnings };
 }
 
 function parseCsv(text: string): ParsedImport {
@@ -186,16 +198,22 @@ function parseCsv(text: string): ParsedImport {
   const iVariant = col(['variant', 'rareza', 'tipo_cromo']);
   const iImage = col(['image_url', 'imagen_url', 'image', 'imagen', 'foto']);
   if (iCode < 0) {
-    return { sections: [], stickers: [], errors: ['Falta la columna «code» en la cabecera del CSV.'], warnings };
+    return { album: {}, sections: [], stickers: [], errors: ['Falta la columna «code» en la cabecera del CSV.'], warnings };
   }
   const cell = (r: string[], i: number): string => (i >= 0 ? unformula((r[i] ?? '').trim()) : '');
+  const album: Partial<Record<keyof IoAlbumMeta, string>> = {};
   const sectionTitles: string[] = [];
   const order = new Map<string, number>();
   const stickers: IoSticker[] = [];
   rows.slice(1).forEach((r, idx) => {
     const line = idx + 2;
     const type = hasType ? norm(cell(r, 0)) : 'sticker';
-    if (type === 'album') return; // Los metadatos del álbum no se importan.
+    if (type === 'album') {
+      const key = CSV_KEY_TO_META[norm(cell(r, iCode))];
+      const value = cell(r, iName);
+      if (key && value) album[key] = value;
+      return;
+    }
     if (type === 'section') {
       const title = cell(r, iSection);
       if (!title) {
@@ -225,7 +243,7 @@ function parseCsv(text: string): ParsedImport {
       sortOrder: stickers.length + 1
     });
   });
-  return finalize(sectionTitles, order, stickers, errors, warnings);
+  return finalize(album, sectionTitles, order, stickers, errors, warnings);
 }
 
 function parseJson(text: string): ParsedImport {
@@ -235,10 +253,18 @@ function parseJson(text: string): ParsedImport {
   try {
     value = JSON.parse(text);
   } catch {
-    return { sections: [], stickers: [], errors: ['El JSON no es válido.'], warnings };
+    return { album: {}, sections: [], stickers: [], errors: ['El JSON no es válido.'], warnings };
   }
   const root = (Array.isArray(value) ? { stickers: value } : value) as Record<string, unknown>;
   const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+  const album: Partial<Record<keyof IoAlbumMeta, string>> = {};
+  const rawAlbum = root['album'];
+  if (rawAlbum && typeof rawAlbum === 'object') {
+    for (const key of META_KEYS) {
+      const v = str((rawAlbum as Record<string, unknown>)[key]);
+      if (v) album[key] = v;
+    }
+  }
   const sectionTitles: string[] = [];
   const order = new Map<string, number>();
   if (Array.isArray(root['sections'])) {
@@ -274,5 +300,5 @@ function parseJson(text: string): ParsedImport {
       });
     });
   }
-  return finalize(sectionTitles, order, stickers, errors, warnings);
+  return finalize(album, sectionTitles, order, stickers, errors, warnings);
 }

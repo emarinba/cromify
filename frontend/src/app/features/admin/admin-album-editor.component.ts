@@ -1,9 +1,10 @@
 import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
+import { AdminAlbumCreateImportComponent } from './admin-album-create-import.component';
 import { AdminAlbumIoComponent } from './admin-album-io.component';
 import { AdminAlbumStructureComponent } from './admin-album-structure.component';
-import { AdminDataService, AlbumDraft } from './admin-data.service';
+import { AdminAlbum, AdminDataService, AlbumDraft } from './admin-data.service';
 import { ADMIN_CSS } from './admin-styles';
 
 type Tab = 'data' | 'structure' | 'io';
@@ -15,11 +16,14 @@ type Tab = 'data' | 'structure' | 'io';
 @Component({
   selector: 'app-admin-album-editor',
   standalone: true,
-  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent],
+  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent],
   template: `
     <header class="kr-page-header">
       <h2>{{ albumId ? title() || 'Editar álbum' : 'Nuevo álbum' }}</h2>
-      <a class="kr-link" routerLink="/admin/albums">Volver a álbumes</a>
+      <a class="back-pill" routerLink="/admin/albums">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+        Volver a álbumes
+      </a>
     </header>
 
     @if (state() === 'loading') {
@@ -40,7 +44,19 @@ type Tab = 'data' | 'structure' | 'io';
           }
         </div>
       } @else {
-        <p class="alert alert--ok">El álbum se creará como <strong>borrador</strong>. Podrás publicarlo desde su editor cuando esté listo.</p>
+        <div class="modes" role="group" aria-label="Cómo quieres empezar">
+          <button type="button" class="mode" [class.on]="mode() === 'import'" [attr.aria-pressed]="mode() === 'import'" (click)="mode.set('import')">
+            <strong>Importar desde CSV / JSON</strong>
+            <span>Álbum completo: metadatos, secciones y cromos de golpe. Ideal para colecciones enteras.</span>
+          </button>
+          <button type="button" class="mode" [class.on]="mode() === 'manual'" [attr.aria-pressed]="mode() === 'manual'" (click)="mode.set('manual')">
+            <strong>Creación manual desde cero</strong>
+            <span>Solo los datos básicos; secciones y cromos se añaden después en el editor.</span>
+          </button>
+        </div>
+        @if (mode() === 'manual') {
+          <p class="alert alert--ok">El álbum se creará como <strong>borrador</strong>. Podrás publicarlo desde su editor cuando esté listo.</p>
+        }
       }
 
       @if (statusMessage()) {
@@ -60,9 +76,12 @@ type Tab = 'data' | 'structure' | 'io';
           <app-admin-album-structure [albumId]="albumId!" (changed)="refreshCounts()" />
         }
         @case ('io') {
-          <app-admin-album-io [albumId]="albumId!" [published]="published()" (changed)="refreshCounts()" />
+          <app-admin-album-io [albumId]="albumId!" [published]="published()" (changed)="refreshCounts()" (metaChanged)="reloadAlbum()" />
         }
         @default {
+          @if (!albumId && mode() === 'import') {
+            <app-admin-album-create-import />
+          } @else {
           @if (message()) {
             <p class="alert" [class.alert--error]="isError()" [class.alert--ok]="!isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
           }
@@ -88,7 +107,7 @@ type Tab = 'data' | 'structure' | 'io';
                   <span>…o pega una URL</span>
                   <input name="cover" type="url" inputmode="url" placeholder="https://…" [value]="coverUrl()" (input)="coverUrl.set($any($event.target).value)" />
                 </label>
-                <span class="muted">La imagen subida se guarda en el álbum al pulsar «Guardar».</span>
+                <span class="muted">La imagen subida se guarda en el álbum al pulsar «Guardar cambios».</span>
               </div>
             </div>
             <label class="field">
@@ -124,10 +143,11 @@ type Tab = 'data' | 'structure' | 'io';
               <textarea name="description" maxlength="2000" [value]="description()" (input)="description.set($any($event.target).value)"></textarea>
             </label>
             <div class="actions wide">
-              <button type="submit" class="kr-btn kr-btn--primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : albumId ? 'Guardar' : 'Crear borrador' }}</button>
+              <button type="submit" class="kr-btn kr-btn--primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : albumId ? 'Guardar cambios' : 'Crear borrador' }}</button>
               <a class="kr-btn kr-btn--secondary" routerLink="/admin/albums">Cancelar</a>
             </div>
           </form>
+          }
         }
       }
     }
@@ -164,6 +184,12 @@ type Tab = 'data' | 'structure' | 'io';
       .status--draft { color: #7a3300; background: #ffe9d4; border: 1px solid var(--kr-orange-500); }
       .status--published { color: var(--kr-green-700); background: var(--kr-green-100); border: 1px solid #b9e0c9; }
       .counts { flex: 1; min-width: 8rem; }
+      .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--kr-space-3); margin-block-end: var(--kr-space-4); }
+      .mode { display: flex; flex-direction: column; gap: var(--kr-space-1); padding: var(--kr-space-4); font: inherit; color: var(--kr-ink); text-align: start; background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-lg); cursor: pointer; }
+      .mode strong { font-family: var(--kr-font-display); color: var(--kr-blue-700); }
+      .mode span { font-size: 0.8125rem; color: var(--kr-muted); }
+      .mode:hover { background: var(--kr-blue-100); }
+      .mode.on { background: var(--kr-blue-100); border-color: var(--kr-blue-600); box-shadow: inset 4px 0 0 var(--kr-orange-500); }
       .tabs { display: flex; gap: var(--kr-space-1); margin-block-end: var(--kr-space-4); overflow-x: auto; border-block-end: 1px solid var(--kr-line); }
       .tab { min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; font-weight: 500; color: var(--kr-muted); white-space: nowrap; background: none; border: 0; border-block-end: 3px solid transparent; margin-block-end: -1px; cursor: pointer; }
       .tab.active { font-weight: 700; color: var(--kr-blue-700); border-block-end-color: var(--kr-orange-500); }
@@ -200,6 +226,8 @@ export class AdminAlbumEditorComponent implements OnInit {
   ];
 
   protected readonly tab = signal<Tab>('data');
+  /** Modo de alta en `/new`. */
+  protected readonly mode = signal<'import' | 'manual'>('import');
   protected readonly state = signal<'loading' | 'ready' | 'missing'>('ready');
   protected readonly saving = signal(false);
   protected readonly uploading = signal(false);
@@ -235,6 +263,18 @@ export class AdminAlbumEditorComponent implements OnInit {
       this.state.set('missing');
       return;
     }
+    this.applyAlbum(album);
+    this.state.set('ready');
+  }
+
+  /** Recarga los datos del álbum (tras una importación que actualizó sus metadatos). */
+  protected async reloadAlbum(): Promise<void> {
+    if (!this.albumId) return;
+    const r = await this.data.getAlbum(this.albumId);
+    if (r.ok && r.value) this.applyAlbum(r.value);
+  }
+
+  private applyAlbum(album: AdminAlbum): void {
     this.title.set(album.title);
     this.publisher.set(album.publisher ?? '');
     this.seasonYear.set(album.seasonYear ?? '');
@@ -242,8 +282,7 @@ export class AdminAlbumEditorComponent implements OnInit {
     this.description.set(album.description ?? '');
     this.category.set(album.category);
     this.kind.set(album.kind);
-    this.published.set(album.published);
-    this.state.set('ready');
+    this.published.set(album.published === true);
   }
 
   protected async refreshCounts(): Promise<void> {
@@ -303,7 +342,7 @@ export class AdminAlbumEditorComponent implements OnInit {
     if (!r.ok) return this.fail(r.error);
     this.coverUrl.set(r.value);
     this.isError.set(false);
-    this.message.set('Imagen subida. Pulsa «Guardar» para aplicarla a la portada.');
+    this.message.set('Imagen subida. Pulsa «Guardar cambios» para aplicarla a la portada.');
   }
 
   protected async save(event: Event): Promise<void> {
