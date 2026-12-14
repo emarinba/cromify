@@ -1,6 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
+import { UserProfileService } from '../auth/user-profile.service';
+import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 
 interface NavItem {
   readonly path: string;
@@ -17,7 +19,7 @@ interface NavItem {
 @Component({
   selector: 'app-nav',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, AvatarComponent],
   template: `
     <nav aria-label="Principal">
       <a class="brand" routerLink="/colecciones" aria-label="Kromly, ir a Mis colecciones">
@@ -27,8 +29,11 @@ interface NavItem {
       <ul>
         @for (item of items(); track item.path) {
           <li>
-            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
-              <span class="icon" aria-hidden="true">
+            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.aria-label]="item.icon === 'space' ? 'Mi espacio: ' + identity.label() : null">
+              <span class="icon" [class.icon--avatar]="item.icon === 'space'" aria-hidden="true">
+                @if (item.icon === 'space') {
+                  <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="1.75" />
+                } @else {
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                   @switch (item.icon) {
                     @case ('collections') {
@@ -46,20 +51,16 @@ interface NavItem {
                       <path d="M12 3 4.5 6v5.5c0 4.4 3 8.1 7.5 9.5 4.5-1.4 7.5-5.1 7.5-9.5V6z" />
                       <path d="M9 12.2h6M12 9.2v6" />
                     }
-                    @case ('space') {
-                      <circle cx="12" cy="12" r="9" />
-                      <circle cx="12" cy="10" r="3" />
-                      <path d="M6.2 18.5a7 7 0 0 1 11.6 0" />
-                    }
                   }
                 </svg>
+                }
               </span>
               @if (item.short) {
                 <span class="label label-short" aria-hidden="true">{{ item.short }}</span>
                 <span class="kr-visually-hidden label-full">{{ item.label }}</span>
                 <span class="label label-long" aria-hidden="true">{{ item.label }}</span>
               } @else {
-                <span class="label">{{ item.label }}</span>
+                <span class="label" [class.label--identity]="item.icon === 'space'">{{ item.icon === 'space' ? identity.label() : item.label }}</span>
               }
             </a>
           </li>
@@ -128,6 +129,7 @@ interface NavItem {
       }
 
       .label {
+        min-width: 0;
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -136,6 +138,23 @@ interface NavItem {
 
       .label-long {
         display: none;
+      }
+
+      /* Identificador de usuario (@nick, nombre o email): siempre recortado con puntos suspensivos. */
+      .label--identity {
+        display: block;
+        font-size: 0.6875rem;
+      }
+
+      li a.active .icon--avatar {
+        background: none;
+        box-shadow: none;
+      }
+
+      li a.active .icon--avatar app-avatar {
+        outline: 2px solid var(--kr-blue-600);
+        outline-offset: 2px;
+        border-radius: 50%;
       }
 
       li a.active {
@@ -285,6 +304,15 @@ interface NavItem {
           box-shadow: inset 4px 0 0 var(--kr-orange-500);
         }
 
+        .label--identity {
+          font-size: inherit;
+        }
+
+        .icon--avatar {
+          width: 1.75rem;
+          height: 1.75rem;
+        }
+
         li a.active .icon {
           color: var(--kr-blue-600);
           background: none;
@@ -300,6 +328,7 @@ interface NavItem {
 })
 export class AppNavComponent {
   private readonly auth = inject(AuthSessionService);
+  protected readonly identity = inject(UserProfileService);
 
   private readonly baseItems: readonly NavItem[] = [
     { path: '/colecciones', label: 'Colecciones', icon: 'collections' },

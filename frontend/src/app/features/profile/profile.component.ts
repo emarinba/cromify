@@ -1,182 +1,305 @@
-import { Component, ElementRef, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { DemoProfileStore } from './demo-profile-store';
+import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { USERNAME_PATTERN, UserProfileService } from '../../core/auth/user-profile.service';
+import { AVATAR_PRESETS, PRESET_PREFIX } from '../../shared/ui/avatar/avatar-presets';
+import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
+import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
 
-const MAX_LENGTH = 40;
+type Tab = 'identity' | 'preferences' | 'account';
+type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unknown';
 
+/**
+ * Perfil de coleccionista («Mi espacio» → Perfil). Pestañas modulares: Identidad, Preferencias y Cuenta y sesión.
+ * Todos los campos de identidad son opcionales; sin nick ni nombre se muestra el email.
+ */
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, AvatarComponent],
   template: `
     <section aria-labelledby="profile-heading">
-      <a class="back-link" routerLink="/mi-espacio">Volver a Mi espacio</a>
-      <h1 id="profile-heading">Perfil y ajustes</h1>
-      <p class="note">
-        Pantalla de demostración. Datos ficticios, sin cuenta ni identidad real: el cambio solo dura mientras la
-        aplicación siga abierta.
-      </p>
+      <a class="kr-link back" routerLink="/mi-espacio">Volver a Mi espacio</a>
+      <h1 id="profile-heading" class="kr-visually-hidden">Perfil de coleccionista</h1>
 
-      <form class="card" (submit)="save($event)" novalidate aria-labelledby="profile-form-heading">
-        <h3 id="profile-form-heading">Nombre visible</h3>
-        <p class="current">
-          Nombre actual: <strong>{{ profile.displayName() }}</strong>
-        </p>
-
-        <label class="field" for="display-name">Nombre visible de usuario</label>
-        <input
-          #nameInput
-          id="display-name"
-          type="text"
-          autocomplete="off"
-          [maxLength]="maxLength"
-          [value]="draft()"
-          [attr.aria-invalid]="error() ? 'true' : null"
-          [attr.aria-describedby]="error() ? 'display-name-help display-name-error' : 'display-name-help'"
-          (input)="onInput($any($event.target).value)"
-        />
-        <p id="display-name-help" class="help">Hasta {{ maxLength }} caracteres. No puede estar vacío.</p>
-        @if (error()) {
-          <p id="display-name-error" class="error" role="alert">{{ error() }}</p>
-        }
-
-        <div class="actions">
-          <button type="submit" class="primary">Guardar nombre</button>
-          <p class="saved" role="status">{{ saved() ? '✓ Nombre guardado.' : '' }}</p>
+      <header class="hero">
+        <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="5.5" />
+        <div class="who">
+          <p class="label">{{ identity.label() }}</p>
+          <p class="email">
+            <span class="mail">{{ identity.email() }}</span>
+            <span class="badge" [class.badge--google]="identity.provider() === 'google'">{{ identity.provider() === 'google' ? 'Google' : 'Email' }}</span>
+          </p>
+          @if (since(); as date) {
+            <p class="muted">Coleccionista desde {{ date }}</p>
+          }
         </div>
-      </form>
+      </header>
 
-      <section class="card" aria-labelledby="privacy-heading">
-        <h3 id="privacy-heading">Privacidad</h3>
-        <p>
-          Compartir tus cromos que faltan se configura individualmente en cada álbum, desde su colección. No hay un
-          ajuste global que sustituya esas decisiones.
-        </p>
-        <p><a routerLink="/colecciones">Ir a Mis colecciones</a></p>
-      </section>
+      <div class="picker card" role="group" aria-labelledby="avatar-heading">
+        <h2 id="avatar-heading">Tu avatar</h2>
+        @if (avatarMsg()) {
+          <p class="msg" [class.msg--error]="avatarError()" [attr.role]="avatarError() ? 'alert' : 'status'">{{ avatarMsg() }}</p>
+        }
+        <div class="options">
+          <button type="button" class="opt" [class.on]="identity.avatar() === null" [attr.aria-pressed]="identity.avatar() === null" [disabled]="avatarBusy()" (click)="pick(null)">
+            <app-avatar [avatar]="null" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2.75" />
+            <span>Iniciales</span>
+          </button>
+          @if (identity.googleAvatarUrl(); as photo) {
+            <button type="button" class="opt" [class.on]="identity.avatar() === photo" [attr.aria-pressed]="identity.avatar() === photo" [disabled]="avatarBusy()" (click)="pick(photo)">
+              <app-avatar [avatar]="photo" [size]="2.75" />
+              <span>Foto de Google</span>
+            </button>
+          }
+          @for (p of presets; track p.id) {
+            <button type="button" class="opt" [class.on]="identity.avatar() === prefix + p.id" [attr.aria-pressed]="identity.avatar() === prefix + p.id" [disabled]="avatarBusy()" (click)="pick(prefix + p.id)">
+              <app-avatar [avatar]="prefix + p.id" [size]="2.75" />
+              <span>{{ p.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <ul class="stats" aria-label="Métricas del coleccionista">
+        <li class="card stat"><strong>{{ albumsActive() }}</strong><span>{{ albumsActive() === 1 ? 'Álbum activo' : 'Álbumes activos' }}</span></li>
+        <li class="card stat"><strong>{{ owned() }}</strong><span>{{ owned() === 1 ? 'Cromo conseguido' : 'Cromos conseguidos' }}</span></li>
+        <li class="card stat"><strong>{{ extras() }}</strong><span>{{ extras() === 1 ? 'Repetido para cambiar' : 'Repetidos para cambiar' }}</span></li>
+      </ul>
+
+      <div class="tabs" role="tablist" aria-label="Secciones del perfil">
+        @for (t of tabs; track t.id) {
+          <button type="button" role="tab" id="tab-{{ t.id }}" class="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" [attr.aria-controls]="'panel-' + t.id" (click)="tab.set(t.id)">{{ t.label }}</button>
+        }
+      </div>
+
+      @switch (tab()) {
+        @case ('identity') {
+          <form class="card form" id="panel-identity" role="tabpanel" aria-labelledby="tab-identity" (submit)="save($event)" novalidate>
+            <p class="muted">Todos los campos son opcionales. Si no pones nick ni nombre, mostraremos tu email.</p>
+
+            <label class="field">
+              <span>Nick único (@usuario)</span>
+              <input name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="sin_nick" [value]="username()" [attr.aria-invalid]="nick() === 'invalid' || nick() === 'taken' ? 'true' : null" aria-describedby="nick-help" (input)="onNick($any($event.target).value)" />
+              <span id="nick-help" class="help" [class.ok]="nick() === 'available'" [class.bad]="nick() === 'invalid' || nick() === 'taken'" aria-live="polite">
+                @switch (nick()) {
+                  @case ('invalid') { 3-20 caracteres: minúsculas, números y _. }
+                  @case ('checking') { Comprobando… }
+                  @case ('available') { Disponible ✓ }
+                  @case ('taken') { En uso }
+                  @case ('unknown') { No se pudo comprobar ahora; se validará al guardar. }
+                  @default { Déjalo vacío si no quieres nick. }
+                }
+              </span>
+            </label>
+
+            <label class="field">
+              <span>Nombre visible</span>
+              <input name="fullName" autocomplete="name" maxlength="60" [value]="fullName()" (input)="fullName.set($any($event.target).value); dirty()" />
+            </label>
+            <label class="field">
+              <span>Ciudad / zona</span>
+              <input name="city" autocomplete="address-level2" maxlength="60" [value]="city()" (input)="city.set($any($event.target).value); dirty()" />
+            </label>
+            <label class="field">
+              <span>Bio corta</span>
+              <textarea name="bio" maxlength="280" rows="3" [value]="bio()" (input)="bio.set($any($event.target).value); dirty()"></textarea>
+              <span class="help">{{ bio().length }}/280</span>
+            </label>
+
+            @if (message()) {
+              <p class="msg" [class.msg--error]="isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
+            }
+            <div class="actions">
+              <button type="submit" class="kr-btn kr-btn--primary" [disabled]="saving() || nick() === 'invalid' || nick() === 'taken' || nick() === 'checking'">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button>
+            </div>
+          </form>
+        }
+        @case ('preferences') {
+          <section class="card" id="panel-preferences" role="tabpanel" aria-labelledby="tab-preferences">
+            <h2>Privacidad</h2>
+            <p>Compartir tus cromos que faltan se configura individualmente en cada álbum, desde su colección. No hay un ajuste global que sustituya esas decisiones.</p>
+            <p><a class="kr-link" routerLink="/colecciones">Ir a Mis colecciones</a></p>
+          </section>
+        }
+        @case ('account') {
+          <section class="card" id="panel-account" role="tabpanel" aria-labelledby="tab-account">
+            <h2>Cuenta y sesión</h2>
+            <dl class="facts">
+              <dt>Email</dt>
+              <dd>{{ identity.email() }}</dd>
+              <dt>Acceso con</dt>
+              <dd>{{ identity.provider() === 'google' ? 'Google' : 'Email y contraseña' }}</dd>
+            </dl>
+            <button type="button" class="kr-btn kr-btn--secondary" (click)="logout()">Cerrar sesión</button>
+          </section>
+        }
+      }
     </section>
   `,
   styles: [
     `
-      .back-link {
-        display: inline-block;
-        margin-block-end: 1rem;
-      }
-
-      .note,
-      .help {
-        color: #5f6368;
-      }
-
-      .card {
-        max-width: 32rem;
-        margin-block: 1rem;
-        padding: 1rem;
-        border: 1px solid #5f6368;
-        border-inline-start: 6px solid #1a3d7c;
-        border-radius: 0.375rem;
-      }
-
-      .card h3 {
-        margin: 0 0 0.5rem;
-      }
-
-      .current {
-        margin: 0 0 0.75rem;
-      }
-
-      .field {
-        display: block;
-        margin-block-end: 0.25rem;
-        font-weight: 600;
-      }
-
-      input {
-        width: 100%;
-        min-height: 2.75rem;
-        padding: 0 0.75rem;
-        font: inherit;
-        color: #202124;
-        background: #fff;
-        border: 1px solid #5f6368;
-        border-radius: 0.375rem;
-        box-sizing: border-box;
-      }
-
-      input[aria-invalid='true'] {
-        border: 2px solid #8c1d18;
-      }
-
-      .help {
-        margin: 0.25rem 0 0;
-        font-size: 0.875rem;
-      }
-
-      .error {
-        margin: 0.25rem 0 0;
-        font-weight: 700;
-        color: #8c1d18;
-      }
-
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem 1rem;
-        align-items: center;
-        margin-block-start: 1rem;
-      }
-
-      .primary {
-        min-height: 2.75rem;
-        padding: 0 1.25rem;
-        font: inherit;
-        font-weight: 700;
-        color: #fff;
-        cursor: pointer;
-        background: #1a3d7c;
-        border: 0;
-        border-radius: 999px;
-      }
-
-      .saved {
-        margin: 0;
-        font-weight: 700;
-        color: #0b6b3a;
-      }
+      :host { display: block; }
+      .back { margin-block-end: var(--kr-space-2); }
+      h2 { margin: 0 0 var(--kr-space-3); font-family: var(--kr-font-display); font-size: 1.0625rem; font-weight: 600; line-height: 1.41; }
+      .card { padding: var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
+      .muted { margin: 0; font-size: 0.8125rem; color: var(--kr-muted); }
+      .hero { display: flex; align-items: center; gap: var(--kr-space-4); padding: var(--kr-space-5); color: #fff; background: linear-gradient(135deg, var(--kr-blue-700), var(--kr-blue-900)); border-radius: var(--kr-radius-lg); border-block-end: 4px solid var(--kr-orange-500); }
+      .hero app-avatar { border: 3px solid #fff; border-radius: 50%; }
+      .who { min-width: 0; }
+      .who p { margin: 0; }
+      .label { overflow: hidden; font-family: var(--kr-font-display); font-size: 1.375rem; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+      .email { display: flex; align-items: center; gap: var(--kr-space-2); min-width: 0; font-size: 0.875rem; }
+      .mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .hero .muted { color: #cdd9f5; }
+      .badge { flex: none; padding: 0.0625rem var(--kr-space-2); font-size: 0.75rem; font-weight: 600; color: var(--kr-blue-900); background: #fff; border-radius: var(--kr-radius-full); }
+      .badge--google { background: #ffe9d4; }
+      .picker { margin-block-start: var(--kr-space-4); }
+      .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: var(--kr-space-2); }
+      .opt { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-1); min-height: 2.75rem; padding: var(--kr-space-2); font: inherit; font-size: 0.75rem; color: var(--kr-ink); cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
+      .opt:hover:not([disabled]) { background: var(--kr-blue-100); }
+      .opt.on { background: var(--kr-blue-100); border-color: var(--kr-blue-600); box-shadow: inset 0 -3px 0 var(--kr-orange-500); font-weight: 700; }
+      .opt[disabled] { cursor: progress; opacity: 0.7; }
+      .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kr-space-2); margin: var(--kr-space-4) 0 0; padding: 0; list-style: none; }
+      .stat { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; padding: var(--kr-space-3); text-align: center; }
+      .stat strong { font-family: var(--kr-font-display); font-size: 1.5rem; color: var(--kr-blue-700); }
+      .stat span { font-size: 0.75rem; color: var(--kr-muted); }
+      .tabs { display: flex; gap: var(--kr-space-1); margin-block: var(--kr-space-5) var(--kr-space-4); overflow-x: auto; border-block-end: 1px solid var(--kr-line); }
+      .tab { min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; font-weight: 500; color: var(--kr-muted); white-space: nowrap; cursor: pointer; background: none; border: 0; border-block-end: 3px solid transparent; margin-block-end: -1px; }
+      .tab.active { font-weight: 700; color: var(--kr-blue-700); border-block-end-color: var(--kr-orange-500); }
+      .form { display: grid; gap: var(--kr-space-4); max-width: 34rem; }
+      .form p { margin: 0; }
+      .field { display: flex; flex-direction: column; gap: var(--kr-space-1); font-size: 0.875rem; font-weight: 500; }
+      input, textarea { width: 100%; min-height: 2.75rem; padding: var(--kr-space-2) var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); box-sizing: border-box; }
+      textarea { resize: vertical; }
+      input[aria-invalid='true'] { border: 2px solid var(--kr-red-700); }
+      .help { font-size: 0.8125rem; font-weight: 400; color: var(--kr-muted); }
+      .help.ok { font-weight: 700; color: var(--kr-green-700); }
+      .help.bad { font-weight: 700; color: var(--kr-red-700); }
+      .msg { padding: var(--kr-space-2) var(--kr-space-3); font-size: 0.875rem; color: var(--kr-green-700); background: var(--kr-green-100); border-radius: var(--kr-radius-md); }
+      .msg--error { color: var(--kr-red-700); background: #fdecec; }
+      .picker .msg { margin: 0 0 var(--kr-space-3); }
+      .facts { display: grid; grid-template-columns: auto 1fr; gap: var(--kr-space-2) var(--kr-space-4); margin: 0 0 var(--kr-space-4); }
+      .facts dt { font-weight: 600; }
+      .facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+      @media (max-width: 30rem) { .hero { flex-direction: column; align-items: flex-start; } .who { width: 100%; } }
     `
   ]
 })
-export class ProfileComponent {
-  protected readonly profile = inject(DemoProfileStore);
-  protected readonly maxLength = MAX_LENGTH;
-  private readonly injector = inject(Injector);
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+export class ProfileComponent implements OnDestroy {
+  protected readonly identity = inject(UserProfileService);
+  private readonly auth = inject(AuthSessionService);
+  private readonly router = inject(Router);
+  private readonly store = inject(DemoCollectionStore);
 
-  protected readonly draft = signal(this.profile.displayName());
-  protected readonly error = signal<string | null>(null);
-  protected readonly saved = signal(false);
+  protected readonly presets = AVATAR_PRESETS;
+  protected readonly prefix = PRESET_PREFIX;
+  protected readonly tabs: readonly { id: Tab; label: string }[] = [
+    { id: 'identity', label: 'Identidad' },
+    { id: 'preferences', label: 'Preferencias' },
+    { id: 'account', label: 'Cuenta y sesión' }
+  ];
+  protected readonly tab = signal<Tab>('identity');
 
-  onInput(value: string): void {
-    this.draft.set(value);
-    this.saved.set(false);
-    this.error.set(null);
+  protected readonly since = computed(() => {
+    const created = this.identity.effectiveProfile()?.createdAt;
+    const time = created ? Date.parse(created) : NaN;
+    return Number.isNaN(time) ? '' : new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(time);
+  });
+  protected readonly albumsActive = computed(() => this.store.addedAlbumIds().size);
+  protected readonly owned = computed(() => this.store.ownedIds().size);
+  protected readonly extras = computed(() => {
+    let total = 0;
+    for (const n of this.store.extras().values()) total += n;
+    return total;
+  });
+
+  protected readonly username = signal('');
+  protected readonly fullName = signal('');
+  protected readonly city = signal('');
+  protected readonly bio = signal('');
+  protected readonly nick = signal<NickState>('idle');
+  protected readonly saving = signal(false);
+  protected readonly message = signal('');
+  protected readonly isError = signal(false);
+  protected readonly avatarBusy = signal(false);
+  protected readonly avatarMsg = signal('');
+  protected readonly avatarError = signal(false);
+
+  private touched = false;
+  private nickTimer: ReturnType<typeof setTimeout> | undefined;
+  private nickRequest = 0;
+
+  constructor() {
+    // Rellena el formulario cuando llega el perfil, salvo que el usuario ya haya empezado a editar.
+    effect(() => {
+      const p = this.identity.effectiveProfile();
+      if (!p || this.touched) return;
+      this.username.set(p.username ?? '');
+      this.fullName.set(p.fullName ?? '');
+      this.city.set(p.city ?? '');
+      this.bio.set(p.bio ?? '');
+    });
   }
 
-  save(event: Event): void {
-    event.preventDefault();
-    const name = this.draft().trim().replace(/\s+/g, ' ');
-    if (!name) {
-      this.saved.set(false);
-      this.error.set('Escribe un nombre visible. No puede estar vacío.');
-      // Tras el render (aria-invalid y error ya presentes) el foco vuelve al campo, sin desplazar la página.
-      afterNextRender(() => this.nameInput()?.nativeElement.focus({ preventScroll: true }), {
-        injector: this.injector
-      });
+  ngOnDestroy(): void {
+    clearTimeout(this.nickTimer);
+  }
+
+  protected dirty(): void {
+    this.touched = true;
+    this.message.set('');
+  }
+
+  protected onNick(raw: string): void {
+    this.dirty();
+    const value = raw.trim().toLowerCase();
+    this.username.set(value);
+    clearTimeout(this.nickTimer);
+    const request = ++this.nickRequest;
+    if (value === '') {
+      this.nick.set('idle');
       return;
     }
-    this.profile.setDisplayName(name);
-    this.draft.set(name);
-    this.error.set(null);
-    this.saved.set(true);
+    if (!USERNAME_PATTERN.test(value)) {
+      this.nick.set('invalid');
+      return;
+    }
+    this.nick.set('checking');
+    this.nickTimer = setTimeout(async () => {
+      const free = await this.identity.checkUsername(value);
+      if (request !== this.nickRequest) return;
+      this.nick.set(free === null ? 'unknown' : free ? 'available' : 'taken');
+    }, 350);
+  }
+
+  protected async save(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.saving() || this.nick() === 'invalid' || this.nick() === 'taken' || this.nick() === 'checking') return;
+    this.saving.set(true);
+    const r = await this.identity.save({ username: this.username(), fullName: this.fullName(), city: this.city(), bio: this.bio() });
+    this.saving.set(false);
+    this.isError.set(!r.ok);
+    this.message.set(r.ok ? 'Perfil guardado.' : r.error);
+    if (r.ok) {
+      this.touched = false;
+      this.nick.set('idle');
+    } else if (r.error.includes('nick ya está en uso')) {
+      this.nick.set('taken');
+    }
+  }
+
+  protected async pick(value: string | null): Promise<void> {
+    if (this.avatarBusy()) return;
+    this.avatarBusy.set(true);
+    const r = await this.identity.setAvatar(value);
+    this.avatarBusy.set(false);
+    this.avatarError.set(!r.ok);
+    this.avatarMsg.set(r.ok ? '' : r.error);
+  }
+
+  protected logout(): void {
+    this.auth.logout();
+    void this.router.navigateByUrl('/');
   }
 }

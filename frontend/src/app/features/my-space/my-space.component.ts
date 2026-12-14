@@ -1,14 +1,15 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { DemoTradesComponent } from '../catalog-demo/demo-trades.component';
-import { DemoProfileStore } from '../profile/demo-profile-store';
+import { UserProfileService } from '../../core/auth/user-profile.service';
+import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 
 /** Mi espacio: perfil y cambios en marcha. El listado de álbumes vive en «Mis colecciones». */
 @Component({
   selector: 'app-my-space',
   standalone: true,
-  imports: [RouterLink, DemoTradesComponent],
+  imports: [RouterLink, DemoTradesComponent, AvatarComponent],
   template: `
     <section aria-labelledby="my-space-heading">
       <header class="kr-page-header">
@@ -16,9 +17,9 @@ import { DemoProfileStore } from '../profile/demo-profile-store';
       </header>
 
       <div class="profile">
-        <span class="avatar" aria-hidden="true">{{ initial() }}</span>
+        <app-avatar [avatar]="profile.avatar()" [initials]="profile.initials()" [color]="profile.avatarColor()" [size]="3.5" />
         <div class="who">
-          <p class="name">{{ profile.displayName() }}</p>
+          <p class="name">{{ profile.label() }}</p>
           <a class="kr-link" routerLink="/mi-espacio/perfil">Editar perfil</a>
         </div>
       </div>
@@ -50,23 +51,15 @@ import { DemoProfileStore } from '../profile/demo-profile-store';
         border-radius: var(--kr-radius-lg);
       }
 
-      .avatar {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex: none;
-        width: 3.5rem;
-        height: 3.5rem;
-        font-family: var(--kr-font-display);
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: #fff;
-        background: var(--kr-blue-600);
-        border-radius: 50%;
+      .who {
+        min-width: 0;
       }
 
       .name {
         margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         font-family: var(--kr-font-display);
         font-size: 1.0625rem;
         font-weight: 600;
@@ -95,7 +88,7 @@ import { DemoProfileStore } from '../profile/demo-profile-store';
   ]
 })
 export class MySpaceComponent {
-  protected readonly profile = inject(DemoProfileStore);
+  protected readonly profile = inject(UserProfileService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
 
@@ -103,5 +96,4 @@ export class MySpaceComponent {
     this.auth.logout();
     void this.router.navigateByUrl('/');
   }
-  protected readonly initial = computed(() => this.profile.displayName().trim().charAt(0).toUpperCase() || '?');
 }

@@ -19,6 +19,10 @@ export interface AuthUser {
   readonly email: string;
   readonly name: string;
   readonly provider: AuthProvider;
+  /** Foto de Google (`user_metadata.avatar_url` o `picture`) si la cuenta entró con Google. */
+  readonly googleAvatarUrl?: string | null;
+  /** Nombre real aportado por el proveedor (Google); `null` si el registro fue solo con email. */
+  readonly providerName?: string | null;
 }
 
 export type AuthResult =
@@ -128,7 +132,7 @@ export class AuthSessionService {
         return { ok: false, error: this.translateError('network') };
       }
     }
-    this.start({ id: 'google-demo', email: 'usuario@gmail.com', name: 'Usuario', provider: 'google' });
+    this.start({ id: 'google-demo', email: 'usuario@gmail.com', name: 'Usuario', provider: 'google', providerName: 'Usuario', googleAvatarUrl: null });
     return { ok: true };
   }
 
@@ -207,11 +211,16 @@ export class AuthSessionService {
     const email = user.email ?? '';
     const meta = user.user_metadata as Record<string, unknown> | undefined;
     const fullName = typeof meta?.['full_name'] === 'string' ? meta['full_name'] : meta?.['name'];
+    const provider: AuthProvider = user.app_metadata?.provider === 'google' ? 'google' : 'email';
+    const realName = typeof fullName === 'string' && fullName.trim() ? fullName.trim() : null;
+    const photo = [meta?.['avatar_url'], meta?.['picture']].find((v): v is string => typeof v === 'string' && /^https:\/\//i.test(v)) ?? null;
     return {
       id: user.id,
       email,
-      name: typeof fullName === 'string' && fullName.trim() ? fullName.trim() : this.nameFrom(email),
-      provider: user.app_metadata?.provider === 'google' ? 'google' : 'email'
+      name: realName ?? this.nameFrom(email),
+      provider,
+      providerName: realName,
+      googleAvatarUrl: provider === 'google' ? photo : null
     };
   }
 
@@ -252,7 +261,8 @@ export class AuthSessionService {
       if (typeof value !== 'object' || value === null) return null;
       const { id, email, name, provider } = value as Record<string, unknown>;
       if (typeof id !== 'string' || typeof email !== 'string' || typeof name !== 'string') return null;
-      return { id, email, name, provider: provider === 'google' ? 'google' : 'email' };
+      const providerName = (value as Record<string, unknown>)['providerName'];
+      return { id, email, name, provider: provider === 'google' ? 'google' : 'email', providerName: typeof providerName === 'string' ? providerName : null, googleAvatarUrl: null };
     } catch {
       return null;
     }
