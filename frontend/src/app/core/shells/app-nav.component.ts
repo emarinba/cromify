@@ -1,4 +1,5 @@
-import { Component, computed, inject } from '@angular/core';
+import { DestroyRef, Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { UserProfileService } from '../auth/user-profile.service';
@@ -22,14 +23,24 @@ interface NavItem {
   standalone: true,
   imports: [RouterLink, RouterLinkActive, AvatarComponent, BrandLogoComponent],
   template: `
-    <nav aria-label="Principal">
+    <header class="mobile-top-bar" [class.is-hidden]="hidden()">
+      <a class="top-logo" routerLink="/colecciones" aria-label="Kromly, ir a Mis colecciones">
+        <app-brand-logo variant="full" size="sm" />
+      </a>
+      <a class="top-user" routerLink="/mi-espacio" [attr.aria-label]="'Mi espacio: ' + identity.label()">
+        <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2" />
+        <span class="top-name">{{ identity.label() }}</span>
+      </a>
+    </header>
+
+    <nav aria-label="Principal" class="dock" [class.is-hidden]="hidden()">
       <a class="brand" routerLink="/colecciones" aria-label="Kromly, ir a Mis colecciones">
         <app-brand-logo class="logo-icon" variant="icon" size="md" />
         <app-brand-logo class="logo-full" variant="full" size="md" />
       </a>
       <ul>
         @for (item of items(); track item.path) {
-          <li>
+          <li [class.space]="item.icon === 'space'">
             <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.aria-label]="item.icon === 'space' ? 'Mi espacio: ' + identity.label() : null">
               <span class="icon" [class.icon--avatar]="item.icon === 'space'" aria-hidden="true">
                 @if (item.icon === 'space') {
@@ -71,20 +82,90 @@ interface NavItem {
   `,
   styles: [
     `
+      /* Móvil: sin caja propia; la cabecera y la pastilla son fixed. */
       :host {
-        position: fixed;
-        inset-inline: 0;
-        inset-block-end: 0;
-        z-index: 40;
-        background: var(--kr-surface);
-        border-block-start: 3px solid var(--kr-orange-500);
-        box-shadow: var(--kr-shadow-nav);
+        display: contents;
       }
 
-      nav {
+      .mobile-top-bar {
+        position: fixed;
+        inset-inline: 0;
+        inset-block-start: 0;
+        z-index: 40;
         display: flex;
-        height: calc(4rem + env(safe-area-inset-bottom));
-        padding-block-end: env(safe-area-inset-bottom);
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--kr-space-3);
+        height: calc(3.25rem + env(safe-area-inset-top));
+        padding: env(safe-area-inset-top) var(--kr-page-margin) 0;
+        background: rgba(255, 255, 255, 0.82);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        border-block-end: 1px solid rgba(15, 27, 51, 0.06);
+        transition: transform 250ms ease;
+      }
+
+      .mobile-top-bar.is-hidden {
+        transform: translateY(-100%);
+      }
+
+      .top-logo,
+      .top-user {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+        min-height: 2.75rem;
+        color: var(--kr-ink);
+        text-decoration: none;
+      }
+
+      .top-user {
+        gap: var(--kr-space-2);
+        max-width: 55%;
+        font-size: 0.8125rem;
+        font-weight: 600;
+      }
+
+      .top-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Pastilla flotante inferior. */
+      nav {
+        position: fixed;
+        inset-inline: 0;
+        inset-block-end: calc(14px + env(safe-area-inset-bottom));
+        z-index: 40;
+        width: max-content;
+        max-width: calc(100% - 1.5rem);
+        height: 3.75rem;
+        margin-inline: auto;
+        padding-inline: var(--kr-space-2);
+        background: rgba(255, 255, 255, 0.88);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(15, 27, 51, 0.1);
+        border-radius: 9999px;
+        box-shadow: 0 10px 28px -8px rgba(15, 27, 51, 0.35), 0 2px 6px rgba(15, 27, 51, 0.1);
+        transition: transform 250ms ease;
+      }
+
+      nav.is-hidden {
+        transform: translateY(calc(100% + 28px + env(safe-area-inset-bottom)));
+      }
+
+      li.space {
+        display: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        nav,
+        .mobile-top-bar {
+          transition: none;
+        }
       }
 
       ul {
@@ -97,7 +178,7 @@ interface NavItem {
 
       li {
         flex: 1;
-        min-width: 0;
+        min-width: 4.5rem;
       }
 
       .brand {
@@ -176,7 +257,7 @@ interface NavItem {
 
       @media (max-width: 47.99rem) and (max-height: 30rem) {
         nav {
-          height: calc(3.5rem + env(safe-area-inset-bottom));
+          height: 3.25rem;
         }
 
         .icon svg {
@@ -185,9 +266,27 @@ interface NavItem {
         }
       }
 
+      @media (max-width: 47.99rem) {
+        li a.active .icon {
+          background: var(--brand-primary, #1e3a8a);
+          box-shadow: 2px 2px 0 var(--brand-accent, #f97316);
+        }
+      }
+
       /* Carril lateral */
       @media (min-width: 48rem) {
+        .mobile-top-bar {
+          display: none;
+        }
+
+        li.space {
+          display: block;
+        }
+
         :host {
+          display: block;
+          position: fixed;
+          z-index: 40;
           inset-block: 0;
           inset-inline: 0 auto;
           width: 6rem;
@@ -200,9 +299,20 @@ interface NavItem {
         }
 
         nav {
+          position: static;
           flex-direction: column;
+          width: auto;
+          max-width: none;
           height: 100%;
+          margin: 0;
           padding: var(--kr-space-4) 0;
+          background: none;
+          -webkit-backdrop-filter: none;
+          backdrop-filter: none;
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+          transition: none;
         }
 
         .brand {
@@ -319,6 +429,9 @@ interface NavItem {
 })
 export class AppNavComponent {
   private readonly auth = inject(AuthSessionService);
+  private readonly platformId = inject(PLATFORM_ID);
+  /** Oculta cabecera y pastilla móviles al bajar y las muestra al subir (solo afecta a < 768 px por CSS). */
+  protected readonly hidden = signal(false);
   protected readonly identity = inject(UserProfileService);
 
   private readonly baseItems: readonly NavItem[] = [
@@ -334,4 +447,35 @@ export class AppNavComponent {
       ? [...this.baseItems, { path: '/admin', label: 'Administración', short: 'Admin', icon: 'admin' }]
       : this.baseItems
   );
+
+  constructor() {
+    if (!isPlatformBrowser(this.platformId)) return;
+    const MIN_DELTA = 10;
+    const TOP_ZONE = 60;
+    let lastY = window.scrollY;
+    let frame = 0;
+
+    const update = (): void => {
+      frame = 0;
+      const y = Math.max(0, window.scrollY);
+      const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+      if (y <= TOP_ZONE || atBottom) {
+        this.hidden.set(false);
+        lastY = y;
+        return;
+      }
+      const delta = y - lastY;
+      if (Math.abs(delta) < MIN_DELTA) return; // ignora microscrolls y rebotes de iOS
+      this.hidden.set(delta > 0);
+      lastY = y;
+    };
+    const onScroll = (): void => {
+      if (frame === 0) frame = requestAnimationFrame(update);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame !== 0) cancelAnimationFrame(frame);
+    });
+  }
 }

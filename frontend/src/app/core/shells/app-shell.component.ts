@@ -74,7 +74,8 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
       main {
         width: auto;
         margin: 0;
-        padding: var(--kr-space-5) var(--kr-page-margin) calc(4rem + env(safe-area-inset-bottom) + var(--kr-space-6));
+        /* Móvil: hueco para la cabecera fija (arriba) y la pastilla flotante (abajo). */
+        padding: calc(3.25rem + env(safe-area-inset-top) + var(--kr-space-4)) var(--kr-page-margin) calc(3.75rem + 14px + env(safe-area-inset-bottom) + var(--kr-space-6));
       }
 
       main:focus {
@@ -87,7 +88,7 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
       }
 
       main.visitor {
-        padding-block-end: var(--kr-space-8);
+        padding-block: var(--kr-space-5) var(--kr-space-8);
       }
 
       @media (min-width: 48rem) {
