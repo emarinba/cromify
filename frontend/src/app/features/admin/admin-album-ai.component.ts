@@ -369,7 +369,7 @@ export class AdminAlbumAiComponent {
     const t0 = Date.now();
     this.timer = setInterval(() => {
       const s = (Date.now() - t0) / 1000;
-      const idx = STEP_THRESHOLDS_S.reduce((acc, th, i) => (s >= th ? i : acc), 0);
+      const idx = STEP_THRESHOLDS_S.reduce<number>((acc, th, i) => (s >= th ? i : acc), 0);
       // El último paso («Guardando») solo se marca al terminar; el estimado se queda en la descarga de fotos.
       this.step.set(Math.min(idx, STEPS.length - 2 + (this.fetchImages() ? 0 : 1)));
     }, 1000);
