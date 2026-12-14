@@ -1,6 +1,7 @@
 import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
+import { AdminAlbumAiComponent } from './admin-album-ai.component';
 import { AdminAlbumCreateImportComponent } from './admin-album-create-import.component';
 import { AdminAlbumIoComponent } from './admin-album-io.component';
 import { AdminAlbumStructureComponent } from './admin-album-structure.component';
@@ -16,7 +17,7 @@ type Tab = 'data' | 'structure' | 'io';
 @Component({
   selector: 'app-admin-album-editor',
   standalone: true,
-  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent],
+  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent, AdminAlbumAiComponent],
   template: `
     <header class="kr-page-header">
       <h2>{{ albumId ? title() || 'Editar álbum' : 'Nuevo álbum' }}</h2>
@@ -48,6 +49,10 @@ type Tab = 'data' | 'structure' | 'io';
           <button type="button" class="mode" [class.on]="mode() === 'import'" [attr.aria-pressed]="mode() === 'import'" (click)="mode.set('import')">
             <strong>Importar desde CSV / JSON</strong>
             <span>Álbum completo: metadatos, secciones y cromos de golpe. Ideal para colecciones enteras.</span>
+          </button>
+          <button type="button" class="mode" [class.on]="mode() === 'ai'" [attr.aria-pressed]="mode() === 'ai'" (click)="mode.set('ai')">
+            <strong>Asistente IA (Búsqueda automática)</strong>
+            <span>Investiga la colección en la web y crea el borrador con secciones, cromos y fotos.</span>
           </button>
           <button type="button" class="mode" [class.on]="mode() === 'manual'" [attr.aria-pressed]="mode() === 'manual'" (click)="mode.set('manual')">
             <strong>Creación manual desde cero</strong>
@@ -81,6 +86,8 @@ type Tab = 'data' | 'structure' | 'io';
         @default {
           @if (!albumId && mode() === 'import') {
             <app-admin-album-create-import />
+          } @else if (!albumId && mode() === 'ai') {
+            <app-admin-album-ai (goImport)="mode.set('import')" />
           } @else {
           @if (message()) {
             <p class="alert" [class.alert--error]="isError()" [class.alert--ok]="!isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
@@ -227,7 +234,7 @@ export class AdminAlbumEditorComponent implements OnInit {
 
   protected readonly tab = signal<Tab>('data');
   /** Modo de alta en `/new`. */
-  protected readonly mode = signal<'import' | 'manual'>('import');
+  protected readonly mode = signal<'import' | 'manual' | 'ai'>('import');
   protected readonly state = signal<'loading' | 'ready' | 'missing'>('ready');
   protected readonly saving = signal(false);
   protected readonly uploading = signal(false);
