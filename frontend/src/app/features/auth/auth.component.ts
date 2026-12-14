@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthResult, AuthSessionService } from '../../core/auth/auth-session.service';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 type Mode = 'registro' | 'login';
 
@@ -12,15 +13,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 @Component({
   selector: 'app-auth',
   standalone: true,
-  imports: [RouterLink],
+  imports: [BrandLogoComponent, RouterLink],
   template: `
     <main id="main-content" tabindex="-1">
       <a class="back" routerLink="/">← Volver a Kromly</a>
 
       <div class="card">
         <a class="brand" routerLink="/" aria-label="Kromly, inicio">
-          <span class="mark" aria-hidden="true">K</span>
-          <span>Kromly</span>
+          <app-brand-logo size="lg" subtitle="Tu álbum digital" />
         </a>
 
         <h1>{{ registering() ? 'Crea tu cuenta' : 'Bienvenido de nuevo' }}</h1>

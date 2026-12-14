@@ -2,6 +2,7 @@ import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DemoSticker } from '../catalog-demo/demo-stickers';
 import { DemoStickerFaceComponent } from '../catalog-demo/demo-sticker-face.component';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 type SampleState = 'missing' | 'owned' | 'obtained';
 
@@ -26,13 +27,12 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [RouterLink, DemoStickerFaceComponent],
+  imports: [BrandLogoComponent, RouterLink, DemoStickerFaceComponent],
   template: `
     <header class="top">
       <div class="top-inner">
         <a class="brand" routerLink="/" aria-label="Kromly, inicio">
-          <span class="mark" aria-hidden="true">K</span>
-          <span>Kromly</span>
+          <app-brand-logo size="md" />
         </a>
         <nav class="links" aria-label="Secciones de la página">
           <a href="#como-funciona" (click)="goTo('como-funciona', $event)">Cómo funciona</a>

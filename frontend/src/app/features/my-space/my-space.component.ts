@@ -3,13 +3,14 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { DemoTradesComponent } from '../catalog-demo/demo-trades.component';
 import { UserProfileService } from '../../core/auth/user-profile.service';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 
 /** Mi espacio: perfil y cambios en marcha. El listado de álbumes vive en «Mis colecciones». */
 @Component({
   selector: 'app-my-space',
   standalone: true,
-  imports: [RouterLink, DemoTradesComponent, AvatarComponent],
+  imports: [RouterLink, DemoTradesComponent, AvatarComponent, BrandLogoComponent],
   template: `
     <section aria-labelledby="my-space-heading">
       <header class="kr-page-header">
@@ -34,10 +35,18 @@ import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
       <div class="session">
         <button type="button" class="kr-btn kr-btn--secondary" (click)="logout()">Cerrar sesión</button>
       </div>
+
+      <footer class="brand-foot"><app-brand-logo size="md" /></footer>
     </section>
   `,
   styles: [
     `
+      .brand-foot {
+        display: flex;
+        justify-content: center;
+        margin-block-start: var(--kr-space-8);
+      }
+
       .session {
         margin-block-start: var(--kr-space-6);
       }

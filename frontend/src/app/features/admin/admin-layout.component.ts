@@ -1,16 +1,17 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 /** Marco de `/admin`: cabecera con la identidad Kromly y subnavegación entre secciones. */
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [BrandLogoComponent, RouterLink, RouterLinkActive, RouterOutlet],
   template: `
     <section aria-labelledby="admin-heading">
       <header class="head">
-        <span class="mark" aria-hidden="true">K</span>
+        <app-brand-logo variant="icon" size="md" />
         <div>
           <p class="eyebrow">Kromly · Administración</p>
           <h1 id="admin-heading">Panel de administración</h1>

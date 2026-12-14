@@ -2,20 +2,20 @@ import { Component, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { AppNavComponent } from './app-nav.component';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 /** Marco de la aplicación: navegación persistente y área de contenido. */
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, AppNavComponent],
+  imports: [BrandLogoComponent, RouterOutlet, RouterLink, AppNavComponent],
   template: `
     @if (auth.isAuthenticated()) {
       <app-nav />
     } @else {
       <header class="public-bar">
         <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio">
-          <span class="mark" aria-hidden="true">K</span>
-          <span>Kromly</span>
+          <app-brand-logo size="md" />
         </a>
         <nav class="actions" aria-label="Acceso">
           <a class="kr-btn kr-btn--secondary" routerLink="/entrar" [queryParams]="{ modo: 'login' }">Entrar</a>

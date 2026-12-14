@@ -11,9 +11,15 @@
   --kr-blue-700: #1740b8;
   --kr-blue-600: #1d4fd7;
   --kr-blue-100: #e7eefd;
-  --kr-orange-500: #ff7a1a;
+  --kr-orange-500: #f97316;
   --kr-orange-600: #ea580c;
   --kr-ink: #0f1b33;
+
+  /* Marca (logotipo): azul marino, naranja y verde esmeralda. */
+  --brand-primary: #1e3a8a;
+  --brand-accent: #f97316;
+  --brand-success: #10b981;
+  --brand-ink: #0f172a;
   --kr-muted: #51607d;
   --kr-line: #e3e8f2;
   --kr-line-strong: #7c8aa6;

@@ -9,6 +9,7 @@ export interface AvatarPreset {
 }
 
 export const AVATAR_PRESETS: readonly AvatarPreset[] = [
+  { id: 'kromly', label: 'Kromly', bg: '#ffffff', d: '' },
   { id: 'trophy', label: 'Trofeo', bg: '#b45309', d: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M10 17h4' },
   { id: 'card', label: 'Cromo', bg: '#1d4ed8', d: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 7h6M9 11h6M9 15h3' },
   { id: 'star', label: 'Estrella', bg: '#c2410c', d: 'm12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z' },

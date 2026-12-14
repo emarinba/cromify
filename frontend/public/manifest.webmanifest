@@ -1,0 +1,11 @@
+{
+  "name": "Kromly",
+  "short_name": "Kromly",
+  "description": "Gestiona y cambia tus cromos",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#1E3A8A",
+  "icons": [{ "src": "/icon-kromly.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

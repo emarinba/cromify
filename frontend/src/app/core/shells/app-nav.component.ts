@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { UserProfileService } from '../auth/user-profile.service';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 
 interface NavItem {
@@ -19,12 +20,12 @@ interface NavItem {
 @Component({
   selector: 'app-nav',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, AvatarComponent],
+  imports: [RouterLink, RouterLinkActive, AvatarComponent, BrandLogoComponent],
   template: `
     <nav aria-label="Principal">
       <a class="brand" routerLink="/colecciones" aria-label="Kromly, ir a Mis colecciones">
-        <span class="mark" aria-hidden="true">K</span>
-        <span class="wordmark" aria-hidden="true">Kromly</span>
+        <app-brand-logo class="logo-icon" variant="icon" size="md" />
+        <app-brand-logo class="logo-full" variant="full" size="md" />
       </a>
       <ul>
         @for (item of items(); track item.path) {
@@ -218,22 +219,8 @@ interface NavItem {
           border-block-end: 1px solid var(--kr-line);
         }
 
-        .mark {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 2.75rem;
-          aspect-ratio: 3 / 4;
-          font-size: 1.375rem;
-          color: #fff;
-          background: var(--kr-blue-600);
-          border-radius: 0.375rem;
-          box-shadow: 3px 3px 0 var(--kr-ink);
-        }
-
-        .wordmark {
+        .logo-full {
           display: none;
-          font-size: 1.5rem;
         }
 
         ul {
@@ -266,8 +253,12 @@ interface NavItem {
           padding-inline: var(--kr-space-2);
         }
 
-        .wordmark {
-          display: inline;
+        .logo-icon {
+          display: none;
+        }
+
+        .logo-full {
+          display: inline-block;
         }
 
         .label-short {

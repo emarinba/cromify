@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { USERNAME_PATTERN, UserProfileService } from '../../core/auth/user-profile.service';
 import { AVATAR_PRESETS, PRESET_PREFIX } from '../../shared/ui/avatar/avatar-presets';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
 
@@ -16,7 +17,7 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [RouterLink, AvatarComponent],
+  imports: [RouterLink, AvatarComponent, BrandLogoComponent],
   template: `
     <section aria-labelledby="profile-heading">
       <a class="kr-link back" routerLink="/mi-espacio">Volver a Mi espacio</a>
@@ -135,11 +136,14 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
           </section>
         }
       }
+
+      <footer class="brand-foot"><app-brand-logo size="lg" subtitle="Tu álbum digital" /></footer>
     </section>
   `,
   styles: [
     `
       :host { display: block; }
+      .brand-foot { display: flex; justify-content: center; margin-block-start: var(--kr-space-8); padding-block-start: var(--kr-space-6); border-block-start: 1px solid var(--kr-line); }
       .back { margin-block-end: var(--kr-space-2); }
       h2 { margin: 0 0 var(--kr-space-3); font-family: var(--kr-font-display); font-size: 1.0625rem; font-weight: 600; line-height: 1.41; }
       .card { padding: var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
