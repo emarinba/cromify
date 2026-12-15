@@ -435,9 +435,12 @@ export class AuthComponent {
     this.serverError.set(null);
     const result = await this.auth.loginWithGoogle();
     this.busy.set(false);
-    // El destino guardado no se consume aquí: con Supabase el navegador sale hacia Google y, al volver a
-    // «Mis colecciones», `requireAuthGuard` lo recoge y redirige (en modo local lo hace en esta misma navegación).
-    if (result.ok) await this.router.navigateByUrl('/colecciones');
-    else this.serverError.set(result.error);
+    if (!result.ok) {
+      this.serverError.set(result.error);
+    } else if (!this.auth.redirectsToProvider) {
+      // Modo local: la sesión ya existe. Con Supabase el navegador sale hacia Google y, al volver,
+      // `AuthSessionService` consume el destino guardado; aquí no se toca para no perderlo.
+      await this.router.navigateByUrl(takeReturnUrl() ?? '/colecciones');
+    }
   }
 }

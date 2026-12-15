@@ -1,6 +1,8 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../supabase/supabase.client';
+import { takeReturnUrl } from './return-url';
 
 /** Clave de `localStorage` donde se guarda la sesión simulada. */
 export const SESSION_KEY = 'kromly_session';
@@ -43,6 +45,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 @Injectable({ providedIn: 'root' })
 export class AuthSessionService {
   private readonly client = supabase;
+  private readonly router = inject(Router);
+  /** > 0 mientras el formulario de acceso gestiona su propio destino de retorno (correo y contraseña). */
+  private interactiveAccess = 0;
+
+  /** `true` si el acceso con Google sale del sitio (Supabase) y la sesión se recupera al volver. */
+  readonly redirectsToProvider = this.client !== null;
   private readonly user = signal<AuthUser | null>(this.client ? null : this.read());
 
   /** Se resuelve cuando se conoce el estado inicial de la sesión (los guards esperan a esto). */
@@ -76,6 +84,7 @@ export class AuthSessionService {
     const invalid = this.validate(email, password, false);
     if (invalid) return invalid;
     if (this.client) {
+      this.interactiveAccess++;
       try {
         const { data, error } = await this.client.auth.signInWithPassword({ email: email.trim(), password });
         if (error) return { ok: false, error: this.translateError(error.message) };
@@ -84,6 +93,8 @@ export class AuthSessionService {
         return { ok: true };
       } catch {
         return { ok: false, error: this.translateError('network') };
+      } finally {
+        this.interactiveAccess--;
       }
     }
     this.start({ id: this.idFor(email), email: email.trim(), name: this.nameFrom(email), provider: 'email' });
@@ -94,6 +105,7 @@ export class AuthSessionService {
     const invalid = this.validate(email, password, true);
     if (invalid) return invalid;
     if (this.client) {
+      this.interactiveAccess++;
       try {
         const { data, error } = await this.client.auth.signUp({ email: email.trim(), password });
         if (error) return { ok: false, error: this.translateError(error.message) };
@@ -112,6 +124,8 @@ export class AuthSessionService {
         };
       } catch {
         return { ok: false, error: this.translateError('network') };
+      } finally {
+        this.interactiveAccess--;
       }
     }
     this.start({ id: this.idFor(email), email: email.trim(), name: this.nameFrom(email), provider: 'email' });
@@ -168,18 +182,31 @@ export class AuthSessionService {
   private async initSupabase(): Promise<void> {
     const client = this.client;
     if (!client) return;
+    let signedIn = false;
     try {
       const { data } = await client.auth.getSession();
+      signedIn = !!data.session;
       this.setUser(data.session ? this.mapUser(data.session.user) : null);
     } catch {
       this.setUser(null);
     }
     // El estado inicial incluye el rol: los guards no se liberan hasta conocerlo.
     await this.rolePromise;
+    // Vuelta de Google (o de un enlace de confirmación) con sesión: se regresa al destino guardado.
+    if (signedIn) this.redirectToReturnUrl();
     // Sin `await` dentro del callback (recomendación de Supabase para evitar bloqueos).
-    client.auth.onAuthStateChange((_event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       this.setUser(session ? this.mapUser(session.user) : null);
+      // El formulario de correo y contraseña navega por sí mismo; aquí solo se cubren los accesos externos.
+      if (event === 'SIGNED_IN' && session && this.interactiveAccess === 0) this.redirectToReturnUrl();
     });
+  }
+
+  /** Consume el destino de retorno guardado (si es válido y no ha caducado) y navega a él una sola vez. */
+  private redirectToReturnUrl(): void {
+    const url = takeReturnUrl();
+    if (!url || this.router.url === url) return;
+    void this.router.navigateByUrl(url, { replaceUrl: true });
   }
 
   /** Lee `profiles.role` del usuario. Cualquier fallo (sin fila, sin red, RLS) deja el rol en `'user'`. */
