@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Meta } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -9,12 +9,15 @@ import { CoverComponent } from '../../shared/ui/cover/cover.component';
 import { albumCategories, collectionKinds } from '../catalog/albums';
 import { CatalogStore } from '../catalog/catalog-store';
 import { StickerFaceComponent } from '../catalog/sticker-face.component';
+import { ListExportModalComponent } from '../catalog/list-export-modal.component';
+import { CheckNumbersModalComponent } from './check-numbers-modal.component';
 import { AlbumContent, Section, Sticker, childSections, childStickers, stickerIdsInSubtree } from '../catalog/stickers';
 import { SharedCollection, SharedCollectionService } from './shared-collection.service';
 
 type ViewKey = 'all' | 'missing' | 'owned' | 'duplicates' | 'obtained';
 type CardState = 'missing' | 'owned' | 'obtained';
 type LoadState = 'loading' | 'ready' | 'unavailable' | 'error';
+type Badge = 'owned' | 'dup' | 'missing' | 'traded';
 
 interface Group {
   readonly id: string;
@@ -44,7 +47,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
 @Component({
   selector: 'app-shared-collection',
   standalone: true,
-  imports: [RouterLink, BrandLogoComponent, CoverComponent, StickerFaceComponent],
+  imports: [RouterLink, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent],
   template: `
     <header class="bar">
       <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio"><app-brand-logo size="md" /></a>
@@ -111,6 +114,11 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                 </div>
               </header>
 
+              <div class="actions" role="group" aria-label="Herramientas">
+                <button type="button" class="kr-btn kr-btn--secondary" aria-haspopup="dialog" (click)="listModal.set(true)">Listas</button>
+                <button type="button" class="kr-btn kr-btn--secondary" aria-haspopup="dialog" (click)="checkOpen.set(true)">Comprobar números</button>
+              </div>
+
               <div class="views" role="group" aria-label="Filtrar cromos">
                 @for (option of views; track option.id) {
                   <button type="button" class="chip" [attr.aria-pressed]="view() === option.id" (click)="view.set(option.id)">
@@ -142,24 +150,45 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
               @if (groups().length === 0) {
                 <p class="none-inline">Ningún cromo coincide con los filtros.</p>
               } @else {
+                @if (collapsibleCount() > 1) {
+                  <div class="fold-all">
+                    <button type="button" class="kr-link" (click)="collapseAll()">Plegar todo</button>
+                    <button type="button" class="kr-link" (click)="expandAll()">Desplegar todo</button>
+                  </div>
+                }
                 @for (group of groups(); track group.id) {
-                  <section class="group" [style.--depth]="group.depth">
+                  <section class="group" [style.--depth]="group.depth > 0 ? group.depth - 1 : 0">
                     @if (group.title) {
-                      <h2 class="group-title">{{ group.title }}</h2>
+                      <h2 class="group-title">
+                        <button
+                          type="button"
+                          class="group-toggle"
+                          [attr.aria-expanded]="isOpen(group.id)"
+                          [attr.aria-controls]="'grp-' + group.id"
+                          (click)="toggleGroup(group.id)"
+                        >
+                          <svg class="chev" [class.chev--open]="isOpen(group.id)" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
+                          <span class="group-name">{{ group.title }}</span>
+                          <span class="group-count">{{ group.stickers.length }}</span>
+                        </button>
+                      </h2>
                     }
-                    <ul class="grid">
-                      @for (sticker of group.stickers; track sticker.id) {
-                        <li>
-                          <app-sticker-face
-                            [sticker]="sticker"
-                            [state]="stateOf(sticker.id)"
-                            [interactive]="false"
-                            [dimmed]="stateOf(sticker.id) !== 'owned'"
-                            [extras]="extraOf(sticker.id)"
-                          />
-                        </li>
-                      }
-                    </ul>
+                    @if (isOpen(group.id)) {
+                      <ul class="grid" [id]="'grp-' + group.id">
+                        @for (sticker of group.stickers; track sticker.id) {
+                          <li>
+                            <app-sticker-face
+                              [sticker]="sticker"
+                              [state]="stateOf(sticker.id)"
+                              [interactive]="false"
+                              [dimmed]="stateOf(sticker.id) !== 'owned'"
+                              [extras]="extraOf(sticker.id)"
+                            />
+                            <span class="tag tag--{{ badgeOf(sticker.id) }}">{{ badgeText(sticker.id) }}</span>
+                          </li>
+                        }
+                      </ul>
+                    }
                   </section>
                 }
               }
@@ -175,6 +204,34 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
         }
       }
     </main>
+
+    @if (shared(); as data) {
+      @if (listModal()) {
+        <app-list-export-modal
+          [albumTitle]="data.album.title"
+          [content]="content()"
+          [ownedIds]="data.ownedIds"
+          [obtainedIds]="data.obtainedIds"
+          [extras]="data.extras"
+          [initialList]="'missing'"
+          (closed)="listModal.set(false)"
+        />
+      }
+      @if (checkOpen()) {
+        <app-check-numbers-modal
+          [albumTitle]="data.album.title"
+          [content]="content()"
+          [ownedIds]="data.ownedIds"
+          [obtainedIds]="data.obtainedIds"
+          [extras]="data.extras"
+          (closed)="checkOpen.set(false)"
+        />
+      }
+    }
+
+    @if (showTop()) {
+      <button type="button" class="to-top" aria-label="Volver arriba" (click)="scrollTop()"><span aria-hidden="true">↑</span></button>
+    }
   `,
   styles: [
     `
@@ -208,10 +265,26 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .field input, .field select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); }
       .count { margin: 0 0 var(--kr-space-3); font-size: 0.8125rem; color: var(--kr-muted); }
       .none-inline { padding: var(--kr-space-6); text-align: center; color: var(--kr-muted); background: var(--kr-surface); border-radius: var(--kr-radius-lg); }
-      .group { margin-block-end: var(--kr-space-5); }
+      .actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-end: var(--kr-space-3); }
+      .fold-all { display: flex; gap: var(--kr-space-4); margin-block-end: var(--kr-space-2); }
+      .fold-all button { min-height: 2.25rem; padding: 0; font: inherit; font-size: 0.875rem; cursor: pointer; background: none; border: 0; }
+      .group { margin-block-end: var(--kr-space-4); }
       .group-title { margin: 0 0 var(--kr-space-2); padding-inline-start: calc(var(--depth, 0) * var(--kr-space-3)); font-family: var(--kr-font-display); font-size: 1rem; font-weight: 600; }
+      .group-toggle { display: flex; align-items: center; gap: var(--kr-space-2); width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; color: var(--kr-ink); text-align: start; cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
+      .group-toggle:hover { border-color: var(--kr-blue-600); }
+      .chev { flex: none; transition: transform 0.15s; }
+      .chev--open { transform: rotate(90deg); }
+      .group-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .group-count { flex: none; min-width: 1.75rem; padding: 0 0.5rem; font-size: 0.8125rem; font-weight: 600; text-align: center; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
+      .grid > li { display: flex; flex-direction: column; gap: 0.375rem; }
+      .tag { align-self: center; padding: 0.125rem 0.625rem; font-size: 0.75rem; font-weight: 700; line-height: 1.4; border: 1px solid transparent; border-radius: var(--kr-radius-full); }
+      .tag--owned { color: #0b5a30; background: #e0f4e8; border-color: #9fd6b5; }
+      .tag--dup { color: #7c2d12; background: #ffedd5; border-color: #fdba74; }
+      .tag--missing { color: #8a1c19; background: #fdecec; border-color: #f3c2c2; }
+      .tag--traded { color: #4a2fa8; background: #ede9fe; border-color: #c4b5fd; }
+      .to-top { position: fixed; inset-inline-end: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 20; width: 2.75rem; height: 2.75rem; font: inherit; font-size: 1.25rem; color: #fff; cursor: pointer; background: var(--kr-blue-600, #1d4fd7); border: 0; border-radius: 50%; box-shadow: 0 4px 12px rgba(15, 27, 51, 0.3); }
       .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
-      .grid > li { min-width: 0; border-radius: 0.875rem; }
+      .grid > li { min-width: 0; }
       .cta { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); margin-block-start: var(--kr-space-8); padding: var(--kr-space-5); text-align: center; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
       .cta p { margin: 0; }
       @media (min-width: 48rem) {
@@ -245,6 +318,10 @@ export class SharedCollectionComponent {
   protected readonly view = signal<ViewKey>('all');
   protected readonly query = signal('');
   protected readonly section = signal('');
+  protected readonly listModal = signal(false);
+  protected readonly checkOpen = signal(false);
+  protected readonly showTop = signal(false);
+  private readonly collapsed = signal<ReadonlySet<string>>(new Set());
 
   protected readonly content = computed<AlbumContent>(() => {
     const data = this.shared();
@@ -307,7 +384,8 @@ export class SharedCollectionComponent {
     };
     const walk = (parent: Section | null, depth: number): void => {
       const parentId = parent?.id ?? null;
-      push(parentId ?? '__root', parent?.title ?? '', depth, childStickers(content, parentId));
+      const title = parent ? parent.title : content.sections.length > 0 ? 'General' : '';
+      push(parentId ?? '__root', title, depth, childStickers(content, parentId));
       for (const child of childSections(content, parentId)) walk(child, depth + 1);
     };
     walk(null, 0);
@@ -316,13 +394,68 @@ export class SharedCollectionComponent {
 
   protected readonly shownCount = computed(() => this.groups().reduce((sum, g) => sum + g.stickers.length, 0));
 
+  /** Grupos con cabecera plegable (para mostrar «Plegar todo / Desplegar todo»). */
+  protected readonly collapsibleCount = computed(() => this.groups().filter((g) => g.title).length);
+
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const update = (): void => this.showTop.set(window.scrollY > 350);
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+      destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
+    });
     this.meta.addTag({ name: 'robots', content: 'noindex, nofollow' });
-    inject(DestroyRef).onDestroy(() => this.meta.removeTag("name='robots'"));
+    destroyRef.onDestroy(() => this.meta.removeTag("name='robots'"));
     effect(() => {
       const code = this.code();
       untracked(() => void this.load(code));
     });
+  }
+
+  /** Abierto salvo que se haya plegado; con una búsqueda activa siempre se muestra para no ocultar resultados. */
+  protected isOpen(id: string): boolean {
+    return this.query().trim() !== '' || !this.collapsed().has(id);
+  }
+
+  protected toggleGroup(id: string): void {
+    this.collapsed.update((set) => {
+      const next = new Set(set);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  protected collapseAll(): void {
+    this.collapsed.set(new Set(this.groups().filter((g) => g.title).map((g) => g.id)));
+  }
+
+  protected expandAll(): void {
+    this.collapsed.set(new Set());
+  }
+
+  protected scrollTop(): void {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  protected badgeOf(id: string): Badge {
+    if (this.extraOf(id) > 0) return 'dup';
+    const state = this.stateOf(id);
+    return state === 'owned' ? 'owned' : state === 'obtained' ? 'traded' : 'missing';
+  }
+
+  protected badgeText(id: string): string {
+    switch (this.badgeOf(id)) {
+      case 'dup':
+        return `Repe +${this.extraOf(id)}`;
+      case 'owned':
+        return 'Tengo';
+      case 'traded':
+        return 'Cambiado';
+      default:
+        return 'Me falta';
+    }
   }
 
   protected reload(): void {
@@ -335,6 +468,7 @@ export class SharedCollectionComponent {
     this.view.set('all');
     this.query.set('');
     this.section.set('');
+    this.collapsed.set(new Set());
     await this.catalog.loaded;
     const result = await this.service.fetchShared(code);
     if (!result.ok) {

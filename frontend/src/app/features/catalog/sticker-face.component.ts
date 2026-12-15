@@ -235,12 +235,14 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
 
       .art-name {
         max-width: 100%;
-        font-size: 0.75rem;
+        min-width: 0;
+        font-size: 0.8125rem;
         line-height: 1.2;
         color: #3c4043;
         text-align: center;
         text-wrap: balance;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
+        hyphens: auto;
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
@@ -277,13 +279,15 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       }
 
       .name {
-        font-size: 0.75rem;
+        min-width: 0;
+        font-size: 0.8125rem;
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         line-clamp: 2;
         overflow: hidden;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
+        hyphens: auto;
       }
 
       /* Píldora del cambio: punto de color + nombre corto, centrada entre las franjas. */
@@ -509,13 +513,13 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         }
 
         :host(:not([data-compact])) .art-name {
-          font-size: 0.6875rem;
+          font-size: 0.75rem;
           -webkit-line-clamp: 2;
           line-clamp: 2;
         }
 
         :host(:not([data-compact])) .band {
-          padding-top: 1rem;
+          padding-top: 1.25rem;
         }
 
         :host(:not([data-compact])) .num {
@@ -523,9 +527,9 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         }
 
         :host(:not([data-compact])) .name {
-          font-size: 0.6875rem;
-          -webkit-line-clamp: 1;
-          line-clamp: 1;
+          font-size: 0.75rem;
+          -webkit-line-clamp: 2;
+          line-clamp: 2;
         }
       }
 
@@ -566,13 +570,13 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       }
 
       :host([data-dense]) .art-name {
-        font-size: 0.625rem;
+        font-size: 0.6875rem;
         -webkit-line-clamp: 2;
         line-clamp: 2;
       }
 
       :host([data-dense]) .band {
-        padding-top: 0.75rem;
+        padding-top: 1rem;
       }
 
       :host([data-dense]) .num {
@@ -580,9 +584,9 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       }
 
       :host([data-dense]) .name {
-        font-size: 0.625rem;
-        -webkit-line-clamp: 1;
-        line-clamp: 1;
+        font-size: 0.6875rem;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
       }
 
       button:focus-visible {
