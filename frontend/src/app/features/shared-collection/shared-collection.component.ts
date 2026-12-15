@@ -5,6 +5,7 @@ import { Meta } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { AppFooterComponent } from '../../shared/ui/app-footer.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { CoverComponent } from '../../shared/ui/cover/cover.component';
 import { albumCategories, collectionKinds } from '../catalog/albums';
@@ -72,7 +73,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
 @Component({
   selector: 'app-shared-collection',
   standalone: true,
-  imports: [RouterLink, NgTemplateOutlet, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent, MatchesSummaryModalComponent],
+  imports: [AppFooterComponent, RouterLink, NgTemplateOutlet, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent, MatchesSummaryModalComponent],
   template: `
     <header class="topbar">
       <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio"><app-brand-logo size="md" /></a>
@@ -296,6 +297,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
         }
       }
     </main>
+    <app-footer />
 
     @if (shared(); as data) {
       @if (listModal()) {

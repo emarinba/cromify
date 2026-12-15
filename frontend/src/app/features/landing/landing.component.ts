@@ -2,6 +2,7 @@ import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Sticker } from '../catalog/stickers';
 import { StickerFaceComponent } from '../catalog/sticker-face.component';
+import { AppFooterComponent } from '../../shared/ui/app-footer.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 type SampleState = 'missing' | 'owned' | 'obtained';
@@ -27,7 +28,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [BrandLogoComponent, RouterLink, StickerFaceComponent],
+  imports: [AppFooterComponent, BrandLogoComponent, RouterLink, StickerFaceComponent],
   template: `
     <header class="top">
       <div class="top-inner">
@@ -219,9 +220,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
       </section>
     </main>
 
-    <footer class="foot">
-      <p>© Kromly · Hecho para coleccionistas</p>
-    </footer>
+    <app-footer />
   `,
   styles: [
     `
@@ -737,17 +736,6 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 
       .kr-btn.glow:hover {
         background: #2e5fe6;
-      }
-
-      .foot {
-        padding: 1.5rem 1rem 2rem;
-        font-size: 0.8125rem;
-        text-align: center;
-        color: var(--muted);
-      }
-
-      .foot p {
-        margin: 0;
       }
 
       a:focus-visible,

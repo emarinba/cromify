@@ -35,6 +35,22 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
           </a>
         </div>
 
+        @if (registering()) {
+          <div class="legal">
+            <label class="legal-check">
+              <input type="checkbox" [checked]="accepted()" [attr.aria-invalid]="legalError() ? 'true' : null" [attr.aria-describedby]="legalError() ? 'auth-legal-error' : null" (change)="accepted.set($any($event.target).checked)" />
+              <span>
+                He leído y acepto el <a routerLink="/aviso-legal" target="_blank">Aviso legal</a>, la
+                <a routerLink="/privacidad" target="_blank">Política de privacidad</a> y la
+                <a routerLink="/cookies" target="_blank">Política de cookies</a>.
+              </span>
+            </label>
+            @if (legalError(); as message) {
+              <p id="auth-legal-error" class="error" role="alert">{{ message }}</p>
+            }
+          </div>
+        }
+
         <button type="button" class="google" [disabled]="busy()" (click)="google()">
           <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false">
             <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
@@ -328,6 +344,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
         color: #51607d;
       }
 
+      .legal { margin-block-start: 1.25rem; }
+
+      .legal-check { display: flex; align-items: flex-start; gap: 0.625rem; font-size: 0.875rem; font-weight: 400; line-height: 1.5; }
+
+      .legal-check input { flex: none; width: 1.25rem; min-height: 1.25rem; margin: 0.125rem 0 0; accent-color: #1d4fd7; }
+
+      .legal-check a { color: #1d4fd7; }
+
       .form-error {
         margin-block-end: 0.75rem;
       }
@@ -411,6 +435,12 @@ export class AuthComponent {
     return this.registering() && value.length < 8 ? 'La contraseña debe tener al menos 8 caracteres.' : null;
   });
 
+  protected readonly accepted = signal(false);
+  protected readonly legalAttempted = signal(false);
+  protected readonly legalError = computed(() =>
+    this.registering() && this.legalAttempted() && !this.accepted() ? 'Debes aceptar las condiciones legales para crear tu cuenta.' : null
+  );
+
   protected readonly infoMessage = signal<string | null>(null);
   protected readonly formError = computed(() => this.serverError());
 
@@ -419,7 +449,8 @@ export class AuthComponent {
     this.submitted.set(true);
     this.serverError.set(null);
     this.infoMessage.set(null);
-    if (this.emailError() || this.passwordError()) return;
+    this.legalAttempted.set(true);
+    if (this.emailError() || this.passwordError() || this.legalError()) return;
     this.busy.set(true);
     const result: AuthResult = this.registering()
       ? await this.auth.registerWithEmail(this.email(), this.password())
@@ -431,6 +462,8 @@ export class AuthComponent {
   }
 
   protected async google(): Promise<void> {
+    this.legalAttempted.set(true);
+    if (this.legalError()) return;
     this.busy.set(true);
     this.serverError.set(null);
     const result = await this.auth.loginWithGoogle();

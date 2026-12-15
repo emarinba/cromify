@@ -15,6 +15,9 @@ import { CollectionComponent } from './features/catalog/collection.component';
 
 import { MatchesComponent } from './features/catalog/matches.component';
 import { MissingComponent } from './features/catalog/missing.component';
+import { AvisoLegalComponent } from './features/legal/aviso-legal.component';
+import { PrivacidadComponent } from './features/legal/privacidad.component';
+import { CookiesComponent } from './features/legal/cookies.component';
 import { SharedCollectionComponent } from './features/shared-collection/shared-collection.component';
 
 export const routes: Routes = [
@@ -40,6 +43,10 @@ export const routes: Routes = [
     title: 'Kromly · Tus cromos, repetidos y faltantes sin líos'
   },
   { path: 'entrar', component: AuthComponent, canActivate: [visitorOnlyGuard], title: 'Entrar · Kromly' },
+  // Páginas legales públicas.
+  { path: 'aviso-legal', component: AvisoLegalComponent, title: 'Aviso legal · Kromly' },
+  { path: 'privacidad', component: PrivacidadComponent, title: 'Política de privacidad · Kromly' },
+  { path: 'cookies', component: CookiesComponent, title: 'Política de cookies · Kromly' },
   // Enlace público de solo lectura: sin guard, sin barra privada. Visitantes y usuarios.
   { path: 'c/:code', component: SharedCollectionComponent, title: 'Colección compartida · Kromly' },
   {
