@@ -37,8 +37,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         </a>
         <nav class="links" aria-label="Secciones de la página">
           <a href="#como-funciona" (click)="goTo('como-funciona', $event)">Cómo funciona</a>
-          <a href="#vistas" (click)="goTo('vistas', $event)">Vistas</a>
-          <a href="#estados" (click)="goTo('estados', $event)">Estados</a>
+          <a href="#funciones" (click)="goTo('funciones', $event)">Funciones</a>
         </nav>
         <nav class="actions" aria-label="Acceso">
           <a class="kr-btn kr-btn--secondary" routerLink="/entrar" [queryParams]="{ modo: 'login' }">Entrar</a>
@@ -59,8 +58,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
           <p class="eyebrow">Para coleccionistas de cromos y cartas</p>
           <h1 id="hero-title">Tu álbum completo, <span>bajo control</span> en cada sobre.</h1>
           <p class="lead">
-            Lleva al día lo que tienes, tus repetidos y los cromos que ya has cambiado. Alterna entre cuadrícula
-            rápida y álbum físico, y genera listas ordenadas con un toque.
+            Lleva al día lo que tienes, tus repetidos y los cromos que ya has cambiado. Comparte tu enlace al instante.
           </p>
           <div class="cta-row">
             <a class="kr-btn primary cta" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Crear cuenta gratis</a>
@@ -131,95 +129,57 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         </div>
       </section>
 
-      <section id="vistas" class="views" aria-labelledby="views-title">
-        <h2 id="views-title">Dos formas de vivir tu colección</h2>
-        <div class="view-grid">
-          <article class="view-card">
-            <div class="mini mini-grid" aria-hidden="true">
-              @for (tone of gridTones; track $index) {
-                <span class="tile" [attr.data-tone]="tone"></span>
-              }
-            </div>
-            <h3>Modo Colección</h3>
-            <p>
-              Cuadrícula ágil, pensada para marcar los cromos recién salidos del sobre. Filtra por «Me faltan»,
-              «Repetidos» o «Cambiados» y gestiona cientos de cromos en segundos.
-            </p>
-          </article>
-          <article class="view-card">
-            <div class="mini mini-book" aria-hidden="true">
-              <div class="page">
-                <span class="tile wide" data-tone="have"></span>
-                <span class="tile" data-tone="have"></span>
-                <span class="tile" data-tone="miss"></span>
-              </div>
-              <div class="page">
-                <span class="tile" data-tone="have"></span>
-                <span class="tile" data-tone="swap"></span>
-                <span class="tile wide" data-tone="miss"></span>
-              </div>
-            </div>
-            <h3>Modo Álbum físico</h3>
-            <p>
-              Verlo página a página, con la distribución real del álbum: descubre de un vistazo qué huecos te quedan
-              en cada doble página.
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section id="estados" class="states" aria-labelledby="states-title">
-        <h2 id="states-title">Cada cromo en su sitio</h2>
-        <p class="section-lead">Cuatro estados claros para no equivocarte nunca al intercambiar.</p>
-        <ul class="state-grid">
-          <li class="state have">
-            <span class="badge" aria-hidden="true">✓</span>
-            <h3>Lo tengo</h3>
-            <p>Un toque y queda en tu colección.</p>
-          </li>
-          <li class="state dup">
-            <span class="badge qty" aria-hidden="true">− 2 +</span>
-            <h3>Repetidos</h3>
-            <p>Cuenta exacta de copias extra, sin perderla al marcar una falta.</p>
-          </li>
-          <li class="state miss">
-            <span class="badge" aria-hidden="true">✕</span>
-            <h3>Me falta</h3>
-            <p>Filtra al instante lo que buscas en cada intercambio.</p>
-          </li>
-          <li class="state swap">
-            <span class="badge pillbadge" aria-hidden="true">Cambiado</span>
-            <h3>Cambiado</h3>
-            <p>Lo que ya tienes apalabrado, para no pedirlo dos veces mientras llega.</p>
-          </li>
-        </ul>
-      </section>
-
-      <section id="como-funciona" class="steps" aria-labelledby="steps-title">
-        <h2 id="steps-title">Cómo empezar en 3 pasos</h2>
-        <ol>
-          <li>
+      <section id="como-funciona" class="block" aria-labelledby="steps-title">
+        <h2 id="steps-title">Cómo funciona en 3 pasos</h2>
+        <ol class="grid grid--3">
+          <li class="tile-card">
             <span class="num" aria-hidden="true">1</span>
-            <h3>Elige tu colección</h3>
-            <p>Encuéntrala en el catálogo y asóciala con un toque.</p>
+            <h3>Elige tu álbum</h3>
+            <p>Selecciona tu colección del catálogo y empieza tu seguimiento en segundos.</p>
           </li>
-          <li>
+          <li class="tile-card">
             <span class="num" aria-hidden="true">2</span>
-            <h3>Actualiza tus cromos</h3>
-            <p>Desde el móvil o el ordenador, a medida que abres sobres.</p>
+            <h3>Marca los que tienes y repetidos</h3>
+            <p>Pulsa sobre cada cromo o usa el marcado rápido por números para llevar el control al día.</p>
           </li>
-          <li>
+          <li class="tile-card">
             <span class="num" aria-hidden="true">3</span>
-            <h3>Exporta tus listas</h3>
-            <p>Agrupadas por bloque, tipo o rango numérico, listas para compartir. ¡A completarlo!</p>
+            <h3>Comparte tu enlace y cruza cambios</h3>
+            <p>Envía el enlace único de tu álbum a otro coleccionista y ved al instante qué cromos os podéis cambiar.</p>
           </li>
         </ol>
       </section>
 
+      <section id="funciones" class="block" aria-labelledby="features-title">
+        <h2 id="features-title">Todo lo que necesitas para completar tu álbum</h2>
+        <ul class="grid grid--2">
+          <li class="tile-card">
+            <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+            <h3>Progreso siempre claro</h3>
+            <p>Visualiza al momento cuántos cromos llevas, los que te faltan y tus repetidos disponibles.</p>
+          </li>
+          <li class="tile-card">
+            <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>
+            <h3>Enlace para compartir sin registro</h3>
+            <p>Activa un enlace público por álbum para enseñar tus faltas y repetidos sin que la otra persona tenga que crear cuenta.</p>
+          </li>
+          <li class="tile-card">
+            <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span>
+            <h3>Cruce automático de coincidencias</h3>
+            <p>Compara tu álbum con el enlace de otro coleccionista y obtén el resumen exacto de coincidencias listo para copiar.</p>
+          </li>
+          <li class="tile-card">
+            <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg></span>
+            <h3>Control de intercambios</h3>
+            <p>Registra los cambios acordados y ve marcando los cromos recibidos hasta completar el trato.</p>
+          </li>
+        </ul>
+      </section>
+
       <section class="closing" aria-labelledby="closing-title">
-        <h2 id="closing-title">Tu próximo cromo está más cerca</h2>
-        <p>Crea tu cuenta gratis y empieza a controlar tu colección hoy mismo.</p>
-        <a class="kr-btn glow cta" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Empezar mi colección gratis</a>
+        <h2 id="closing-title">Organiza tus cromos sin listas interminables</h2>
+        <p>Crea tu cuenta gratis y lleva tu colección al día.</p>
+        <a class="kr-btn glow cta" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Empezar gratis</a>
       </section>
     </main>
 
@@ -549,20 +509,11 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         letter-spacing: -0.01em;
       }
 
-      .section-lead {
-        margin: -0.5rem 0 1.25rem;
-        color: var(--muted);
-      }
-
-      .views,
-      .states,
-      .steps {
+      .block {
         padding-block: 2rem;
       }
 
-      .view-grid,
-      .state-grid,
-      .steps ol {
+      .grid {
         display: grid;
         gap: 1rem;
         margin: 0;
@@ -570,10 +521,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         list-style: none;
       }
 
-      .view-card,
-      .state,
-      .steps li {
-        position: relative;
+      .tile-card {
         padding: 1.25rem;
         background: #fff;
         border: 1px solid var(--edge);
@@ -586,117 +534,22 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         line-height: 1.35;
       }
 
-      .view-card p,
-      .state p,
-      .steps p {
+      .tile-card p {
         margin: 0;
         font-size: 0.9375rem;
         line-height: 1.5;
         color: var(--muted);
       }
 
-      .mini {
+      .icon {
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 1rem;
-        background: var(--paper);
-        border-radius: 0.875rem;
-      }
-
-      .mini-grid {
-        display: grid;
-        grid-template-columns: repeat(6, 1fr);
-        gap: 0.375rem;
-      }
-
-      .tile {
-        display: block;
-        aspect-ratio: 3 / 4;
-        background: #fff;
-        border: 2px solid #bdc1c6;
-        border-radius: 0.25rem;
-      }
-
-      .tile[data-tone='have'] {
-        background: #dcf4e3;
-        border-color: var(--green);
-      }
-
-      .tile[data-tone='miss'] {
-        background: #fdecea;
-        border: 2px dashed var(--red);
-      }
-
-      .tile[data-tone='swap'] {
-        background: #fdeadc;
-        border-color: var(--orange);
-      }
-
-      .mini-book {
-        gap: 0.25rem;
-      }
-
-      .page {
-        display: grid;
-        flex: 1;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.375rem;
-        max-width: 9rem;
-        padding: 0.5rem;
-        background: #fffdf5;
-        border: 1px solid #d9d3bd;
-        border-radius: 0.25rem;
-      }
-
-      .page .tile.wide {
-        grid-column: 1 / -1;
-        aspect-ratio: 3 / 2;
-      }
-
-      .state {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        border-block-start: 4px solid var(--tone);
-      }
-
-      .state.have {
-        --tone: var(--green);
-      }
-
-      .state.dup {
-        --tone: var(--blue);
-      }
-
-      .state.miss {
-        --tone: var(--red);
-      }
-
-      .state.swap {
-        --tone: var(--orange);
-      }
-
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 2.5rem;
-        height: 2.5rem;
-        padding: 0 0.625rem;
-        font-weight: 700;
-        color: #fff;
-        background: var(--tone);
-        border-radius: 0.625rem;
-      }
-
-      .badge.qty {
-        font-variant-numeric: tabular-nums;
-        letter-spacing: 0.05em;
-      }
-
-      .badge.pillbadge {
-        font-size: 0.875rem;
+        width: 2.75rem;
+        height: 2.75rem;
+        color: var(--blue);
+        background: #e7eefd;
+        border-radius: 0.75rem;
       }
 
       .num {
@@ -707,7 +560,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         height: 2.25rem;
         font-weight: 700;
         color: #fff;
-        background: var(--blue);
+        background: var(--orange);
         border-radius: 50%;
       }
 
@@ -787,16 +640,12 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
           grid-template-columns: repeat(4, minmax(0, 1fr));
         }
 
-        .view-grid {
+        .grid--2 {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 1.5rem;
         }
 
-        .state-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .steps ol {
+        .grid--3 {
           grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 1.5rem;
         }
@@ -816,10 +665,6 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 
         .album {
           max-width: none;
-        }
-
-        .state-grid {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
         }
       }
 
@@ -842,12 +687,6 @@ export class LandingComponent {
     sample('demo-2', '07', 'Delantero Estrella', 20, 'Jugadores'),
     sample('demo-3', '14', 'Portero', 30, 'Jugadores'),
     sample('demo-4', '22', 'Edición Especial', 40, 'Especiales')
-  ];
-
-  /** Decoración de la miniatura de «Modo Colección». */
-  protected readonly gridTones: readonly string[] = [
-    'have', 'have', 'miss', 'have', 'swap', 'have',
-    'miss', 'have', 'have', 'miss', 'have', 'have'
   ];
 
   private readonly entries = signal<Readonly<Record<string, SampleEntry>>>({
