@@ -15,6 +15,7 @@ import { CollectionComponent } from './features/catalog/collection.component';
 
 import { MatchesComponent } from './features/catalog/matches.component';
 import { MissingComponent } from './features/catalog/missing.component';
+import { SharedCollectionComponent } from './features/shared-collection/shared-collection.component';
 
 export const routes: Routes = [
   {
@@ -39,6 +40,8 @@ export const routes: Routes = [
     title: 'Kromly · Tus cromos, repetidos y faltantes sin líos'
   },
   { path: 'entrar', component: AuthComponent, canActivate: [visitorOnlyGuard], title: 'Entrar · Kromly' },
+  // Enlace público de solo lectura: sin guard, sin barra privada. Visitantes y usuarios.
+  { path: 'c/:code', component: SharedCollectionComponent, title: 'Colección compartida · Kromly' },
   {
     path: '',
     component: AppShellComponent,

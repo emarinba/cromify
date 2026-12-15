@@ -1,0 +1,375 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Meta } from '@angular/platform-browser';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
+import { CoverComponent } from '../../shared/ui/cover/cover.component';
+import { albumCategories, collectionKinds } from '../catalog/albums';
+import { CatalogStore } from '../catalog/catalog-store';
+import { StickerFaceComponent } from '../catalog/sticker-face.component';
+import { AlbumContent, Section, Sticker, childSections, childStickers, stickerIdsInSubtree } from '../catalog/stickers';
+import { SharedCollection, SharedCollectionService } from './shared-collection.service';
+
+type ViewKey = 'all' | 'missing' | 'owned' | 'duplicates' | 'obtained';
+type CardState = 'missing' | 'owned' | 'obtained';
+type LoadState = 'loading' | 'ready' | 'unavailable' | 'error';
+
+interface Group {
+  readonly id: string;
+  readonly title: string;
+  readonly depth: number;
+  readonly stickers: readonly Sticker[];
+}
+
+interface SectionOption {
+  readonly id: string;
+  readonly label: string;
+}
+
+const normalize = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+
+const labelOf = (list: readonly { readonly id: string; readonly label: string }[], id: string): string => list.find((i) => i.id === id)?.label ?? id;
+
+/**
+ * Vista pública de solo lectura de una colección compartida (`/c/:code`).
+ * Aislada: no usa la barra privada ni accede a otras colecciones del propietario, y no modifica ningún estado.
+ */
+@Component({
+  selector: 'app-shared-collection',
+  standalone: true,
+  imports: [RouterLink, BrandLogoComponent, CoverComponent, StickerFaceComponent],
+  template: `
+    <header class="bar">
+      <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio"><app-brand-logo size="md" /></a>
+      <nav class="bar-actions" aria-label="Acceso">
+        @if (auth.isAuthenticated()) {
+          <a class="kr-btn kr-btn--secondary" routerLink="/colecciones">Mis colecciones</a>
+        } @else {
+          <a class="kr-btn kr-btn--secondary" routerLink="/entrar" [queryParams]="{ modo: 'login' }">Entrar</a>
+          <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Crear cuenta</a>
+        }
+      </nav>
+    </header>
+
+    <main id="main-content" tabindex="-1" class="page">
+      @switch (state()) {
+        @case ('loading') {
+          <p class="status" role="status">Cargando la colección…</p>
+        }
+        @case ('error') {
+          <div class="none" role="alert">
+            <h1>No hemos podido cargar la colección</h1>
+            <p>{{ errorText() }}</p>
+            <button type="button" class="kr-btn kr-btn--secondary" (click)="reload()">Reintentar</button>
+          </div>
+        }
+        @case ('unavailable') {
+          <div class="none">
+            <h1>Este enlace no está disponible o ha dejado de compartirse</h1>
+            <p>Pídele a quien te lo envió que vuelva a compartirlo, o descubre Kromly y crea tu propia colección.</p>
+            <a class="kr-btn kr-btn--primary" routerLink="/">Ir a Kromly</a>
+          </div>
+        }
+        @default {
+          @if (shared(); as data) {
+            <section aria-labelledby="shared-heading">
+              <p class="readonly-banner" role="note">
+                Colección compartida · solo lectura.
+                @if (auth.isAuthenticated()) {
+                  <a class="kr-link" routerLink="/albums/{{ data.album.id }}/collection">Gestionar mi propia colección</a>
+                } @else {
+                  <a class="kr-link" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Regístrate</a> o
+                  <a class="kr-link" routerLink="/entrar" [queryParams]="{ modo: 'login' }">identifícate en Kromly</a>
+                  para gestionar la tuya.
+                }
+              </p>
+
+              <header class="head">
+                <div class="cover-box"><app-cover [title]="data.album.title" [coverUrl]="data.album.coverUrl" [priority]="true" /></div>
+                <div class="head-main">
+                  <h1 id="shared-heading">{{ data.album.title }}</h1>
+                  <p class="subtitle">{{ caption() }}</p>
+                  <div class="progress">
+                    <div class="bar-track" role="progressbar" aria-label="Progreso de la colección" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="percent()">
+                      <span class="fill" [style.width.%]="percent()"></span>
+                    </div>
+                    <span class="pct">{{ percent() }}%</span>
+                  </div>
+                  <ul class="legend">
+                    <li><strong>{{ counts().owned }}</strong> tiene</li>
+                    <li><strong>{{ counts().missing }}</strong> faltan</li>
+                    <li><strong>{{ counts().duplicates }}</strong> repes</li>
+                    <li><strong>{{ counts().obtained }}</strong> cambiados</li>
+                  </ul>
+                </div>
+              </header>
+
+              <div class="views" role="group" aria-label="Filtrar cromos">
+                @for (option of views; track option.id) {
+                  <button type="button" class="chip" [attr.aria-pressed]="view() === option.id" (click)="view.set(option.id)">
+                    {{ option.label }}
+                  </button>
+                }
+              </div>
+
+              <div class="toolbar">
+                <label class="field search">
+                  <span class="kr-visually-hidden">Buscar por número o nombre</span>
+                  <input type="search" autocomplete="off" placeholder="Buscar #145 o nombre..." [value]="query()" (input)="query.set($any($event.target).value)" />
+                </label>
+                @if (sectionOptions().length > 0) {
+                  <label class="field">
+                    <span class="kr-visually-hidden">Sección</span>
+                    <select aria-label="Sección" (change)="section.set($any($event.target).value)">
+                      <option value="" [selected]="section() === ''">Todas las secciones</option>
+                      @for (option of sectionOptions(); track option.id) {
+                        <option [value]="option.id" [selected]="section() === option.id">{{ option.label }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+              </div>
+
+              <p class="count" role="status" aria-live="polite">{{ shownCount() === 1 ? '1 cromo' : shownCount() + ' cromos' }}</p>
+
+              @if (groups().length === 0) {
+                <p class="none-inline">Ningún cromo coincide con los filtros.</p>
+              } @else {
+                @for (group of groups(); track group.id) {
+                  <section class="group" [style.--depth]="group.depth">
+                    @if (group.title) {
+                      <h2 class="group-title">{{ group.title }}</h2>
+                    }
+                    <ul class="grid">
+                      @for (sticker of group.stickers; track sticker.id) {
+                        <li>
+                          <app-sticker-face
+                            [sticker]="sticker"
+                            [state]="stateOf(sticker.id)"
+                            [interactive]="false"
+                            [dimmed]="stateOf(sticker.id) !== 'owned'"
+                            [extras]="extraOf(sticker.id)"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+              }
+
+              @if (!auth.isAuthenticated()) {
+                <aside class="cta" aria-label="Crea tu colección">
+                  <p>¿Coleccionas tú también? Lleva tus faltas y repes en Kromly.</p>
+                  <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Regístrate o identifícate en Kromly</a>
+                </aside>
+              }
+            </section>
+          }
+        }
+      }
+    </main>
+  `,
+  styles: [
+    `
+      :host { display: block; min-height: 100vh; }
+      .bar { display: flex; align-items: center; justify-content: space-between; gap: var(--kr-space-3); padding: var(--kr-space-3) var(--kr-page-margin); background: var(--kr-surface); border-block-end: 1px solid var(--kr-line); }
+      .brand { display: inline-flex; align-items: center; text-decoration: none; }
+      .bar-actions { display: flex; gap: var(--kr-space-2); }
+      .page { max-width: 72.5rem; margin-inline: auto; padding: var(--kr-space-5) var(--kr-page-margin) var(--kr-space-8); }
+      .page:focus { outline: none; }
+      .status { padding: var(--kr-space-8) 0; text-align: center; color: var(--kr-muted); }
+      .none { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); max-width: 34rem; margin: var(--kr-space-8) auto; padding: var(--kr-space-6); text-align: center; background: var(--kr-surface); border-radius: var(--kr-radius-lg); }
+      .none h1 { margin: 0; font-size: 1.375rem; }
+      .none p { margin: 0; color: var(--kr-muted); }
+      .readonly-banner { margin: 0 0 var(--kr-space-4); padding: var(--kr-space-3) var(--kr-space-4); font-size: 0.9375rem; color: var(--kr-blue-700); background: var(--kr-blue-100); border: 1px solid #c3d3f7; border-radius: var(--kr-radius-md); }
+      .readonly-banner .kr-link { display: inline; min-height: 0; font-weight: 600; text-decoration: underline; }
+      .head { display: flex; gap: var(--kr-space-4); align-items: flex-start; margin-block-end: var(--kr-space-5); }
+      .cover-box { flex: none; width: 6.5rem; }
+      .head-main { flex: 1; min-width: 0; }
+      h1 { margin: 0; overflow-wrap: anywhere; }
+      .subtitle { margin: 0.125rem 0 var(--kr-space-3); font-size: 0.875rem; color: var(--kr-muted); }
+      .progress { display: flex; align-items: center; gap: var(--kr-space-3); }
+      .bar-track { flex: 1; height: 0.625rem; overflow: hidden; background: var(--kr-line); border-radius: var(--kr-radius-full); }
+      .fill { display: block; height: 100%; background: var(--kr-blue-600); border-radius: inherit; }
+      .pct { font-weight: 700; font-size: 0.9375rem; }
+      .legend { display: flex; flex-wrap: wrap; gap: var(--kr-space-1) var(--kr-space-4); margin: var(--kr-space-2) 0 0; padding: 0; font-size: 0.875rem; list-style: none; color: var(--kr-muted); }
+      .legend strong { color: var(--kr-ink); }
+      .views { display: flex; gap: var(--kr-space-2); margin-block-end: var(--kr-space-3); padding-block-end: var(--kr-space-1); overflow-x: auto; }
+      .chip { flex: none; min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); white-space: nowrap; cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-full); }
+      .chip[aria-pressed='true'] { font-weight: 600; color: var(--kr-blue-700); background: var(--kr-blue-100); border-color: var(--kr-blue-600); }
+      .toolbar { display: grid; gap: var(--kr-space-3); margin-block-end: var(--kr-space-3); }
+      .field input, .field select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); }
+      .count { margin: 0 0 var(--kr-space-3); font-size: 0.8125rem; color: var(--kr-muted); }
+      .none-inline { padding: var(--kr-space-6); text-align: center; color: var(--kr-muted); background: var(--kr-surface); border-radius: var(--kr-radius-lg); }
+      .group { margin-block-end: var(--kr-space-5); }
+      .group-title { margin: 0 0 var(--kr-space-2); padding-inline-start: calc(var(--depth, 0) * var(--kr-space-3)); font-family: var(--kr-font-display); font-size: 1rem; font-weight: 600; }
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+      .grid > li { min-width: 0; border-radius: 0.875rem; }
+      .cta { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); margin-block-start: var(--kr-space-8); padding: var(--kr-space-5); text-align: center; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
+      .cta p { margin: 0; }
+      @media (min-width: 48rem) {
+        .bar { padding-inline: var(--kr-space-8); }
+        .cover-box { width: 8.5rem; }
+        .toolbar { grid-template-columns: minmax(0, 1fr) 16rem; }
+        .grid { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 1rem; }
+      }
+    `
+  ]
+})
+export class SharedCollectionComponent {
+  protected readonly auth = inject(AuthSessionService);
+  private readonly service = inject(SharedCollectionService);
+  private readonly catalog = inject(CatalogStore);
+  private readonly meta = inject(Meta);
+
+  private readonly code = toSignal(inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('code') ?? '')), { initialValue: '' });
+
+  protected readonly views: readonly { id: ViewKey; label: string }[] = [
+    { id: 'all', label: 'Todos' },
+    { id: 'missing', label: 'Me faltan' },
+    { id: 'duplicates', label: 'Repetidos' },
+    { id: 'owned', label: 'Tengo' },
+    { id: 'obtained', label: 'Cambiados' }
+  ];
+
+  protected readonly state = signal<LoadState>('loading');
+  protected readonly errorText = signal('');
+  protected readonly shared = signal<SharedCollection | null>(null);
+  protected readonly view = signal<ViewKey>('all');
+  protected readonly query = signal('');
+  protected readonly section = signal('');
+
+  protected readonly content = computed<AlbumContent>(() => {
+    const data = this.shared();
+    return data ? this.catalog.contentFor(data.album.id) : { sections: [], stickers: [] };
+  });
+
+  protected readonly caption = computed(() => {
+    const album = this.shared()?.album;
+    return album ? `${labelOf(albumCategories, album.category)} · ${labelOf(collectionKinds, album.kind)}` : '';
+  });
+
+  protected readonly counts = computed(() => {
+    const data = this.shared();
+    const stickers = this.content().stickers;
+    let owned = 0;
+    let duplicates = 0;
+    let obtained = 0;
+    if (data) {
+      for (const s of stickers) {
+        if (data.ownedIds.has(s.id)) owned++;
+        else if (data.obtainedIds.has(s.id)) obtained++;
+        if ((data.extras.get(s.id) ?? 0) > 0) duplicates++;
+      }
+    }
+    return { owned, missing: stickers.length - owned - obtained, duplicates, obtained };
+  });
+
+  protected readonly percent = computed(() => {
+    const total = this.content().stickers.length;
+    return total === 0 ? 0 : Math.round((this.counts().owned / total) * 100);
+  });
+
+  protected readonly sectionOptions = computed<readonly SectionOption[]>(() => {
+    const content = this.content();
+    const out: SectionOption[] = [];
+    const walk = (parent: string | null, depth: number): void => {
+      for (const sec of childSections(content, parent)) {
+        out.push({ id: sec.id, label: `${'— '.repeat(depth)}${sec.title}` });
+        walk(sec.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return out;
+  });
+
+  protected readonly groups = computed<readonly Group[]>(() => {
+    const content = this.content();
+    const term = normalize(this.query()).replace(/^#/, '');
+    const selected = this.section();
+    const allowed = selected ? new Set(stickerIdsInSubtree(content, selected)) : null;
+    const keep = (s: Sticker): boolean =>
+      (!allowed || allowed.has(s.id)) &&
+      this.matchesView(s.id) &&
+      (!term || normalize(s.visibleCode ?? '').includes(term) || normalize(s.title).includes(term));
+
+    const out: Group[] = [];
+    const push = (id: string, title: string, depth: number, stickers: readonly Sticker[]): void => {
+      const kept = stickers.filter(keep);
+      if (kept.length > 0) out.push({ id, title, depth, stickers: kept });
+    };
+    const walk = (parent: Section | null, depth: number): void => {
+      const parentId = parent?.id ?? null;
+      push(parentId ?? '__root', parent?.title ?? '', depth, childStickers(content, parentId));
+      for (const child of childSections(content, parentId)) walk(child, depth + 1);
+    };
+    walk(null, 0);
+    return out;
+  });
+
+  protected readonly shownCount = computed(() => this.groups().reduce((sum, g) => sum + g.stickers.length, 0));
+
+  constructor() {
+    this.meta.addTag({ name: 'robots', content: 'noindex, nofollow' });
+    inject(DestroyRef).onDestroy(() => this.meta.removeTag("name='robots'"));
+    effect(() => {
+      const code = this.code();
+      untracked(() => void this.load(code));
+    });
+  }
+
+  protected reload(): void {
+    void this.load(this.code());
+  }
+
+  private async load(code: string): Promise<void> {
+    this.state.set('loading');
+    this.shared.set(null);
+    this.view.set('all');
+    this.query.set('');
+    this.section.set('');
+    await this.catalog.loaded;
+    const result = await this.service.fetchShared(code);
+    if (!result.ok) {
+      this.errorText.set(result.error);
+      this.state.set('error');
+    } else if (!result.value) {
+      this.state.set('unavailable');
+    } else {
+      this.shared.set(result.value);
+      this.state.set('ready');
+    }
+  }
+
+  protected stateOf(id: string): CardState {
+    const data = this.shared();
+    if (!data) return 'missing';
+    return data.ownedIds.has(id) ? 'owned' : data.obtainedIds.has(id) ? 'obtained' : 'missing';
+  }
+
+  protected extraOf(id: string): number {
+    return this.shared()?.extras.get(id) ?? 0;
+  }
+
+  private matchesView(id: string): boolean {
+    switch (this.view()) {
+      case 'missing':
+        return this.stateOf(id) === 'missing';
+      case 'owned':
+        return this.stateOf(id) === 'owned';
+      case 'duplicates':
+        return this.extraOf(id) > 0;
+      case 'obtained':
+        return this.stateOf(id) === 'obtained';
+      default:
+        return true;
+    }
+  }
+}

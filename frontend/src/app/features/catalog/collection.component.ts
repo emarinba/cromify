@@ -33,6 +33,7 @@ import { AlbumBookComponent } from './album-book.component';
 import { StickerFaceComponent } from './sticker-face.component';
 import { ListExportModalComponent, ExportList } from './list-export-modal.component';
 import { CoverComponent } from '../../shared/ui/cover/cover.component';
+import { ShareLinkModalComponent } from '../shared-collection/share-link-modal.component';
 
 const NEW_TRADE = '__new';
 
@@ -92,7 +93,8 @@ interface SectionNode {
     CoverComponent,
     AlbumBookComponent,
     StickerFaceComponent,
-    ListExportModalComponent
+    ListExportModalComponent,
+    ShareLinkModalComponent
   ],
   template: `
     <section aria-labelledby="collection-heading" [class.bar-pad]="quickOpen() && isEditable()">
@@ -189,6 +191,7 @@ interface SectionNode {
           }
           @if (isEditable()) {
             <button type="button" class="tab" aria-haspopup="dialog" (click)="listModal.set('missing')">Listas</button>
+            <button type="button" class="tab" aria-haspopup="dialog" (click)="shareOpen.set(true)">Compartir</button>
           }
         </div>
 
@@ -508,6 +511,10 @@ interface SectionNode {
               }
             </ul>
           </ng-template>
+        }
+
+        @if (shareOpen() && isEditable()) {
+          <app-share-link-modal [albumId]="currentAlbum.id" [albumTitle]="currentAlbum.title" (closed)="shareOpen.set(false)" />
         }
 
         @if (listModal(); as which) {
@@ -1763,6 +1770,7 @@ export class CollectionComponent {
   readonly menuOpen = signal(false);
   /** Ventana de listados abierta (y con qué lista), o `null`. */
   protected readonly listModal = signal<ExportList | null>(null);
+  protected readonly shareOpen = signal(false);
   /** Botón «Subir arriba»: visible tras desplazarse más de 350 px (solo se muestra en móvil por CSS). */
   protected readonly showTop = signal(false);
   readonly content = computed<AlbumContent>(() => {
