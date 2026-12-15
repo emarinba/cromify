@@ -526,7 +526,7 @@ export class DemoListExportModalComponent {
         : lines.map((line) =>
             p(line.label === null ? escapeHtml(line.items) : `<strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.items)}`)
           );
-    return `<html><body>${p(escapeHtml(heading), true)}${body.join('')}</body></html>`;
+    return `<html><body><!--StartFragment-->${p(escapeHtml(heading), true)}${body.join('')}<!--EndFragment--></body></html>`;
   }
 
   protected async copy(): Promise<void> {
