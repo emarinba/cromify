@@ -9,6 +9,7 @@ import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
 import { CatalogStore } from './catalog-store';
 import { albumCategories, collectionKinds } from './albums';
 import { CollectionStore } from './collection-store';
+import { SuggestCollectionModalComponent } from '../collection-requests/suggest-collection-modal.component';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -43,7 +44,7 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [AlbumCardComponent, EmptyStateComponent, SkeletonComponent],
+  imports: [AlbumCardComponent, EmptyStateComponent, SkeletonComponent, SuggestCollectionModalComponent],
   template: `
     <section aria-labelledby="catalog-heading">
       <header class="kr-page-header head">
@@ -131,6 +132,7 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
         <div class="none">
           <p>{{ noResultsText() }}</p>
           <button type="button" class="kr-link" (click)="clearFilters()">Limpiar filtros</button>
+          <p class="suggest-hint">¿No encuentras la colección que buscas? <button type="button" class="kr-link" (click)="suggesting.set(true)">Sugiérenosla</button></p>
         </div>
       } @else {
         <ul class="grid">
@@ -150,7 +152,18 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
           }
         </ul>
       }
+
+      @if (state() === 'ready') {
+        <p class="suggest-footer">
+          ¿Echas en falta una colección?
+          <button type="button" class="kr-link" (click)="suggesting.set(true)">Sugerir una colección</button>
+        </p>
+      }
     </section>
+
+    @if (suggesting()) {
+      <app-suggest-collection-modal (closed)="suggesting.set(false)" />
+    }
   `,
   styles: [
     `
@@ -260,6 +273,10 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
         margin: 0 0 var(--kr-space-2);
       }
 
+      .suggest-hint { margin-block-start: var(--kr-space-3); font-size: 0.9375rem; color: var(--kr-muted); }
+      .suggest-footer { margin: var(--kr-space-8) 0 0; font-size: 0.875rem; text-align: center; color: var(--kr-muted); }
+      .suggest-footer button, .suggest-hint button { display: inline; font: inherit; cursor: pointer; background: none; border: 0; }
+
       .none button {
         font: inherit;
         cursor: pointer;
@@ -335,6 +352,7 @@ export class CatalogComponent {
   protected readonly categories = computed(() => optionsFrom(this.albums().map((entry) => entry.category), albumCategories));
   protected readonly kinds = computed(() => optionsFrom(this.albums().map((entry) => entry.kind), collectionKinds));
 
+  protected readonly suggesting = signal(false);
   protected readonly query = signal('');
   protected readonly category = signal('');
   protected readonly kind = signal('');

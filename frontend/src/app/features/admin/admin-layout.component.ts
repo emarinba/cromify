@@ -17,6 +17,7 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
       <nav class="tabs" aria-label="Secciones de administración">
         <a routerLink="/admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Resumen</a>
         <a routerLink="/admin/albums" routerLinkActive="active" ariaCurrentWhenActive="page">Álbumes</a>
+        <a routerLink="/admin/requests" routerLinkActive="active" ariaCurrentWhenActive="page">Peticiones</a>
         @if (auth.isSuperAdmin()) {
           <a routerLink="/admin/users" routerLinkActive="active" ariaCurrentWhenActive="page">Usuarios y roles</a>
         }
