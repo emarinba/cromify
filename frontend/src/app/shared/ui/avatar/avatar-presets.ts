@@ -19,7 +19,15 @@ export const AVATAR_PRESETS: readonly AvatarPreset[] = [
   { id: 'crown', label: 'Corona', bg: '#7c3aed', d: 'm3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5z' },
   { id: 'rocket', label: 'Cohete', bg: '#be123c', d: 'M12 3c3 2 5 5 5 9l-2 4H9l-2-4c0-4 2-7 5-9zM12 10.5v.01M9 16l-2 4 3-1M15 16l2 4-3-1' },
   { id: 'heart', label: 'Corazón', bg: '#db2777', d: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' },
-  { id: 'bolt', label: 'Rayo', bg: '#0369a1', d: 'M13 3 5 13h6l-1 8 8-10h-6z' }
+  { id: 'bolt', label: 'Rayo', bg: '#0369a1', d: 'M13 3 5 13h6l-1 8 8-10h-6z' },
+  { id: 'pack', label: 'Sobre', bg: '#0e7490', d: 'M5 6l2-2 2 2 2-2 2 2 2-2 2 2v14H5zM9 11h6M9 15h4' },
+  { id: 'gold', label: 'Edición especial', bg: '#a16207', d: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 7l1.3 2.7 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z' },
+  { id: 'lens', label: 'Lupa', bg: '#4338ca', d: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20' },
+  { id: 'shield', label: 'Escudo', bg: '#166534', d: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM12 8v8M8.5 11h7' },
+  { id: 'mvp', label: 'MVP', bg: '#9f1239', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5l1.4 2.9 3.1.4-2.3 2.2.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.2 3.1-.4z' },
+  { id: 'openalbum', label: 'Álbum abierto', bg: '#1e40af', d: 'M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13C17 4 14 4.5 12 6zM12 6v13' },
+  { id: 'laurel', label: 'Campeón', bg: '#047857', d: 'M12 20V9M12 17c-3 0-5-2-5-5 3 0 5 2 5 5zM12 13c-3 0-5-2-5-5 3 0 5 2 5 5zM12 17c3 0 5-2 5-5-3 0-5 2-5 5zM12 13c3 0 5-2 5-5-3 0-5 2-5 5zM12 9V4' },
+  { id: 'stack', label: 'Pila', bg: '#7e22ce', d: 'M8 7h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM4 16V5a1 1 0 0 1 1-1h11M11 11h5M11 15h3' }
 ];
 
 export const PRESET_PREFIX = 'preset:';

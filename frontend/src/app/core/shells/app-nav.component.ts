@@ -27,7 +27,7 @@ interface NavItem {
       <a class="top-logo" routerLink="/colecciones" aria-label="Kromly, ir a Mis colecciones">
         <app-brand-logo variant="full" size="sm" />
       </a>
-      <a class="top-user" routerLink="/mi-espacio" [attr.aria-label]="'Mi espacio: ' + identity.label()">
+      <a class="top-user" routerLink="/perfil" [attr.aria-label]="'Perfil: ' + identity.label()">
         <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2" />
         <span class="top-name">{{ identity.label() }}</span>
       </a>
@@ -41,7 +41,7 @@ interface NavItem {
       <ul>
         @for (item of items(); track item.path) {
           <li [class.space]="item.icon === 'space'">
-            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.aria-label]="item.icon === 'space' ? 'Mi espacio: ' + identity.label() : item.label" [attr.title]="item.label">
+            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.aria-label]="item.icon === 'space' ? 'Perfil: ' + identity.label() : item.label" [attr.title]="item.label">
               <span class="icon" [class.icon--avatar]="item.icon === 'space'" aria-hidden="true">
                 @if (item.icon === 'space') {
                   <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="1.75" />
@@ -526,7 +526,7 @@ export class AppNavComponent {
     { path: '/colecciones', label: 'Colecciones', icon: 'collections' },
     { path: '/catalogo', label: 'Catálogo', icon: 'catalog' },
     { path: '/favoritos', label: 'Favoritos', icon: 'favorites' },
-    { path: '/mi-espacio', label: 'Mi espacio', icon: 'space' }
+    { path: '/perfil', label: 'Perfil', icon: 'space' }
   ];
 
   /** «Administración» solo existe en el DOM para `admin` y `superadmin`. */

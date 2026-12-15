@@ -7,6 +7,7 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 import { CatalogStore } from '../catalog/catalog-store';
 import { CollectionStore, Trade, TRADE_COLORS } from '../catalog/collection-store';
+import { SuggestCollectionModalComponent } from '../collection-requests/suggest-collection-modal.component';
 
 type Tab = 'profile' | 'trades';
 type TradeStatus = 'pending' | 'progress' | 'done';
@@ -22,16 +23,15 @@ interface TradeCard {
 const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progress: 'En curso', done: 'Completado' };
 
 /**
- * Perfil de coleccionista («Mi espacio» → Perfil). Dos pestañas: «Mi perfil» (datos públicos, cuenta y eliminación)
+ * Perfil de coleccionista: pantalla única (sustituye a «Mi espacio»). Dos pestañas: «Mi perfil» (datos públicos, cuenta y eliminación)
  * e «Intercambios» (cambios en marcha con sus cromos y acciones).
  */
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [RouterLink, AvatarComponent, BrandLogoComponent],
+  imports: [RouterLink, AvatarComponent, BrandLogoComponent, SuggestCollectionModalComponent],
   template: `
     <section aria-labelledby="profile-heading">
-      <a class="kr-link back" routerLink="/mi-espacio">Volver a Mi espacio</a>
       <h1 id="profile-heading" class="kr-visually-hidden">Perfil de coleccionista</h1>
 
       <div class="tabs" role="tablist" aria-label="Secciones del perfil">
@@ -57,33 +57,41 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
             </div>
             <ul class="stats" aria-label="Resumen de tu colección">
               <li><strong>{{ albumsActive() }}</strong><span>{{ albumsActive() === 1 ? 'Álbum' : 'Álbumes' }}</span></li>
-              <li><strong>{{ owned() }}</strong><span>{{ owned() === 1 ? 'Cromo conseguido' : 'Cromos conseguidos' }}</span></li>
-              <li><strong>{{ extras() }}</strong><span>{{ extras() === 1 ? 'Repetido' : 'Repetidos' }}</span></li>
+              <li><strong>{{ owned() }}</strong><span>{{ owned() === 1 ? 'Cromo conseguido' : 'Cromos conseguidos' }}@if (totalStickers() > 0) { · {{ globalPct() }}% }</span></li>
+              <li><strong>{{ extras() }}</strong><span>{{ extras() === 1 ? 'Repetido' : 'Repetidos' }} para cambiar</span></li>
             </ul>
-            <details class="avatar-pick">
-              <summary>Cambiar avatar</summary>
+            @if (advanced(); as best) {
+              <a class="advanced" [routerLink]="['/albums', best.id, 'collection']">
+                <span class="adv-label">Más avanzado</span>
+                <span class="adv-title">{{ best.title }}</span>
+                <span class="adv-pct">{{ best.pct }}%</span>
+              </a>
+            } @else if (albumsActive() > 0) {
+              <p class="advanced advanced--done">Más avanzado: todos tus álbumes están al 100 % 🎉</p>
+            }
+            <div class="avatar-pick" role="group" aria-label="Elige tu avatar">
               @if (avatarMsg()) {
                 <p class="msg msg--error" role="alert">{{ avatarMsg() }}</p>
               }
               <div class="options">
-                <button type="button" class="opt" [class.on]="identity.avatar() === null" [attr.aria-pressed]="identity.avatar() === null" [disabled]="avatarBusy()" (click)="pick(null)">
-                  <app-avatar [avatar]="null" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2.75" />
+                <button type="button" class="opt" [class.on]="identity.avatar() === null" [attr.aria-pressed]="identity.avatar() === null" [disabled]="avatarBusy()" (click)="pick(null)" title="Iniciales">
+                  <app-avatar [avatar]="null" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2.5" />
                   <span>Iniciales</span>
                 </button>
                 @if (identity.googleAvatarUrl(); as photo) {
-                  <button type="button" class="opt" [class.on]="identity.avatar() === photo" [attr.aria-pressed]="identity.avatar() === photo" [disabled]="avatarBusy()" (click)="pick(photo)">
-                    <app-avatar [avatar]="photo" [size]="2.75" />
-                    <span>Foto de Google</span>
+                  <button type="button" class="opt" [class.on]="identity.avatar() === photo" [attr.aria-pressed]="identity.avatar() === photo" [disabled]="avatarBusy()" (click)="pick(photo)" title="Foto de Google">
+                    <app-avatar [avatar]="photo" [size]="2.5" />
+                    <span>Foto</span>
                   </button>
                 }
                 @for (p of presets; track p.id) {
-                  <button type="button" class="opt" [class.on]="identity.avatar() === prefix + p.id" [attr.aria-pressed]="identity.avatar() === prefix + p.id" [disabled]="avatarBusy()" (click)="pick(prefix + p.id)">
-                    <app-avatar [avatar]="prefix + p.id" [size]="2.75" />
+                  <button type="button" class="opt" [class.on]="identity.avatar() === prefix + p.id" [attr.aria-pressed]="identity.avatar() === prefix + p.id" [disabled]="avatarBusy()" (click)="pick(prefix + p.id)" [attr.title]="p.label">
+                    <app-avatar [avatar]="prefix + p.id" [size]="2.5" />
                     <span>{{ p.label }}</span>
                   </button>
                 }
               </div>
-            </details>
+            </div>
           </header>
 
           <form class="card form" (submit)="save($event)" novalidate>
@@ -106,6 +114,17 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
               }
             </div>
           </form>
+
+          <section class="card links" aria-labelledby="links-title">
+            <h2 id="links-title">Accesos</h2>
+            <div class="row">
+              <a class="kr-btn kr-btn--secondary" routerLink="/colecciones">Mis álbumes</a>
+              <button type="button" class="kr-btn kr-btn--secondary" (click)="suggesting.set(true)">Sugerir colección</button>
+              @if (auth.isAdmin()) {
+                <a class="kr-btn kr-btn--secondary" routerLink="/admin">Panel de administración</a>
+              }
+            </div>
+          </section>
 
           <section class="card" aria-labelledby="account-title">
             <h2 id="account-title">Cuenta y seguridad</h2>
@@ -227,6 +246,10 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
         </div>
       }
 
+      @if (suggesting()) {
+        <app-suggest-collection-modal (closed)="suggesting.set(false)" />
+      }
+
       <footer class="brand-foot"><app-brand-logo size="lg" subtitle="Tu álbum digital" /></footer>
     </section>
   `,
@@ -264,9 +287,14 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .stats li { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; }
       .stats strong { font-family: var(--kr-font-display); font-size: 1.5rem; color: var(--kr-blue-700); }
       .stats span { font-size: 0.75rem; color: var(--kr-muted); }
-      .avatar-pick { width: 100%; font-size: 0.875rem; text-align: start; }
-      .avatar-pick summary { cursor: pointer; text-align: center; color: var(--kr-blue-700); font-weight: 600; }
-      .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: var(--kr-space-2); margin-block-start: var(--kr-space-3); }
+      .avatar-pick { width: 100%; text-align: start; }
+      .advanced { display: flex; align-items: center; gap: var(--kr-space-2); width: 100%; box-sizing: border-box; padding: var(--kr-space-2) var(--kr-space-3); font-size: 0.875rem; color: var(--kr-ink); text-decoration: none; background: var(--kr-blue-100); border-radius: var(--kr-radius-md); }
+      a.advanced:hover { background: #dbe6fb; }
+      .advanced--done { margin: 0; color: var(--kr-green-700); background: var(--kr-green-100); }
+      .adv-label { flex: none; font-size: 0.75rem; font-weight: 600; color: var(--kr-muted); }
+      .adv-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+      .adv-pct { flex: none; font-weight: 700; color: var(--kr-blue-700); }
+      .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); gap: var(--kr-space-1); }
       .opt { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-1); min-height: 2.75rem; padding: var(--kr-space-2); font: inherit; font-size: 0.75rem; color: var(--kr-ink); cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
       .opt:hover:not([disabled]) { background: var(--kr-blue-100); }
       .opt.on { background: var(--kr-blue-100); border-color: var(--kr-blue-600); box-shadow: inset 0 -3px 0 var(--kr-orange-500); font-weight: 700; }
@@ -304,6 +332,7 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .manage li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding-block: 0.375rem; border-block-start: 1px solid var(--kr-line); }
       .what { flex: 1 1 8rem; min-width: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
       .sm { min-height: 2.25rem; padding-inline: var(--kr-space-3); font-size: 0.8125rem; }
+      .links h2 { margin-block-end: var(--kr-space-3); }
       .t-actions, .row { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); }
       .edit { display: grid; gap: var(--kr-space-2); }
       .swatches { display: flex; gap: 0.375rem; }
@@ -317,7 +346,7 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
 })
 export class ProfileComponent {
   protected readonly identity = inject(UserProfileService);
-  private readonly auth = inject(AuthSessionService);
+  protected readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   private readonly store = inject(CollectionStore);
   private readonly catalog = inject(CatalogStore);
@@ -334,6 +363,35 @@ export class ProfileComponent {
     let total = 0;
     for (const n of this.store.extras().values()) total += n;
     return total;
+  });
+
+  protected readonly suggesting = signal(false);
+  protected readonly albumStats = computed(() => {
+    const added = this.store.addedAlbumIds();
+    const ownedIds = this.store.ownedIds();
+    return this.catalog
+      .albums()
+      .filter((a) => added.has(a.id))
+      .map((a) => {
+        const stickers = this.catalog.contentFor(a.id).stickers;
+        const owned = stickers.filter((st) => ownedIds.has(st.id)).length;
+        return { id: a.id, title: a.title, owned, total: stickers.length };
+      });
+  });
+  protected readonly totalStickers = computed(() => this.albumStats().reduce((n, a) => n + a.total, 0));
+  protected readonly globalPct = computed(() => {
+    const total = this.totalStickers();
+    return total === 0 ? 0 : Math.floor((this.albumStats().reduce((n, a) => n + a.owned, 0) / total) * 100);
+  });
+  /** Álbum no completado con mayor porcentaje; `null` si no hay ninguno (sin álbumes o todos al 100 %). */
+  protected readonly advanced = computed(() => {
+    let best: { id: string; title: string; pct: number } | null = null;
+    for (const a of this.albumStats()) {
+      if (a.total === 0 || a.owned >= a.total) continue;
+      const pct = Math.floor((a.owned / a.total) * 100);
+      if (!best || pct > best.pct) best = { id: a.id, title: a.title, pct };
+    }
+    return best;
   });
 
   protected readonly displayName = computed(() => this.identity.effectiveProfile()?.fullName ?? this.identity.label());

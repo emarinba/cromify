@@ -8,7 +8,6 @@ import { LandingComponent } from './features/landing/landing.component';
 import { CollectionsComponent } from './features/collections/collections.component';
 import { FavoritesComponent } from './features/favorites/favorites.component';
 import { ProfileComponent } from './features/profile/profile.component';
-import { MySpaceComponent } from './features/my-space/my-space.component';
 import { albumDataReadyGuard } from './features/catalog/data-ready.guard';
 import { CatalogComponent } from './features/catalog/catalog.component';
 import { CollectionComponent } from './features/catalog/collection.component';
@@ -32,8 +31,11 @@ export const routes: Routes = [
       }
     ]
   },
-  { path: 'private', pathMatch: 'full', redirectTo: 'mi-espacio' },
-  { path: 'private/profile', pathMatch: 'full', redirectTo: 'mi-espacio/perfil' },
+  // Rutas antiguas de «Mi espacio» y del perfil: conservadas como redirecciones a la pantalla única de Perfil.
+  { path: 'private', pathMatch: 'full', redirectTo: '/perfil' },
+  { path: 'private/profile', pathMatch: 'full', redirectTo: '/perfil' },
+  { path: 'mi-espacio', pathMatch: 'full', redirectTo: '/perfil' },
+  { path: 'mi-espacio/perfil', pathMatch: 'full', redirectTo: '/perfil' },
   // Visitantes: landing y acceso a pantalla completa. Con sesión, ambas llevan a «Mis colecciones».
   {
     path: '',
@@ -56,8 +58,7 @@ export const routes: Routes = [
       // Zona personal: requiere sesión.
       { path: 'colecciones', component: CollectionsComponent, canActivate: [requireAuthGuard], title: 'Mis colecciones · Kromly' },
       { path: 'favoritos', component: FavoritesComponent, canActivate: [requireAuthGuard], title: 'Favoritos · Kromly' },
-      { path: 'mi-espacio', pathMatch: 'full', component: MySpaceComponent, canActivate: [requireAuthGuard], title: 'Mi espacio · Kromly' },
-      { path: 'mi-espacio/perfil', component: ProfileComponent, canActivate: [requireAuthGuard], title: 'Perfil y ajustes · Kromly' },
+      { path: 'perfil', component: ProfileComponent, canActivate: [requireAuthGuard], title: 'Perfil · Kromly' },
       // Administración: solo admin y superadmin (usuarios y roles añade su propio guard de superadmin).
       {
         path: 'admin',
