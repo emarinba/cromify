@@ -378,7 +378,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .order-icon { position: absolute; inset-inline-start: 0.625rem; color: var(--kr-blue-700, #1740b8); pointer-events: none; }
       .order select { width: 100%; min-height: 2.75rem; padding: 0 0.625rem 0 2.125rem; font: inherit; font-size: 0.875rem; color: #202124; background: #fff; border: 1px solid #5f6368; border-radius: 0.375rem; }
       @media (max-width: 29rem) {
-        .order select { width: 2.75rem; padding: 0; color: transparent; appearance: none; -webkit-appearance: none; }
+        .order select { width: 2.75rem; padding: 0; padding-right: 0 !important; color: transparent; background-image: none !important; }
         .order select option { color: #202124; }
       }
       .filter-strip { display: contents; }

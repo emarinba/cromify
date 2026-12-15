@@ -1079,9 +1079,9 @@ interface SectionNode {
         .order select {
           width: 2.75rem;
           padding: 0;
+          padding-right: 0 !important;
           color: transparent;
-          appearance: none;
-          -webkit-appearance: none;
+          background-image: none !important;
         }
 
         .order select option {
