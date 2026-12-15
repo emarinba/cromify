@@ -576,13 +576,15 @@ interface SectionNode {
       .head {
         display: flex;
         align-items: flex-start;
+        width: 100%;
         gap: 0.75rem;
         margin-block-end: 0.75rem;
       }
 
       .cover-box {
         flex: none;
-        width: 5.5rem;
+        flex-shrink: 0;
+        width: 6.5rem;
       }
 
       .head-main {
@@ -902,7 +904,7 @@ interface SectionNode {
         }
 
         .cover-box {
-          width: 7.5rem;
+          width: 8.75rem;
         }
 
         .head {

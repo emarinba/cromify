@@ -74,7 +74,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
   standalone: true,
   imports: [RouterLink, NgTemplateOutlet, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent, MatchesSummaryModalComponent],
   template: `
-    <header class="bar">
+    <header class="topbar">
       <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio"><app-brand-logo size="md" /></a>
       <nav class="bar-actions" aria-label="Acceso">
         @if (auth.isAuthenticated()) {
@@ -333,7 +333,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
   styles: [
     `
       :host { display: block; min-height: 100vh; }
-      .bar { display: flex; align-items: center; justify-content: space-between; gap: var(--kr-space-3); padding: var(--kr-space-3) var(--kr-page-margin); background: var(--kr-surface); border-block-end: 1px solid var(--kr-line); }
+      .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--kr-space-3); padding: var(--kr-space-3) var(--kr-page-margin); background: var(--kr-surface); border-block-end: 1px solid var(--kr-line); }
       .brand { display: inline-flex; align-items: center; text-decoration: none; }
       .bar-actions { display: flex; gap: var(--kr-space-2); }
       .page { max-width: 72.5rem; margin-inline: auto; padding: var(--kr-space-5) var(--kr-page-margin) var(--kr-space-8); }
@@ -345,8 +345,8 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .none p { margin: 0; color: var(--kr-muted); }
       .readonly-banner { margin: 0 0 var(--kr-space-4); padding: var(--kr-space-3) var(--kr-space-4); font-size: 0.9375rem; color: var(--kr-blue-700); background: var(--kr-blue-100); border: 1px solid #c3d3f7; border-radius: var(--kr-radius-md); }
       .readonly-banner .kr-link { display: inline; min-height: 0; font-weight: 600; text-decoration: underline; }
-      .head { display: flex; align-items: flex-start; gap: 0.75rem; margin-block-end: 0.75rem; --owned: #0b6b3a; --missing: #c5221f; }
-      .cover-box { flex: none; width: 5.5rem; }
+      .head { display: flex; align-items: flex-start; width: 100%; gap: 0.75rem; margin-block-end: 0.75rem; --owned: #0b6b3a; --missing: #c5221f; }
+      .cover-box { flex: 0 0 auto; flex-shrink: 0; width: 6.5rem; }
       .head-main { display: flex; flex: 1; flex-direction: column; gap: 0.25rem; min-width: 0; }
       .head h1 { margin: 0; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; }
       .subtitle { margin: 0; font-size: 0.8125rem; color: var(--kr-muted, #51607d); }
@@ -457,8 +457,8 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
         .filter-strip .view { flex: 0 0 auto; min-height: 2.25rem; padding: 0.3125rem 0.625rem; font-size: 0.75rem; white-space: nowrap; }
       }
       @media (min-width: 48rem) {
-        .bar { padding-inline: var(--kr-space-8); }
-        .cover-box { width: 7.5rem; }
+        .topbar { padding-inline: var(--kr-space-8); }
+        .cover-box { width: 8.75rem; }
         .head { gap: 1.25rem; }
         .head h1 { font-size: 1.75rem; }
         .tabs { display: inline-flex; }
