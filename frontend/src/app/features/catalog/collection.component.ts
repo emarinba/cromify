@@ -346,14 +346,6 @@ interface SectionNode {
               </label>
             </div>
 
-            @if (isEditable()) {
-            <div class="fast" role="group" aria-label="Accesos rápidos a las faltas">
-              <button type="button" class="fast-btn go" [disabled]="counts().missing === 0" (click)="goToFirstMissing()">
-                Ir a primera falta
-              </button>
-            </div>
-            }
-
             <div class="filter-strip">
             @if (isEditable()) {
             <div class="views" role="group" aria-label="Filtrar cromos">
@@ -493,7 +485,7 @@ interface SectionNode {
           <ng-template #grid let-stickers="stickers">
             <ul class="grid">
               @for (sticker of stickers; track sticker.id) {
-                <li [attr.data-id]="sticker.id" [class.flash]="highlightId() === sticker.id">
+                <li [attr.data-id]="sticker.id">
                   <app-sticker-face
                     [sticker]="sticker"
                     [state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
@@ -590,7 +582,7 @@ interface SectionNode {
 
       .cover-box {
         flex: none;
-        width: 4.5rem;
+        width: 5.5rem;
       }
 
       .head-main {
@@ -910,7 +902,7 @@ interface SectionNode {
         }
 
         .cover-box {
-          width: 6rem;
+          width: 7.5rem;
         }
 
         .head {
@@ -1243,72 +1235,6 @@ interface SectionNode {
         min-width: 0;
         scroll-margin-block: 5rem;
         border-radius: 0.875rem;
-      }
-
-      .grid > li.flash {
-        outline: 3px solid #f97316;
-        outline-offset: 3px;
-      }
-
-      @media (prefers-reduced-motion: no-preference) {
-        .grid > li.flash {
-          animation: flash 700ms ease-in-out 2;
-        }
-      }
-
-      @keyframes flash {
-        50% {
-          outline-color: #1e3a8a;
-          outline-offset: 6px;
-        }
-      }
-
-      .fast {
-        display: flex;
-        gap: 0.5rem;
-      }
-
-      .fast-btn {
-        flex: 1 1 0;
-        min-width: 0;
-        min-height: 2.75rem;
-        padding: 0 0.75rem;
-        overflow: hidden;
-        font: inherit;
-        font-size: 0.9375rem;
-        font-weight: 700;
-        color: #1e3a8a;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        cursor: pointer;
-        touch-action: manipulation;
-        background: #fff;
-        border: 1.5px solid #1e3a8a;
-        border-radius: 999px;
-      }
-
-      .fast-btn[aria-pressed='true'] {
-        color: #fff;
-        background: #1e3a8a;
-      }
-
-      .fast-btn.go {
-        color: #9a3412;
-        border-color: #f97316;
-        background: #fff7ed;
-      }
-
-      .fast-btn:disabled {
-        color: #80868b;
-        cursor: not-allowed;
-        background: #f1f3f4;
-        border-color: #bdc1c6;
-      }
-
-      @media (prefers-reduced-motion: no-preference) {
-        .fast-btn {
-          transition: background-color 150ms ease, color 150ms ease;
-        }
       }
 
       @media (min-width: 40rem) {
@@ -2069,36 +1995,6 @@ export class CollectionComponent {
   setFilter(key: ViewKey): void {
     this.filter.set(key);
     this.openMatches();
-  }
-
-  /** Resalta un instante el cromo al que se ha saltado. */
-  protected readonly highlightId = signal<string | null>(null);
-  private highlightTimer: ReturnType<typeof setTimeout> | undefined;
-
-  /** Salta al primer cromo que falta (en el orden del álbum): abre sus secciones, se desplaza y lo destaca. */
-  protected goToFirstMissing(): void {
-    if (!this.isEditable()) return;
-    const first = this.quickOrder().find((id) => this.stateOf(id) === 'missing');
-    if (!first) return;
-    this.mode.set('collection');
-    this.resetFilters();
-    const sticker = this.stickers().find((item) => item.id === first);
-    if (sticker?.parentId) {
-      const open = new Set(this.expanded());
-      for (const node of sectionPath(this.content(), sticker.parentId)) open.add(node.id);
-      this.expanded.set(open);
-    }
-    this.highlightId.set(first);
-    afterNextRender(
-      () => {
-        const card = this.host.nativeElement.querySelector<HTMLElement>(`[data-id="${CSS.escape(first)}"]`);
-        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        card?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-      },
-      { injector: this.injector }
-    );
-    clearTimeout(this.highlightTimer);
-    this.highlightTimer = setTimeout(() => this.highlightId.set(null), 2600);
   }
 
   setQuery(value: string): void {

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Meta } from '@angular/platform-browser';
@@ -71,7 +72,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
 @Component({
   selector: 'app-shared-collection',
   standalone: true,
-  imports: [RouterLink, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent, MatchesSummaryModalComponent],
+  imports: [RouterLink, NgTemplateOutlet, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent, MatchesSummaryModalComponent],
   template: `
     <header class="bar">
       <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio"><app-brand-logo size="md" /></a>
@@ -120,22 +121,33 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
               </p>
 
               <header class="head">
-                <div class="cover-box"><app-cover [title]="data.album.title" [coverUrl]="data.album.coverUrl" [priority]="true" /></div>
+                <div class="cover-box">
+                  <app-cover [title]="data.album.title" [coverUrl]="data.album.coverUrl" [priority]="true" />
+                </div>
                 <div class="head-main">
-                  <h1 id="shared-heading">{{ data.album.title }}</h1>
-                  <p class="subtitle">{{ caption() }}</p>
-                  <div class="progress">
-                    <div class="bar-track" role="progressbar" aria-label="Progreso de la colección" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="percent()">
-                      <span class="fill" [style.width.%]="percent()"></span>
+                  <div class="title-row">
+                    <div class="title-text">
+                      <h1 id="shared-heading">{{ data.album.title }}</h1>
+                      <p class="subtitle">{{ caption() }}</p>
+                      @if (data.album.description) {
+                        <p class="subtitle desc">{{ data.album.description }}</p>
+                      }
                     </div>
-                    <span class="pct">{{ percent() }}%</span>
                   </div>
-                  <ul class="legend">
-                    <li><strong>{{ counts().owned }}</strong> tiene</li>
-                    <li><strong>{{ counts().missing }}</strong> faltan</li>
-                    <li><strong>{{ counts().duplicates }}</strong> repes</li>
-                    <li><strong>{{ counts().obtained }}</strong> cambiados</li>
-                  </ul>
+                  <div class="stats" role="group" aria-label="Resumen de progreso">
+                    <div class="progress">
+                      <div class="bar" role="progressbar" aria-label="Progreso de la colección" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="percent()">
+                        <span class="fill" [style.width.%]="percent()"></span>
+                      </div>
+                      <span class="pct">{{ percent() }}%</span>
+                    </div>
+                    <ul class="legend">
+                      <li><span class="dot have" aria-hidden="true"></span><strong>{{ counts().owned }}</strong> tiene</li>
+                      <li><span class="dot miss" aria-hidden="true"></span><strong>{{ counts().missing }}</strong> faltan</li>
+                      <li><span class="dot dup" aria-hidden="true"></span><strong>{{ counts().duplicates }}</strong> repes</li>
+                      <li><span class="dot swap" aria-hidden="true"></span><strong>{{ counts().obtained }}</strong> cambiados</li>
+                    </ul>
+                  </div>
                 </div>
               </header>
 
@@ -226,40 +238,51 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                 <p class="none-inline">Ningún cromo coincide con los filtros.</p>
               } @else {
                 @for (group of groups(); track group.id) {
-                  <section class="group" [style.--depth]="group.depth > 0 ? group.depth - 1 : 0">
-                    @if (group.title) {
-                      <h2 class="group-title">
+                  @if (group.id === rootId) {
+                    @if (content().sections.length > 0) {
+                      <h3 class="root-title">Cromos generales</h3>
+                    }
+                    <ng-container [ngTemplateOutlet]="grid" [ngTemplateOutletContext]="{ stickers: group.stickers }" />
+                  } @else {
+                    <section class="acc" [attr.data-section]="group.id" [style.--depth]="group.depth > 0 ? group.depth - 1 : 0">
+                      <h3 class="acc-head">
                         <button
                           type="button"
-                          class="group-toggle"
+                          class="acc-button"
                           [attr.aria-expanded]="isOpen(group.id)"
-                          [attr.aria-controls]="'grp-' + group.id"
+                          [attr.aria-controls]="'panel-' + group.id"
                           (click)="toggleGroup(group.id)"
                         >
-                          <svg class="chev" [class.chev--open]="isOpen(group.id)" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
-                          <span class="group-name">{{ group.title }}</span>
-                          <span class="group-count">{{ group.stickers.length }}</span>
+                          <span class="chevron" aria-hidden="true">{{ isOpen(group.id) ? '▾' : '▸' }}</span>
+                          <span class="acc-title">{{ group.title }}</span>
+                          <span class="acc-progress">{{ group.stickers.length }} {{ group.stickers.length === 1 ? 'cromo' : 'cromos' }}</span>
                         </button>
-                      </h2>
-                    }
-                    @if (isOpen(group.id)) {
-                      <ul class="grid" [id]="'grp-' + group.id">
-                        @for (sticker of group.stickers; track sticker.id) {
-                          <li>
-                            <app-sticker-face
-                              [sticker]="sticker"
-                              [state]="stateOf(sticker.id)"
-                              [interactive]="false"
-                              [dimmed]="stateOf(sticker.id) !== 'owned'"
-                              [extras]="extraOf(sticker.id)"
-                            />
-                            <span class="tag tag--{{ badgeOf(sticker.id) }}">{{ badgeText(sticker.id) }}</span>
-                          </li>
-                        }
-                      </ul>
-                    }
-                  </section>
+                      </h3>
+                      @if (isOpen(group.id)) {
+                        <div class="acc-body" [id]="'panel-' + group.id">
+                          <ng-container [ngTemplateOutlet]="grid" [ngTemplateOutletContext]="{ stickers: group.stickers }" />
+                        </div>
+                      }
+                    </section>
+                  }
                 }
+
+                <ng-template #grid let-stickers="stickers">
+                  <ul class="grid">
+                    @for (sticker of stickers; track sticker.id) {
+                      <li>
+                        <app-sticker-face
+                          [sticker]="sticker"
+                          [state]="stateOf(sticker.id)"
+                          [interactive]="false"
+                          [dimmed]="stateOf(sticker.id) !== 'owned'"
+                          [extras]="extraOf(sticker.id)"
+                        />
+                        <span class="tag tag--{{ badgeOf(sticker.id) }}">{{ badgeText(sticker.id) }}</span>
+                      </li>
+                    }
+                  </ul>
+                </ng-template>
               }
 
               @if (!auth.isAuthenticated()) {
@@ -322,17 +345,27 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .none p { margin: 0; color: var(--kr-muted); }
       .readonly-banner { margin: 0 0 var(--kr-space-4); padding: var(--kr-space-3) var(--kr-space-4); font-size: 0.9375rem; color: var(--kr-blue-700); background: var(--kr-blue-100); border: 1px solid #c3d3f7; border-radius: var(--kr-radius-md); }
       .readonly-banner .kr-link { display: inline; min-height: 0; font-weight: 600; text-decoration: underline; }
-      .head { display: flex; gap: var(--kr-space-4); align-items: flex-start; margin-block-end: var(--kr-space-5); }
-      .cover-box { flex: none; width: 6.5rem; }
-      .head-main { flex: 1; min-width: 0; }
-      h1 { margin: 0; overflow-wrap: anywhere; }
-      .subtitle { margin: 0.125rem 0 var(--kr-space-3); font-size: 0.875rem; color: var(--kr-muted); }
-      .progress { display: flex; align-items: center; gap: var(--kr-space-3); }
-      .bar-track { flex: 1; height: 0.625rem; overflow: hidden; background: var(--kr-line); border-radius: var(--kr-radius-full); }
-      .fill { display: block; height: 100%; background: var(--kr-blue-600); border-radius: inherit; }
-      .pct { font-weight: 700; font-size: 0.9375rem; }
-      .legend { display: flex; flex-wrap: wrap; gap: var(--kr-space-1) var(--kr-space-4); margin: var(--kr-space-2) 0 0; padding: 0; font-size: 0.875rem; list-style: none; color: var(--kr-muted); }
-      .legend strong { color: var(--kr-ink); }
+      .head { display: flex; align-items: flex-start; gap: 0.75rem; margin-block-end: 0.75rem; --owned: #0b6b3a; --missing: #c5221f; }
+      .cover-box { flex: none; width: 5.5rem; }
+      .head-main { display: flex; flex: 1; flex-direction: column; gap: 0.25rem; min-width: 0; }
+      .head h1 { margin: 0; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; }
+      .subtitle { margin: 0; font-size: 0.8125rem; color: var(--kr-muted, #51607d); }
+      .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+      .title-text { min-width: 0; }
+      .stats { display: flex; flex-direction: column; gap: 0.375rem; margin-block-start: 0.25rem; }
+      .progress { display: flex; align-items: center; gap: 0.5rem; }
+      .progress .bar { flex: 1; max-width: 22rem; }
+      .pct { font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .legend { display: flex; flex-wrap: wrap; gap: 0.125rem 0.75rem; margin: 0; padding: 0; font-size: 0.8125rem; color: var(--kr-muted, #51607d); list-style: none; }
+      .legend li { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+      .legend strong { color: var(--kr-ink, #0f1b33); font-variant-numeric: tabular-nums; }
+      .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; }
+      .dot.have { background: var(--owned); }
+      .dot.miss { background: var(--missing); }
+      .dot.dup { background: #1d4ed8; }
+      .dot.swap { background: #ea580c; }
+      .bar { height: 0.5rem; overflow: hidden; background: #e8eaed; border-radius: 0.25rem; }
+      .fill { display: block; height: 100%; background: var(--owned); }
       .tabs { display: flex; gap: 0.25rem; margin-block: 0.5rem 0.75rem; padding: 0.25rem; background: #e7eaf2; border-radius: 0.875rem; }
       .tab { flex: 1 1 0; min-height: 2.5rem; padding: 0 0.5rem; font: inherit; font-size: 0.9375rem; color: var(--kr-ink, #0f1b33); cursor: pointer; touch-action: manipulation; background: none; border: 0; border-radius: 0.625rem; }
       .tab[aria-pressed='true'] { font-weight: 600; color: #1740b8; background: #fff; box-shadow: 0 1px 3px rgba(15, 27, 51, 0.15); }
@@ -375,14 +408,18 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
         .expand-links { flex: 1 1 100%; }
         .exp-btn { flex: 1 1 0; justify-content: center; }
       }
-      .group { margin-block-end: var(--kr-space-4); }
-      .group-title { margin: 0 0 var(--kr-space-2); padding-inline-start: calc(var(--depth, 0) * var(--kr-space-3)); font-family: var(--kr-font-display); font-size: 1rem; font-weight: 600; }
-      .group-toggle { display: flex; align-items: center; gap: var(--kr-space-2); width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; color: var(--kr-ink); text-align: start; cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
-      .group-toggle:hover { border-color: var(--kr-blue-600); }
-      .chev { flex: none; transition: transform 0.15s; }
-      .chev--open { transform: rotate(90deg); }
-      .group-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-      .group-count { flex: none; min-width: 1.75rem; padding: 0 0.5rem; font-size: 0.8125rem; font-weight: 600; text-align: center; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
+      .root-title { margin: 1rem 0 0; font-size: 1.0625rem; }
+      .acc { margin-block: 0.5rem; margin-inline-start: calc(var(--depth, 0) * 0.5rem); border: 1px solid #bdc1c6; border-radius: 0.5rem; }
+      .acc-head { margin: 0; font-size: 1rem; }
+      .acc-button { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.125rem 0.25rem; align-items: center; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; font: inherit; text-align: start; color: #202124; cursor: pointer; touch-action: manipulation; background: #f8f9fa; border: 0; border-radius: 0.5rem; }
+      .acc-button[aria-expanded='true'] { border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: 1px solid #bdc1c6; }
+      .acc-title { font-weight: 700; overflow-wrap: anywhere; }
+      .acc-progress { grid-column: 2; font-size: 0.875rem; color: #3c4043; }
+      .acc-body { padding: 0.5rem; }
+      @media (min-width: 40rem) {
+        .acc-button { grid-template-columns: 1.5rem auto 1fr; }
+        .acc-progress { grid-column: auto; text-align: end; }
+      }
       .grid > li { position: relative; }
       /* Insignia de estado dentro de la tarjeta, en la esquina superior derecha (el número y el nombre quedan libres). */
       .tag { position: absolute; z-index: 2; inset-block-start: 0.375rem; inset-inline-end: 0.375rem; max-width: calc(100% - 0.75rem); padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 700; line-height: 1.35; white-space: nowrap; pointer-events: none; border: 1px solid rgba(255, 255, 255, 0.85); border-radius: var(--kr-radius-full); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
@@ -421,7 +458,9 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       }
       @media (min-width: 48rem) {
         .bar { padding-inline: var(--kr-space-8); }
-        .cover-box { width: 8.5rem; }
+        .cover-box { width: 7.5rem; }
+        .head { gap: 1.25rem; }
+        .head h1 { font-size: 1.75rem; }
         .tabs { display: inline-flex; }
         .tab { flex: none; min-width: 8rem; }
         .grid { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 1rem; }
@@ -437,6 +476,8 @@ export class SharedCollectionComponent {
   private readonly mine = inject(CollectionStore);
 
   private readonly code = toSignal(inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('code') ?? '')), { initialValue: '' });
+
+  protected readonly rootId = '__root';
 
   protected readonly views: readonly { id: ViewKey; label: string }[] = [
     { id: 'all', label: 'Todos' },
@@ -468,7 +509,10 @@ export class SharedCollectionComponent {
 
   protected readonly caption = computed(() => {
     const album = this.shared()?.album;
-    return album ? `${labelOf(albumCategories, album.category)} · ${labelOf(collectionKinds, album.kind)}` : '';
+    if (!album) return '';
+    return [labelOf(albumCategories, album.category), labelOf(collectionKinds, album.kind), album.publisher, album.seasonYear]
+      .filter((part): part is string => !!part)
+      .join(' · ');
   });
 
   protected readonly counts = computed(() => {
@@ -611,7 +655,7 @@ export class SharedCollectionComponent {
   }
 
   protected collapseAll(): void {
-    this.collapsed.set(new Set(this.groups().filter((g) => g.title).map((g) => g.id)));
+    this.collapsed.set(new Set(this.groups().filter((g) => g.id !== this.rootId).map((g) => g.id)));
   }
 
   protected expandAll(): void {
