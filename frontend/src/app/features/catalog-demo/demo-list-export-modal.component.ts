@@ -17,6 +17,20 @@ interface Group {
   readonly entries: readonly Entry[];
 }
 
+interface Line {
+  readonly label: string | null;
+  readonly items: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /** Ventana de listados: Faltantes y Repetidos, con agrupaciones y copiado al portapapeles. */
 @Component({
   selector: 'app-demo-list-export-modal',
@@ -87,7 +101,21 @@ interface Group {
           </p>
         }
 
-        <pre id="export-preview" class="preview" tabindex="0" aria-label="Vista previa de la lista">{{ text() }}</pre>
+        <div id="export-preview" class="preview" role="region" tabindex="0" aria-label="Vista previa de la lista">
+          <p class="line">{{ preview().heading }}</p>
+          @if (preview().empty; as emptyText) {
+            <p class="line gap">{{ emptyText }}</p>
+          } @else {
+            @for (line of preview().lines; track $index) {
+              <p class="line" [class.gap]="$first">
+                @if (line.label !== null) {
+                  <strong>{{ line.label }}:</strong>
+                }
+                {{ line.items }}
+              </p>
+            }
+          }
+        </div>
 
         <footer class="bottom">
           <button type="button" class="copy" (click)="copy()">
@@ -283,7 +311,6 @@ interface Group {
         font: inherit;
         font-size: 0.8125rem;
         line-height: 1.5;
-        white-space: pre-wrap;
         overflow-wrap: anywhere;
         background: var(--kr-bg, #f5f7fb);
         border: 1px solid var(--kr-line, #e3e8f2);
@@ -295,6 +322,14 @@ interface Group {
           height: 13.5rem;
           font-size: 0.875rem;
         }
+      }
+
+      .preview .line {
+        margin: 0;
+      }
+
+      .preview .line.gap {
+        margin-block-start: 1em;
       }
 
       .bottom {
@@ -458,33 +493,67 @@ export class DemoListExportModalComponent {
     return [...buckets].map(([label, items]) => ({ label, entries: items }));
   }
 
-  protected readonly text = computed(() => {
+  /** Contenido estructurado de la lista: sirve para la vista previa y para los dos formatos de copiado. */
+  protected readonly preview = computed(() => {
     const isMissing = this.list() === 'missing';
     const entries = isMissing ? this.missingEntries() : this.duplicateEntries();
     const heading = `${isMissing ? 'Me faltan' : 'Repetidos'} de «${this.albumTitle()}» (${entries.length})`;
     if (entries.length === 0) {
-      return `${heading}\n\n${isMissing ? 'No te falta ningún cromo.' : 'No tienes cromos repetidos.'}`;
+      return { heading, empty: isMissing ? 'No te falta ningún cromo.' : 'No tienes cromos repetidos.', lines: [] as readonly Line[] };
     }
-    const body = this.groups(entries).map((group) => {
-      const items = group.entries.map((entry) => this.label(entry)).join(', ');
-      return group.label === null ? items : `${group.label}: ${items}`;
-    });
+    const lines: readonly Line[] = this.groups(entries).map((group) => ({
+      label: group.label,
+      items: group.entries.map((entry) => this.label(entry)).join(', ')
+    }));
+    return { heading, empty: null, lines };
+  });
+
+  /** Texto plano (WhatsApp, Telegram…): cabeceras de grupo entre asteriscos y un `\n` por línea. */
+  protected readonly text = computed(() => {
+    const { heading, empty, lines } = this.preview();
+    if (empty !== null) return `${heading}\n\n${empty}`;
+    const body = lines.map((line) => (line.label === null ? line.items : `*${line.label}:* ${line.items}`));
     return `${heading}\n\n${body.join('\n')}`;
   });
 
+  /** HTML (Word, Docs, correo, Notas…): cabeceras en `<strong>` y `<br>` entre líneas, con todo escapado. */
+  private html(): string {
+    const { heading, empty, lines } = this.preview();
+    if (empty !== null) return `${escapeHtml(heading)}<br><br>${escapeHtml(empty)}`;
+    const body = lines.map((line) =>
+      line.label === null ? escapeHtml(line.items) : `<strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.items)}`
+    );
+    return `${escapeHtml(heading)}<br><br>${body.join('<br>')}`;
+  }
+
   protected async copy(): Promise<void> {
-    const text = this.text();
+    const plain = this.text();
     this.copyFailed.set(false);
     let ok = false;
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        ok = true;
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                'text/plain': new Blob([plain], { type: 'text/plain' }),
+                'text/html': new Blob([this.html()], { type: 'text/html' })
+              })
+            ]);
+            ok = true;
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(plain);
+          ok = true;
+        }
       }
     } catch {
       ok = false;
     }
-    if (!ok) ok = this.legacyCopy(text);
+    if (!ok) ok = this.legacyCopy(plain);
     if (!ok) {
       this.copyFailed.set(true);
       return;
