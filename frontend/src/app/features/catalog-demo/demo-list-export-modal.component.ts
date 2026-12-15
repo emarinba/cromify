@@ -508,22 +508,25 @@ export class DemoListExportModalComponent {
     return { heading, empty: null, lines };
   });
 
-  /** Texto plano (WhatsApp, Telegram…): cabeceras de grupo entre asteriscos y un `\n` por línea. */
+  /** Texto plano (Bloc de notas, WhatsApp, Messenger…): sin asteriscos ni cambios de mayúsculas, un `\n` por línea. */
   protected readonly text = computed(() => {
     const { heading, empty, lines } = this.preview();
     if (empty !== null) return `${heading}\n\n${empty}`;
-    const body = lines.map((line) => (line.label === null ? line.items : `*${line.label}:* ${line.items}`));
+    const body = lines.map((line) => (line.label === null ? line.items : `${line.label}: ${line.items}`));
     return `${heading}\n\n${body.join('\n')}`;
   });
 
-  /** HTML (Word, Docs, correo, Notas…): cabeceras en `<strong>` y `<br>` entre líneas, con todo escapado. */
+  /** HTML (OneNote, Word, Docs, correo…): documento completo con un párrafo por línea y cabeceras en `<strong>`; todo escapado. */
   private html(): string {
     const { heading, empty, lines } = this.preview();
-    if (empty !== null) return `${escapeHtml(heading)}<br><br>${escapeHtml(empty)}`;
-    const body = lines.map((line) =>
-      line.label === null ? escapeHtml(line.items) : `<strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.items)}`
-    );
-    return `${escapeHtml(heading)}<br><br>${body.join('<br>')}`;
+    const p = (inner: string, gap = false): string => `<p style="margin:${gap ? '0 0 12px' : '0 0 4px'} 0;">${inner}</p>`;
+    const body =
+      empty !== null
+        ? [p(escapeHtml(empty))]
+        : lines.map((line) =>
+            p(line.label === null ? escapeHtml(line.items) : `<strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.items)}`)
+          );
+    return `<html><body>${p(escapeHtml(heading), true)}${body.join('')}</body></html>`;
   }
 
   protected async copy(): Promise<void> {
