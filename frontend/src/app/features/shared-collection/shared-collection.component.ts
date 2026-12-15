@@ -34,6 +34,27 @@ interface SectionOption {
   readonly label: string;
 }
 
+/** Tiempo máximo de espera de la carga antes de mostrar el error. */
+const LOAD_TIMEOUT_MS = 15000;
+
+class TimeoutError extends Error {}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError()), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 const normalize = (text: string): string =>
   text
     .normalize('NFD')
@@ -627,13 +648,13 @@ export class SharedCollectionComponent {
   }
 
   protected reload(): void {
-    void this.load(this.code());
+    void this.load(this.code(), true);
   }
 
   /** Identifica la carga en curso: una respuesta tardía de un código anterior no pisa a la actual. */
   private loadToken = 0;
 
-  private async load(code: string): Promise<void> {
+  private async load(code: string, force = false): Promise<void> {
     const token = ++this.loadToken;
     this.state.set('loading');
     this.shared.set(null);
@@ -642,21 +663,40 @@ export class SharedCollectionComponent {
     this.section.set('');
     this.collapsed.set(new Set());
     this.summaryOpen.set(false);
-    // El catálogo (secciones y nombres) y el estado compartido se piden a la vez. No dependen de la sesión.
-    const [, result] = await Promise.all([this.catalog.loaded, this.service.fetchShared(code)]);
-    if (token !== this.loadToken) return;
-    if (!result.ok) {
-      this.errorText.set(result.error);
-      this.state.set('error');
-    } else if (!result.value) {
-      this.state.set('unavailable');
-    } else if (this.catalog.status() === 'error') {
-      this.errorText.set('No hemos podido cargar el catálogo del álbum. Comprueba tu conexión.');
-      this.state.set('error');
-    } else {
-      this.shared.set(result.value);
-      this.state.set('ready');
+    try {
+      // El catálogo (secciones y nombres) y el estado compartido se piden a la vez, sin depender de la sesión.
+      // Si alguna petición se cuelga, el temporizador corta la espera y se muestra el error con «Reintentar».
+      const [, result] = await withTimeout(
+        Promise.all([this.catalog.ensureLoaded(force), this.service.fetchShared(code)]),
+        LOAD_TIMEOUT_MS
+      );
+      if (token !== this.loadToken) return;
+      if (!result.ok) {
+        this.fail(result.error);
+      } else if (!result.value) {
+        this.state.set('unavailable');
+      } else if (this.catalog.status() !== 'ready') {
+        this.fail('No hemos podido cargar el catálogo del álbum. Comprueba tu conexión.');
+      } else {
+        this.shared.set(result.value);
+        this.state.set('ready');
+      }
+    } catch (error) {
+      if (token !== this.loadToken) return;
+      this.fail(
+        error instanceof TimeoutError
+          ? 'La carga está tardando demasiado. Comprueba tu conexión e inténtalo de nuevo.'
+          : 'No hemos podido cargar la colección.'
+      );
+    } finally {
+      // Pase lo que pase, nunca se queda en «Cargando».
+      if (token === this.loadToken && this.state() === 'loading') this.fail('No hemos podido cargar la colección.');
     }
+  }
+
+  private fail(message: string): void {
+    this.errorText.set(message);
+    this.state.set('error');
   }
 
   protected stateOf(id: string): CardState {

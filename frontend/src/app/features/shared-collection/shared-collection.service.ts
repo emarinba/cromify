@@ -112,7 +112,13 @@ export class SharedCollectionService {
   async fetchShared(code: string): Promise<ShareOutcome<SharedCollection | null>> {
     if (!SHARE_CODE_PATTERN.test(code)) return { ok: true, value: null };
     const client = supabase;
-    if (!client) return { ok: true, value: this.fetchLocal(code) };
+    if (!client) {
+      try {
+        return { ok: true, value: this.fetchLocal(code) };
+      } catch {
+        return { ok: false, error: 'No hemos podido cargar la colección.' };
+      }
+    }
     try {
       const { data, error } = await client.rpc('get_shared_collection', { p_code: code });
       if (error) return { ok: false, error: 'No hemos podido cargar la colección.' };

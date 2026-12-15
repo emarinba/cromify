@@ -60,6 +60,15 @@ export class CatalogStore {
     if (supabase) this.loaded = this.load();
   }
 
+  /**
+   * Garantiza que el catálogo se esté cargando o ya esté cargado y devuelve la carga en curso.
+   * Con `force` (o tras un error) lanza una carga nueva, aunque la anterior siguiera en marcha.
+   */
+  ensureLoaded(force = false): Promise<void> {
+    if (supabase && (force || this.statusState() === 'error')) this.loaded = this.load();
+    return this.loaded;
+  }
+
   /** Reintenta la carga tras un error. */
   reload(): void {
     if (!supabase || this.statusState() === 'loading') return;
