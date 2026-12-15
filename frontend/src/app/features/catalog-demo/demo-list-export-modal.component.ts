@@ -495,14 +495,17 @@ export class DemoListExportModalComponent {
   }
 
   /** Alternativa para contextos sin Clipboard API (p. ej. sin HTTPS). */
-  private legacyCopy(text: string): boolean {
+  private legacyCopy(value: string): boolean {
     const area = this.document.createElement('textarea');
-    area.value = text;
+    // `pre` evita que el navegador colapse los saltos de línea en espacios al copiar.
+    area.style.whiteSpace = 'pre';
+    area.value = value;
     area.setAttribute('readonly', '');
     area.style.position = 'fixed';
     area.style.opacity = '0';
     this.document.body.appendChild(area);
     area.select();
+    area.setSelectionRange(0, value.length);
     try {
       return this.document.execCommand('copy');
     } catch {
