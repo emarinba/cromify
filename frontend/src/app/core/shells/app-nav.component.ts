@@ -41,7 +41,7 @@ interface NavItem {
       <ul>
         @for (item of items(); track item.path) {
           <li [class.space]="item.icon === 'space'">
-            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.aria-label]="item.icon === 'space' ? 'Mi espacio: ' + identity.label() : null">
+            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.aria-label]="item.icon === 'space' ? 'Mi espacio: ' + identity.label() : item.label" [attr.title]="item.label">
               <span class="icon" [class.icon--avatar]="item.icon === 'space'" aria-hidden="true">
                 @if (item.icon === 'space') {
                   <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="1.75" />
@@ -54,14 +54,14 @@ interface NavItem {
                     }
                     @case ('catalog') {
                       <circle cx="12" cy="12" r="9" />
-                      <path d="m15.5 8.5-2 5-5 2 2-5z" />
+                      <path class="inner" d="m15.5 8.5-2 5-5 2 2-5z" />
                     }
                     @case ('favorites') {
                       <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
                     }
                     @case ('admin') {
                       <path d="M12 3 4.5 6v5.5c0 4.4 3 8.1 7.5 9.5 4.5-1.4 7.5-5.1 7.5-9.5V6z" />
-                      <path d="M9 12.2h6M12 9.2v6" />
+                      <path class="inner" d="M9 12.2h6M12 9.2v6" />
                     }
                   }
                 </svg>
@@ -258,64 +258,72 @@ interface NavItem {
 
       @media (max-width: 47.99rem) and (max-height: 30rem) {
         nav {
-          height: 3.25rem;
-        }
-
-        .icon svg {
-          width: 1.25rem;
-          height: 1.25rem;
+          height: auto;
         }
       }
 
-      /* Móvil: la cápsula activa abarca icono y etiqueta. */
+      /* Móvil: pastilla compacta solo con iconos; el activo se rellena en azul marino. */
       @media (max-width: 47.99rem) {
+        nav {
+          width: fit-content;
+          height: auto;
+          padding: 0.375rem 0.5rem;
+        }
+
+        ul {
+          flex: none;
+          gap: 0.25rem;
+        }
+
         li {
-          min-width: 3.25rem;
+          flex: none;
+          min-width: 0;
         }
 
         li a {
-          position: relative;
-          height: calc(100% - 0.5rem);
-          margin-block: 0.25rem;
-          padding-inline: 0.25rem;
-          font-size: 0.6875rem;
+          width: 2.625rem;
+          height: 2.625rem;
+          min-height: 2.625rem;
+          margin: 0;
+          padding: 0;
           border-radius: 9999px;
         }
 
+        .label {
+          display: none;
+        }
+
         .icon {
-          width: 2rem;
+          width: 100%;
+          height: 100%;
+        }
+
+        .icon svg {
+          width: 1.375rem;
+          height: 1.375rem;
+          transition: fill 200ms ease, color 200ms ease;
         }
 
         li a.active {
-          color: #fff;
-          background: #1e3a8a;
-          box-shadow: 0 4px 10px -4px rgba(30, 58, 138, 0.6);
-        }
-
-        li a.active .icon {
-          color: #fff;
-          background: none;
+          color: #1e3a8a;
+          background: rgba(30, 58, 138, 0.1);
           box-shadow: none;
         }
 
-        /* Acento naranja bajo la etiqueta. */
-        li a.active::after {
-          content: '';
-          position: absolute;
-          inset-block-end: 0.25rem;
-          inset-inline: 50% auto;
-          width: 1rem;
-          height: 3px;
-          background: #f97316;
-          border-radius: 3px;
-          transform: translateX(-50%);
+        li a.active .icon {
+          color: #1e3a8a;
+          background: none;
+          box-shadow: none;
         }
       }
 
-      @media (min-width: 24rem) and (max-width: 47.99rem) {
-        li a {
-          font-size: 0.75rem;
-        }
+      /* Icono relleno al estar activo (móvil, carril y menú). */
+      li a.active .icon svg {
+        fill: #1e3a8a;
+      }
+
+      li a.active .icon svg .inner {
+        stroke: #fff;
       }
 
       /* Carril lateral */
@@ -464,17 +472,13 @@ interface NavItem {
         li a.active {
           color: #1e3a8a;
           background: rgba(30, 58, 138, 0.08);
-          box-shadow: inset 0 0 0 1px rgba(30, 58, 138, 0.28), inset 4px 0 0 #1e3a8a;
+          box-shadow: none;
         }
 
         li a.active .icon {
           color: #1e3a8a;
           background: none;
           box-shadow: none;
-        }
-
-        li a.active .icon svg {
-          filter: drop-shadow(1.5px 1.5px 0 #f97316);
         }
 
         li a {

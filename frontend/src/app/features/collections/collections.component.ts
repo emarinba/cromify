@@ -169,6 +169,7 @@ const labelOf = (list: readonly { id: string; label: string }[], id: string): st
           minmax(max(8.5rem, calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols))), 1fr)
         );
         gap: var(--kr-space-6) var(--gap);
+        align-items: stretch;
         margin: 0;
         padding: 0;
         list-style: none;

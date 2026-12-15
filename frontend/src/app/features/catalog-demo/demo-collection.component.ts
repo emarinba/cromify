@@ -345,14 +345,6 @@ interface SectionNode {
 
             @if (isEditable()) {
             <div class="fast" role="group" aria-label="Accesos rápidos a las faltas">
-              <button
-                type="button"
-                class="fast-btn"
-                [attr.aria-pressed]="filter() === 'missing'"
-                (click)="toggleOnlyMissing()"
-              >
-                Solo faltas ({{ counts().missing }})
-              </button>
               <button type="button" class="fast-btn go" [disabled]="counts().missing === 0" (click)="goToFirstMissing()">
                 Ir a primera falta
               </button>
@@ -809,8 +801,20 @@ interface SectionNode {
 
       .chips {
         flex-wrap: nowrap;
+        gap: 0.5rem;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
+        -ms-overflow-style: none;
+        padding-inline-end: 1.5rem;
+      }
+
+      /* Difuminado a la derecha en móvil: sugiere que se puede deslizar. */
+      @media (max-width: 47.99rem) {
+        .chips {
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+        }
       }
 
       .chips::-webkit-scrollbar {
@@ -818,7 +822,8 @@ interface SectionNode {
       }
 
       .chips .view {
-        flex: none;
+        flex: 0 0 auto;
+        flex-shrink: 0;
         white-space: nowrap;
       }
 
@@ -2026,11 +2031,6 @@ export class DemoCollectionComponent {
   /** Resalta un instante el cromo al que se ha saltado. */
   protected readonly highlightId = signal<string | null>(null);
   private highlightTimer: ReturnType<typeof setTimeout> | undefined;
-
-  /** «Solo faltas»: un toque filtra los cromos que faltan; otro toque vuelve a todos. */
-  protected toggleOnlyMissing(): void {
-    this.setFilter(this.filter() === 'missing' ? 'all' : 'missing');
-  }
 
   /** Salta al primer cromo que falta (en el orden del álbum): abre sus secciones, se desplaza y lo destaca. */
   protected goToFirstMissing(): void {

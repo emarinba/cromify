@@ -40,11 +40,14 @@ import { ProgressComponent } from '../progress/progress.component';
     `
       :host {
         display: block;
+        height: 100%;
       }
 
       .card {
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
         gap: var(--kr-space-2);
         color: inherit;
         text-decoration: none;
@@ -115,6 +118,7 @@ import { ProgressComponent } from '../progress/progress.component';
       .text {
         display: flex;
         flex-direction: column;
+        flex: 1;
         gap: 0.125rem;
       }
 
@@ -133,6 +137,8 @@ import { ProgressComponent } from '../progress/progress.component';
         font-size: 0.9375rem;
         font-weight: 600;
         line-height: 1.33;
+        min-height: calc(2 * 1.33em);
+        text-overflow: ellipsis;
         color: var(--kr-ink);
         overflow-wrap: anywhere;
         -webkit-box-orient: vertical;

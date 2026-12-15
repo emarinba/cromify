@@ -7,7 +7,7 @@ export const ADMIN_CSS = `
   .alert { margin: 0 0 var(--kr-space-4); padding: var(--kr-space-3) var(--kr-space-4); font-size: 0.875rem; border-radius: var(--kr-radius-md); }
   .alert--error { color: var(--kr-red-700); background: #fdecec; border: 1px solid #f3c2c2; }
   .alert--ok { color: var(--kr-green-700); background: var(--kr-green-100); border: 1px solid #b9e0c9; }
-  .badge { display: inline-flex; align-items: center; padding: 0.125rem var(--kr-space-2); font-size: 0.75rem; font-weight: 600; line-height: 1.5; border-radius: var(--kr-radius-full); white-space: nowrap; }
+  .badge { display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 600; line-height: 1.15; border-radius: var(--kr-radius-full); white-space: nowrap; }
   .badge--superadmin { color: #fff; background: var(--kr-orange-600); }
   .badge--admin { color: var(--kr-blue-700); background: var(--kr-blue-100); }
   .badge--user { color: var(--kr-muted); background: var(--kr-bg); border: 1px solid var(--kr-line); }
