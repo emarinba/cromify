@@ -85,7 +85,7 @@ interface SectionNode {
   standalone: true,
   host: {
     '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'menuOpen.set(false)'
+    '(document:keydown.escape)': 'onEscape()'
   },
   imports: [
     RouterLink,
@@ -97,7 +97,7 @@ interface SectionNode {
     ShareLinkModalComponent
   ],
   template: `
-    <section aria-labelledby="collection-heading" [class.bar-pad]="quickOpen() && isEditable()">
+    <section aria-labelledby="collection-heading">
       @if (album(); as currentAlbum) {
         <a class="back-link" routerLink="/catalogo">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
@@ -134,10 +134,10 @@ interface SectionNode {
                     </button>
                     @if (isEditable()) {
                       <button type="button" role="menuitem" (click)="openQuick('status')">
-                        {{ quickOpen() && quickKind() === 'status' ? 'Cerrar marcado rápido' : 'Marcado rápido' }}
+                        Marcado rápido
                       </button>
                       <button type="button" role="menuitem" (click)="openQuick('trade')">
-                        {{ quickOpen() && quickKind() === 'trade' ? 'Cerrar marcar cambios' : 'Marcar cambios' }}
+                        Marcar cambios
                       </button>
                       <button type="button" role="menuitem" class="danger" (click)="store.removeAlbum(currentAlbum.id); menuOpen.set(false)">
                         Quitar de mis colecciones
@@ -196,8 +196,12 @@ interface SectionNode {
         </div>
 
         @if (quickOpen() && isEditable()) {
-          <section class="quick" aria-labelledby="quick-heading">
-            <h3 id="quick-heading">{{ quickKind() === 'trade' ? 'Marcar cambios' : 'Marcado rápido' }}</h3>
+          <div class="quick-backdrop" (click)="onQuickBackdrop($event)">
+          <section class="quick" role="dialog" aria-modal="true" aria-labelledby="quick-heading">
+            <header class="quick-top">
+              <h3 id="quick-heading">{{ quickKind() === 'trade' ? 'Marcar cambios' : 'Marcado rápido' }}</h3>
+              <button type="button" class="quick-x" aria-label="Cerrar" (click)="closeQuick()"><span aria-hidden="true">✕</span></button>
+            </header>
             @if (quickKind() === 'trade') {
               <p class="note">
                 Elige el cambio, toca los cromos que te faltan y márcalos como «Cambiado». Los que ya tienes o están en otro cambio no se pueden elegir.
@@ -309,11 +313,10 @@ interface SectionNode {
                 <button type="button" class="mini danger" [disabled]="selected().size === 0" (click)="applyQuick('missing')">Me falta</button>
               }
               <button type="button" class="mini" [disabled]="selected().size === 0" (click)="clearSelection()">Limpiar</button>
-              <button type="button" class="q-close" aria-label="Cerrar y salir de la selección" (click)="closeQuick()">
-                <span aria-hidden="true">✕</span>
-              </button>
+              <button type="button" class="mini" (click)="closeQuick()">Cancelar</button>
             </div>
           </section>
+          </div>
         }
 
         @if (mode() === 'album' && pages().length > 0) {
@@ -527,7 +530,7 @@ interface SectionNode {
       }
 
       @if (showTop()) {
-        <button type="button" class="to-top" [class.lifted]="quickOpen() && isEditable()" aria-label="Subir arriba" (click)="scrollTop()">
+        <button type="button" class="to-top" aria-label="Subir arriba" (click)="scrollTop()">
           <span aria-hidden="true">↑</span>
         </button>
       }
@@ -1260,15 +1263,55 @@ interface SectionNode {
         color: #0b3d22;
       }
 
-      .quick {
-        margin-block-start: 1rem;
+      .quick-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         padding: 0.75rem;
-        border: 1px solid #5f6368;
-        border-radius: 0.5rem;
+        background: rgba(15, 27, 51, 0.55);
+      }
+
+      .quick {
+        box-sizing: border-box;
+        width: min(38rem, 100%);
+        max-height: 90vh;
+        padding: 0 1rem 0.75rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: #fff;
+        border-radius: 1rem;
+        box-shadow: 0 16px 40px -8px rgba(15, 27, 51, 0.45);
+      }
+
+      .quick-top {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding-block: 0.875rem 0.5rem;
+        background: #fff;
       }
 
       .quick h3 {
         margin: 0;
+      }
+
+      .quick-x {
+        flex: none;
+        width: 2.75rem;
+        height: 2.75rem;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background: none;
+        border: 1px solid #5f6368;
+        border-radius: 50%;
       }
 
       .q-group {
@@ -1472,53 +1515,22 @@ interface SectionNode {
         font-size: 0.8125rem;
       }
 
-      /* Barra flotante: siempre visible sobre el dock; todos los botones en una sola línea y ✕ fijo al final. */
-      .bar-pad {
-        padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
-      }
-
-      .to-top.lifted {
-        bottom: calc(64px + env(safe-area-inset-bottom) + 16px + 3.75rem);
-      }
-
+      /* Barra de acciones: pegada al fondo del popup; todos los botones en una sola línea. */
       .q-bar {
-        position: fixed;
-        inset-inline: 0.5rem;
-        bottom: calc(14px + 3.75rem + 0.5rem + env(safe-area-inset-bottom));
-        z-index: 35;
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
         display: flex;
         flex-wrap: nowrap;
         gap: 0.375rem;
         align-items: center;
         box-sizing: border-box;
-        max-width: 36rem;
-        margin-inline: auto;
+        margin-block-start: 0.75rem;
         padding: 0.375rem;
         background: #fff;
         border: 1px solid #9fb1d6;
         border-radius: 0.875rem;
         box-shadow: 0 8px 24px -6px rgba(15, 27, 51, 0.35);
-      }
-
-      @media (min-width: 48rem) {
-        .q-bar {
-          bottom: 1rem;
-          inset-inline-start: calc(6rem + 0.5rem);
-        }
-
-        .bar-pad {
-          padding-block-end: 6rem;
-        }
-
-        .to-top.lifted {
-          bottom: 5rem;
-        }
-      }
-
-      @media (min-width: 75rem) {
-        .q-bar {
-          inset-inline-start: calc(16rem + 0.5rem);
-        }
       }
 
       .q-count {
@@ -1567,26 +1579,6 @@ interface SectionNode {
       .blabel {
         overflow: hidden;
         text-overflow: ellipsis;
-      }
-
-      .q-close {
-        flex: none;
-        width: 2.5rem;
-        height: 2.5rem;
-        padding: 0;
-        font: inherit;
-        font-size: 1.125rem;
-        font-weight: 700;
-        color: #202124;
-        cursor: pointer;
-        touch-action: manipulation;
-        background: #f1f3f4;
-        border: 1px solid #5f6368;
-        border-radius: 50%;
-      }
-
-      .q-close:hover {
-        background: #e3e5e8;
       }
 
       @media (max-width: 29.99rem) {
@@ -2176,6 +2168,15 @@ export class CollectionComponent {
     this.anchorId = null;
     this.quickMessage.set(null);
     this.quickOpen.set(true);
+  }
+
+  protected onEscape(): void {
+    this.menuOpen.set(false);
+    if (this.quickOpen()) this.closeQuick();
+  }
+
+  protected onQuickBackdrop(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeQuick();
   }
 
   protected closeQuick(): void {

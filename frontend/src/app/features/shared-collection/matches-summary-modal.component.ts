@@ -11,7 +11,6 @@ export interface MatchGroup {
   readonly items: readonly MatchItem[];
 }
 
-const label = (item: MatchItem): string => (item.name && item.name !== item.code ? `${item.code} ${item.name}` : item.code);
 const count = (groups: readonly MatchGroup[]): number => groups.reduce((sum, g) => sum + g.items.length, 0);
 
 /** Resumen completo del cruce entre la colección compartida y la del visitante, agrupado por sección. */
@@ -112,13 +111,13 @@ export class MatchesSummaryModalComponent {
   }
 
   protected async copy(): Promise<void> {
-    const block = (heading: string, total: number, groups: readonly MatchGroup[]): string[] =>
-      total === 0 ? [] : [`${heading} (${total}):`, ...groups.map((g) => `${g.title}: ${g.items.map(label).join(', ')}`)];
-    const text = [
-      `Coincidencias · ${this.albumTitle()}`,
-      ...block('Tiene repes que me faltan', this.wantCount(), this.want()),
-      ...block('Le faltan y tengo repes', this.giveCount(), this.give())
-    ].join('\n');
+    const block = (heading: string, total: number, groups: readonly MatchGroup[]): string =>
+      `${heading} (${total})\n\n${groups.map((g) => `${g.title}: ${g.items.map((item) => item.code).join(', ')}`).join('\n')}`;
+    const blocks = [
+      this.wantCount() > 0 ? block('Te interesan', this.wantCount(), this.want()) : null,
+      this.giveCount() > 0 ? block('Le interesan', this.giveCount(), this.give()) : null
+    ].filter((b): b is string => b !== null);
+    const text = [`Coincidencias de «${this.albumTitle()}»`, blocks.length > 0 ? blocks.join('\n\n') : 'Sin coincidencias.'].join('\n\n');
     const ok = await copyText(text);
     this.copyFailed.set(!ok);
     this.copied.set(ok);
