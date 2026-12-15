@@ -630,7 +630,11 @@ export class SharedCollectionComponent {
     void this.load(this.code());
   }
 
+  /** Identifica la carga en curso: una respuesta tardía de un código anterior no pisa a la actual. */
+  private loadToken = 0;
+
   private async load(code: string): Promise<void> {
+    const token = ++this.loadToken;
     this.state.set('loading');
     this.shared.set(null);
     this.view.set('all');
@@ -638,13 +642,17 @@ export class SharedCollectionComponent {
     this.section.set('');
     this.collapsed.set(new Set());
     this.summaryOpen.set(false);
-    await this.catalog.loaded;
-    const result = await this.service.fetchShared(code);
+    // El catálogo (secciones y nombres) y el estado compartido se piden a la vez. No dependen de la sesión.
+    const [, result] = await Promise.all([this.catalog.loaded, this.service.fetchShared(code)]);
+    if (token !== this.loadToken) return;
     if (!result.ok) {
       this.errorText.set(result.error);
       this.state.set('error');
     } else if (!result.value) {
       this.state.set('unavailable');
+    } else if (this.catalog.status() === 'error') {
+      this.errorText.set('No hemos podido cargar el catálogo del álbum. Comprueba tu conexión.');
+      this.state.set('error');
     } else {
       this.shared.set(result.value);
       this.state.set('ready');
