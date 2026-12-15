@@ -1,6 +1,6 @@
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
+import { albumCategories, collectionKinds } from '../catalog/albums';
 import { AdminAlbumAiComponent } from './admin-album-ai.component';
 import { AdminAlbumCreateHtmlComponent } from './admin-album-create-html.component';
 import { AdminAlbumCreateImportComponent } from './admin-album-create-import.component';
@@ -269,8 +269,8 @@ export class AdminAlbumEditorComponent implements OnInit {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly deleteDialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
 
-  protected readonly categories = demoCategories;
-  protected readonly kinds = demoCollectionKinds;
+  protected readonly categories = albumCategories;
+  protected readonly kinds = collectionKinds;
   protected readonly tabs: readonly { id: Tab; label: string }[] = [
     { id: 'data', label: 'Datos y portada' },
     { id: 'structure', label: 'Secciones y cromos' },
@@ -306,8 +306,8 @@ export class AdminAlbumEditorComponent implements OnInit {
   protected readonly seasonYear = signal('');
   protected readonly coverUrl = signal('');
   protected readonly description = signal('');
-  protected readonly category = signal(demoCategories[0]?.id ?? 'otras');
-  protected readonly kind = signal(demoCollectionKinds[0]?.id ?? 'cromos');
+  protected readonly category = signal(albumCategories[0]?.id ?? 'otras');
+  protected readonly kind = signal(collectionKinds[0]?.id ?? 'cromos');
 
   async ngOnInit(): Promise<void> {
     const id = this.albumId;

@@ -5,7 +5,7 @@ import { USERNAME_PATTERN, UserProfileService } from '../../core/auth/user-profi
 import { AVATAR_PRESETS, PRESET_PREFIX } from '../../shared/ui/avatar/avatar-presets';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
-import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
+import { CollectionStore } from '../catalog/collection-store';
 
 type Tab = 'identity' | 'preferences' | 'account';
 type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unknown';
@@ -195,7 +195,7 @@ export class ProfileComponent implements OnDestroy {
   protected readonly identity = inject(UserProfileService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
-  private readonly store = inject(DemoCollectionStore);
+  private readonly store = inject(CollectionStore);
 
   protected readonly presets = AVATAR_PRESETS;
   protected readonly prefix = PRESET_PREFIX;

@@ -9,7 +9,7 @@ import { supabase } from '../../core/supabase/supabase.client';
  * Es independiente de Mi espacio (álbumes incorporados), de las cantidades y de las preferencias de privacidad.
  */
 @Injectable({ providedIn: 'root' })
-export class DemoFavoritesStore {
+export class FavoritesStore {
   private readonly auth = inject(AuthSessionService);
   private readonly state = signal<ReadonlySet<string>>(new Set());
   readonly favoriteAlbumIds = this.state.asReadonly();

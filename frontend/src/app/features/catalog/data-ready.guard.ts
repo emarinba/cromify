@@ -2,8 +2,8 @@ import { inject } from '@angular/core';
 import { CanActivateFn } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { CatalogStore } from './catalog-store';
-import { DemoCollectionStore } from './demo-collection-store';
-import { DemoFavoritesStore } from './demo-favorites-store';
+import { CollectionStore } from './collection-store';
+import { FavoritesStore } from './favorites-store';
 
 /**
  * Las pantallas de un álbum esperan a conocer la sesión, el catálogo y los datos personales antes de abrirse:
@@ -14,8 +14,8 @@ export const albumDataReadyGuard: CanActivateFn = async () => {
   // `inject()` solo funciona de forma síncrona: tras un `await` ya no hay contexto de inyección (NG0203).
   const auth = inject(AuthSessionService);
   const catalog = inject(CatalogStore);
-  const collection = inject(DemoCollectionStore);
-  const favorites = inject(DemoFavoritesStore);
+  const collection = inject(CollectionStore);
+  const favorites = inject(FavoritesStore);
   await auth.ready;
   // Los stores se leen después de la sesión: `loaded` se reasigna al cambiar de usuario.
   await Promise.all([catalog.loaded, collection.loaded, favorites.loaded]);

@@ -5,7 +5,7 @@
  * - La identidad (`id`) y el orden (`sortOrder`) son independientes del código visible.
  * - El código visible es opcional y solo se muestra al usuario.
  */
-export interface DemoSection {
+export interface Section {
   readonly id: string;
   readonly parentId: string | null;
   readonly sortOrder: number;
@@ -13,7 +13,7 @@ export interface DemoSection {
   readonly title: string;
 }
 
-export interface DemoSticker {
+export interface Sticker {
   readonly id: string;
   readonly parentId: string | null;
   readonly sortOrder: number;
@@ -25,9 +25,9 @@ export interface DemoSticker {
   readonly attributes?: Readonly<Record<string, string>>;
 }
 
-export interface DemoAlbumContent {
-  readonly sections: readonly DemoSection[];
-  readonly stickers: readonly DemoSticker[];
+export interface AlbumContent {
+  readonly sections: readonly Section[];
+  readonly stickers: readonly Sticker[];
 }
 
 type NodeSpec =
@@ -60,12 +60,12 @@ const sec = (key: string, code: string | null, title: string, ...children: NodeS
   children
 });
 
-/** Id sintético de un cromo a partir de su clave local; lo usan también las páginas de demostración. */
-export function demoStickerId(albumId: string, key: string): string {
+/** Id sintético de un cromo a partir de su clave local; lo usan también las páginas de ejemplo. */
+export function syntheticStickerId(albumId: string, key: string): string {
   return `${albumId}:st:${key}`;
 }
 
-const demoSectionId = (albumId: string, key: string): string => `${albumId}:sec:${key}`;
+const syntheticSectionId = (albumId: string, key: string): string => `${albumId}:sec:${key}`;
 
 const SPECS: Readonly<Record<string, readonly NodeSpec[]>> = {
   // Álbum plano: solo cromos en la raíz.
@@ -150,16 +150,16 @@ const SPECS: Readonly<Record<string, readonly NodeSpec[]>> = {
 };
 
 /** Contenido sintético de un álbum, generado de forma determinista. */
-export function getDemoAlbumContent(albumId: string): DemoAlbumContent {
-  const sections: DemoSection[] = [];
-  const stickers: DemoSticker[] = [];
+export function getAlbumContent(albumId: string): AlbumContent {
+  const sections: Section[] = [];
+  const stickers: Sticker[] = [];
 
   const walk = (nodes: readonly NodeSpec[], parentId: string | null): void => {
     nodes.forEach((node, index) => {
       const sortOrder = (index + 1) * 10;
       if (node.kind === 'sticker') {
         stickers.push({
-          id: demoStickerId(albumId, node.key),
+          id: syntheticStickerId(albumId, node.key),
           parentId,
           sortOrder,
           visibleCode: node.code,
@@ -167,7 +167,7 @@ export function getDemoAlbumContent(albumId: string): DemoAlbumContent {
           ...(node.attributes ? { attributes: node.attributes } : {})
         });
       } else {
-        const id = demoSectionId(albumId, node.key);
+        const id = syntheticSectionId(albumId, node.key);
         sections.push({ id, parentId, sortOrder, code: node.code, title: node.title });
         walk(node.children, id);
       }
@@ -178,17 +178,17 @@ export function getDemoAlbumContent(albumId: string): DemoAlbumContent {
   return { sections, stickers };
 }
 
-export function childSections(content: DemoAlbumContent, parentId: string | null): readonly DemoSection[] {
+export function childSections(content: AlbumContent, parentId: string | null): readonly Section[] {
   return content.sections.filter((s) => s.parentId === parentId).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-export function childStickers(content: DemoAlbumContent, parentId: string | null): readonly DemoSticker[] {
+export function childStickers(content: AlbumContent, parentId: string | null): readonly Sticker[] {
   return content.stickers.filter((s) => s.parentId === parentId).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 /** Ancestros de una sección, de la raíz a la propia sección. Vacío si no existe. */
-export function sectionPath(content: DemoAlbumContent, sectionId: string | null): readonly DemoSection[] {
-  const path: DemoSection[] = [];
+export function sectionPath(content: AlbumContent, sectionId: string | null): readonly Section[] {
+  const path: Section[] = [];
   let current = sectionId;
   while (current !== null) {
     const section = content.sections.find((s) => s.id === current);
@@ -200,7 +200,7 @@ export function sectionPath(content: DemoAlbumContent, sectionId: string | null)
 }
 
 /** Ids de cromos en la sección indicada y en todas sus descendientes. */
-export function stickerIdsInSubtree(content: DemoAlbumContent, sectionId: string): readonly string[] {
+export function stickerIdsInSubtree(content: AlbumContent, sectionId: string): readonly string[] {
   const ids: string[] = [];
   const visit = (id: string): void => {
     for (const sticker of content.stickers) if (sticker.parentId === id) ids.push(sticker.id);

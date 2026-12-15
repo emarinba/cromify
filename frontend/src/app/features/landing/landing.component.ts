@@ -1,7 +1,7 @@
 import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DemoSticker } from '../catalog-demo/demo-stickers';
-import { DemoStickerFaceComponent } from '../catalog-demo/demo-sticker-face.component';
+import { Sticker } from '../catalog/stickers';
+import { StickerFaceComponent } from '../catalog/sticker-face.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 type SampleState = 'missing' | 'owned' | 'obtained';
@@ -12,7 +12,7 @@ interface SampleEntry {
 }
 
 interface Sample {
-  readonly sticker: DemoSticker;
+  readonly sticker: Sticker;
   readonly section: string;
 }
 
@@ -27,7 +27,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [BrandLogoComponent, RouterLink, DemoStickerFaceComponent],
+  imports: [BrandLogoComponent, RouterLink, StickerFaceComponent],
   template: `
     <header class="top">
       <div class="top-inner">
@@ -78,7 +78,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
           <ul class="cards">
             @for (item of samples; track item.sticker.id) {
               <li>
-                <app-demo-sticker-face
+                <app-sticker-face
                   [sticker]="item.sticker"
                   [state]="stateOf(item.sticker.id)"
                   [interactive]="true"

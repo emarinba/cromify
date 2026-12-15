@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
+import { albumCategories, collectionKinds } from '../catalog/albums';
 import { AdminDataService, AlbumDraft } from './admin-data.service';
 import { ADMIN_CSS } from './admin-styles';
 import { ParsedImport, parseImport } from './album-io';
@@ -157,8 +157,8 @@ export class AdminAlbumCreateImportComponent {
   private readonly data = inject(AdminDataService);
   private readonly router = inject(Router);
 
-  protected readonly categories = demoCategories;
-  protected readonly kinds = demoCollectionKinds;
+  protected readonly categories = albumCategories;
+  protected readonly kinds = collectionKinds;
   protected readonly previewRows = PREVIEW_ROWS;
 
   protected readonly text = signal('');
@@ -171,8 +171,8 @@ export class AdminAlbumCreateImportComponent {
   protected readonly seasonYear = signal('');
   protected readonly coverUrl = signal('');
   protected readonly description = signal('');
-  protected readonly category = signal(demoCategories[0]?.id ?? 'otras');
-  protected readonly kind = signal(demoCollectionKinds[0]?.id ?? 'cromos');
+  protected readonly category = signal(albumCategories[0]?.id ?? 'otras');
+  protected readonly kind = signal(collectionKinds[0]?.id ?? 'cromos');
 
   protected readonly hasTitle = computed(() => this.title().trim() !== '');
   protected readonly canCreate = computed(() => {

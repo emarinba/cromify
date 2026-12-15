@@ -1,7 +1,7 @@
-import { DemoSticker, demoStickerId } from './demo-stickers';
+import { Sticker, syntheticStickerId } from './stickers';
 
 /**
- * Distribución de páginas SOLO de demostración.
+ * Distribución de páginas SOLO de ejemplo (modo sin Supabase).
  * Cada página define su propia rejilla (columnas y filas) y la posición de cada espacio,
  * por lo que otros álbumes podrán tener composiciones distintas. No forma parte del modelo definitivo.
  */
@@ -21,7 +21,7 @@ interface PageLayout {
 }
 
 export interface AlbumSlot {
-  readonly sticker: DemoSticker | null;
+  readonly sticker: Sticker | null;
   readonly col: number;
   readonly row: number;
   readonly cols: number;
@@ -45,7 +45,7 @@ const slot = (ref: string | number | null, col: number, row: number, cols: numbe
 });
 
 /** La distribución física es independiente de la estructura lógica: solo algunos álbumes la tienen. */
-const DEMO_LAYOUTS: Readonly<Record<string, readonly PageLayout[]>> = {
+const PAGE_LAYOUTS: Readonly<Record<string, readonly PageLayout[]>> = {
   'demo-album-a': [
   {
     cols: 6,
@@ -159,15 +159,15 @@ const DEMO_LAYOUTS: Readonly<Record<string, readonly PageLayout[]>> = {
   ]
 };
 
-/** Páginas de demostración sobre los cromos sintéticos; vacío si el álbum no tiene distribución. */
-export function getDemoAlbumPages(albumId: string, stickers: readonly DemoSticker[]): readonly AlbumPage[] {
+/** Páginas de ejemplo sobre los cromos sintéticos; vacío si el álbum no tiene distribución. */
+export function getAlbumPages(albumId: string, stickers: readonly Sticker[]): readonly AlbumPage[] {
   const byId = new Map(stickers.map((sticker) => [sticker.id, sticker]));
-  return (DEMO_LAYOUTS[albumId] ?? []).map((layout, index) => ({
+  return (PAGE_LAYOUTS[albumId] ?? []).map((layout, index) => ({
     number: index + 1,
     cols: layout.cols,
     rows: layout.rows,
     slots: layout.slots
-      .map((item) => ({ ...item, sticker: item.key === null ? null : (byId.get(demoStickerId(albumId, item.key)) ?? null) }))
+      .map((item) => ({ ...item, sticker: item.key === null ? null : (byId.get(syntheticStickerId(albumId, item.key)) ?? null) }))
       .map(({ sticker, col, row, cols, rows }) => ({ sticker, col, row, cols, rows }))
   }));
 }

@@ -1,8 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import { fetchAll } from '../../core/supabase/fetch-all';
 import { supabase } from '../../core/supabase/supabase.client';
-import { DemoAlbum, demoAlbums } from './demo-albums';
-import { DemoAlbumContent, DemoSection, DemoSticker, getDemoAlbumContent } from './demo-stickers';
+import { Album, offlineAlbums } from './albums';
+import { AlbumContent, Section, Sticker, getAlbumContent } from './stickers';
 
 export type CatalogStatus = 'loading' | 'ready' | 'error';
 
@@ -35,22 +35,22 @@ interface StickerRow {
   readonly sort_order: number;
 }
 
-const EMPTY_CONTENT: DemoAlbumContent = { sections: [], stickers: [] };
+const EMPTY_CONTENT: AlbumContent = { sections: [], stickers: [] };
 
 /**
  * Catálogo público. Con Supabase lee los álbumes publicados, sus secciones y sus cromos; sin Supabase
- * (`supabase === null`) sirve los álbumes de demostración. Las pantallas consumen el mismo modelo en ambos casos.
+ * (`supabase === null`) sirve los álbumes de ejemplo. Las pantallas consumen el mismo modelo en ambos casos.
  */
 @Injectable({ providedIn: 'root' })
 export class CatalogStore {
-  private readonly albumState = signal<readonly DemoAlbum[]>(supabase ? [] : demoAlbums);
-  private readonly contentState = signal<ReadonlyMap<string, DemoAlbumContent>>(new Map());
+  private readonly albumState = signal<readonly Album[]>(supabase ? [] : offlineAlbums);
+  private readonly contentState = signal<ReadonlyMap<string, AlbumContent>>(new Map());
   private readonly statusState = signal<CatalogStatus>(supabase ? 'loading' : 'ready');
   private stickerAlbum: ReadonlyMap<string, string> = new Map();
 
   readonly albums = this.albumState.asReadonly();
-  /** `live` = datos de Supabase; `demo` = Supabase sin configurar (álbumes de demostración). */
-  readonly source: 'live' | 'demo' = supabase ? 'live' : 'demo';
+  /** `live` = datos de Supabase; `offline` = Supabase sin configurar (álbumes de ejemplo). */
+  readonly source: 'live' | 'offline' = supabase ? 'live' : 'offline';
   readonly status = this.statusState.asReadonly();
 
   /** Se resuelve (nunca rechaza) cuando termina la carga en curso. */
@@ -66,13 +66,13 @@ export class CatalogStore {
     this.loaded = this.load();
   }
 
-  albumById(id: string | null | undefined): DemoAlbum | undefined {
+  albumById(id: string | null | undefined): Album | undefined {
     return id ? this.albumState().find((album) => album.id === id) : undefined;
   }
 
   /** Contenido de un álbum. Es reactivo: leerlo dentro de un `computed` lo actualiza al llegar los datos. */
-  contentFor(albumId: string): DemoAlbumContent {
-    if (!supabase) return getDemoAlbumContent(albumId);
+  contentFor(albumId: string): AlbumContent {
+    if (!supabase) return getAlbumContent(albumId);
     return this.contentState().get(albumId) ?? EMPTY_CONTENT;
   }
 
@@ -118,7 +118,7 @@ export class CatalogStore {
         )
       ]);
 
-      const albums = (albumRows as AlbumRow[]).map<DemoAlbum>((row) => ({
+      const albums = (albumRows as AlbumRow[]).map<Album>((row) => ({
         id: row.id,
         title: row.title,
         category: row.category,
@@ -130,7 +130,7 @@ export class CatalogStore {
       }));
       const published = new Set(albums.map((album) => album.id));
 
-      const sections = new Map<string, DemoSection[]>();
+      const sections = new Map<string, Section[]>();
       for (const row of sectionRows as SectionRow[]) {
         if (!published.has(row.album_id)) continue;
         const list = sections.get(row.album_id) ?? [];
@@ -138,7 +138,7 @@ export class CatalogStore {
         sections.set(row.album_id, list);
       }
 
-      const stickers = new Map<string, DemoSticker[]>();
+      const stickers = new Map<string, Sticker[]>();
       const owners = new Map<string, string>();
       for (const row of stickerRows as StickerRow[]) {
         if (!published.has(row.album_id)) continue;
@@ -155,7 +155,7 @@ export class CatalogStore {
         owners.set(row.id, row.album_id);
       }
 
-      const contents = new Map<string, DemoAlbumContent>();
+      const contents = new Map<string, AlbumContent>();
       for (const album of albums) {
         contents.set(album.id, { sections: sections.get(album.id) ?? [], stickers: stickers.get(album.id) ?? [] });
       }

@@ -1,8 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CatalogStore } from '../catalog-demo/catalog-store';
-import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
-import { DemoFavoritesStore } from '../catalog-demo/demo-favorites-store';
+import { CatalogStore } from '../catalog/catalog-store';
+import { albumCategories, collectionKinds } from '../catalog/albums';
+import { FavoritesStore } from '../catalog/favorites-store';
 import { AlbumCardComponent } from '../../shared/ui/album-card/album-card.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
@@ -100,7 +100,7 @@ const labelOf = (list: readonly { id: string; label: string }[], id: string): st
   ]
 })
 export class FavoritesComponent {
-  private readonly favorites = inject(DemoFavoritesStore);
+  private readonly favorites = inject(FavoritesStore);
   private readonly catalog = inject(CatalogStore);
 
   protected readonly placeholders = [1, 2, 3, 4];
@@ -115,7 +115,7 @@ export class FavoritesComponent {
         id: album.id,
         title: album.title,
         coverUrl: album.coverUrl,
-        caption: [labelOf(demoCategories, album.category), labelOf(demoCollectionKinds, album.kind)].filter(Boolean).join(' · ')
+        caption: [labelOf(albumCategories, album.category), labelOf(collectionKinds, album.kind)].filter(Boolean).join(' · ')
       }));
   });
 }

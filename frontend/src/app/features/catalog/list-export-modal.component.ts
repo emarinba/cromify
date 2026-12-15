@@ -1,12 +1,12 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
-import { DemoAlbumContent, DemoSticker, sectionPath } from './demo-stickers';
+import { AlbumContent, Sticker, sectionPath } from './stickers';
 
 export type ExportList = 'missing' | 'duplicates';
 type Grouping = 'none' | 'section' | 'range';
 
 interface Entry {
-  readonly sticker: DemoSticker;
+  readonly sticker: Sticker;
   /** Posición (1-based) en el orden del álbum. */
   readonly position: number;
   readonly extra: number;
@@ -33,7 +33,7 @@ function escapeHtml(value: string): string {
 
 /** Ventana de listados: Faltantes y Repetidos, con agrupaciones y copiado al portapapeles. */
 @Component({
-  selector: 'app-demo-list-export-modal',
+  selector: 'app-list-export-modal',
   standalone: true,
   host: {
     '(document:keydown.escape)': 'close()'
@@ -369,9 +369,9 @@ function escapeHtml(value: string): string {
     `
   ]
 })
-export class DemoListExportModalComponent {
+export class ListExportModalComponent {
   readonly albumTitle = input.required<string>();
-  readonly content = input.required<DemoAlbumContent>();
+  readonly content = input.required<AlbumContent>();
   readonly ownedIds = input.required<ReadonlySet<string>>();
   readonly obtainedIds = input.required<ReadonlySet<string>>();
   readonly extras = input.required<ReadonlyMap<string, number>>();

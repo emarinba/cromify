@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { demoCategories } from '../catalog-demo/demo-albums';
+import { albumCategories } from '../catalog/albums';
 import { AdminAlbum, AdminDataService } from './admin-data.service';
 import { ADMIN_CSS } from './admin-styles';
 
@@ -190,7 +190,7 @@ export class AdminAlbumsComponent implements OnInit {
   protected readonly categoryOptions = computed(() => {
     const ids = [...new Set(this.albums().map((a) => a.category).filter((c) => !!c))];
     return ids
-      .map((id) => ({ id, label: demoCategories.find((c) => c.id === id)?.label ?? id }))
+      .map((id) => ({ id, label: albumCategories.find((c) => c.id === id)?.label ?? id }))
       .sort((a, b) => a.label.localeCompare(b.label, 'es'));
   });
 

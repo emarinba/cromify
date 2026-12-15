@@ -1,15 +1,15 @@
 import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { CatalogStore } from './catalog-store';
-import { DemoCollectionStore, DemoTrade, TRADE_COLORS } from './demo-collection-store';
-import { DemoSticker } from './demo-stickers';
+import { CollectionStore, Trade, TRADE_COLORS } from './collection-store';
+import { Sticker } from './stickers';
 
 interface ItemView {
   readonly id: string;
-  readonly sticker: DemoSticker | undefined;
+  readonly sticker: Sticker | undefined;
 }
 
 interface TradeView {
-  readonly trade: DemoTrade;
+  readonly trade: Trade;
   readonly pending: readonly ItemView[];
   readonly received: readonly ItemView[];
   readonly total: number;
@@ -28,7 +28,7 @@ interface AlbumGroup {
  * Aquí se consulta y se confirma la recepción de los cromos «Conseguidos»; marcarlos se hace desde la colección.
  */
 @Component({
-  selector: 'app-demo-trades',
+  selector: 'app-trades',
   standalone: true,
   template: `
     <button type="button" class="open" (click)="show()">
@@ -431,15 +431,15 @@ interface AlbumGroup {
     `
   ]
 })
-export class DemoTradesComponent {
-  protected readonly store = inject(DemoCollectionStore);
+export class TradesComponent {
+  protected readonly store = inject(CollectionStore);
   private readonly catalog = inject(CatalogStore);
   /** Si se indica, solo se muestran los intercambios de ese álbum. */
   readonly albumId = input<string | null>(null);
   readonly label = input('Cambios en marcha');
 
   private static counter = 0;
-  protected readonly headingId = `trades-heading-${DemoTradesComponent.counter++}`;
+  protected readonly headingId = `trades-heading-${TradesComponent.counter++}`;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly opener = signal<HTMLElement | null>(null);
   protected readonly message = signal<string | null>(null);
@@ -498,7 +498,7 @@ export class DemoTradesComponent {
     this.store.receiveItem(tradeId, itemId);
   }
 
-  protected receiveAll(trade: DemoTrade): void {
+  protected receiveAll(trade: Trade): void {
     const result = this.store.receiveAll(trade.id);
     this.message.set(`${trade.name}: ${result.completed} ${result.completed === 1 ? 'cromo recibido' : 'cromos recibidos'}.`);
   }
@@ -508,7 +508,7 @@ export class DemoTradesComponent {
   protected readonly editName = signal('');
   protected readonly editColor = signal('');
 
-  protected startEdit(trade: DemoTrade): void {
+  protected startEdit(trade: Trade): void {
     if (this.editingId() === trade.id) {
       this.editingId.set(null);
       return;
@@ -518,7 +518,7 @@ export class DemoTradesComponent {
     this.editingId.set(trade.id);
   }
 
-  protected saveEdit(trade: DemoTrade): void {
+  protected saveEdit(trade: Trade): void {
     const done = this.store.updateTrade(trade.id, { name: this.editName(), color: this.editColor() });
     this.message.set(
       done || (this.editName().trim() === trade.name && this.editColor() === trade.color)
@@ -528,7 +528,7 @@ export class DemoTradesComponent {
     if (done || !this.message()) this.editingId.set(null);
   }
 
-  protected cancel(trade: DemoTrade): void {
+  protected cancel(trade: Trade): void {
     const released = this.store.releaseTrade(trade.id);
     this.message.set(
       released > 0

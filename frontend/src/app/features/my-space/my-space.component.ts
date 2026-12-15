@@ -1,8 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
-import { DemoTradesComponent } from '../catalog-demo/demo-trades.component';
-import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
+import { TradesComponent } from '../catalog/trades.component';
+import { CollectionStore } from '../catalog/collection-store';
 import { UserProfileService } from '../../core/auth/user-profile.service';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
@@ -11,7 +11,7 @@ import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 @Component({
   selector: 'app-my-space',
   standalone: true,
-  imports: [RouterLink, DemoTradesComponent, AvatarComponent, BrandLogoComponent],
+  imports: [RouterLink, TradesComponent, AvatarComponent, BrandLogoComponent],
   template: `
     <section aria-labelledby="my-space-heading">
       <header class="kr-page-header">
@@ -35,7 +35,7 @@ import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 
       <div class="block">
         <h2>Cambios</h2>
-        <app-demo-trades label="Cambios en marcha" />
+        <app-trades label="Cambios en marcha" />
       </div>
 
       <p class="more"><a class="kr-link" routerLink="/colecciones">Ir a Mis colecciones</a></p>
@@ -136,7 +136,7 @@ export class MySpaceComponent {
   protected readonly profile = inject(UserProfileService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
-  private readonly store = inject(DemoCollectionStore);
+  private readonly store = inject(CollectionStore);
 
   protected readonly albumsActive = computed(() => this.store.addedAlbumIds().size);
   protected readonly owned = computed(() => this.store.ownedIds().size);

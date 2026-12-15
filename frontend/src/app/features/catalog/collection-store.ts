@@ -3,7 +3,7 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { fetchAll } from '../../core/supabase/fetch-all';
 import { supabase } from '../../core/supabase/supabase.client';
 import { CatalogStore } from './catalog-store';
-import { demoStickerId } from './demo-stickers';
+import { syntheticStickerId } from './stickers';
 
 /**
  * La posesión del ejemplar del álbum y los repetidos son dos datos independientes:
@@ -18,13 +18,13 @@ import { demoStickerId } from './demo-stickers';
  */
 export type TradeItemStatus = 'pending' | 'received';
 
-export interface DemoTradeItem {
+export interface TradeItem {
   readonly id: string;
   readonly stickerId: string;
   readonly status: TradeItemStatus;
 }
 
-export interface DemoTrade {
+export interface Trade {
   readonly id: string;
   readonly albumId: string;
   /** Normalmente el nombre (sintético) de la persona con quien se hace el cambio. */
@@ -33,7 +33,7 @@ export interface DemoTrade {
   readonly color: string;
   /** Marca de tiempo (ms) de creación del cambio. */
   readonly createdAt: number;
-  readonly items: readonly DemoTradeItem[];
+  readonly items: readonly TradeItem[];
 }
 
 /** Operación a la que pertenece un cromo conseguido pendiente de recibir. */
@@ -87,8 +87,8 @@ function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${random}`;
 }
 
-function seedTrades(): readonly DemoTrade[] {
-  const trade = (id: string, albumId: string, name: string, color: string, keys: readonly string[]): DemoTrade => ({
+function seedTrades(): readonly Trade[] {
+  const trade = (id: string, albumId: string, name: string, color: string, keys: readonly string[]): Trade => ({
     id,
     albumId,
     name,
@@ -96,7 +96,7 @@ function seedTrades(): readonly DemoTrade[] {
     createdAt: Date.now(),
     items: keys.map((key, index) => ({
       id: `${id}-item-${index + 1}`,
-      stickerId: demoStickerId(albumId, key),
+      stickerId: syntheticStickerId(albumId, key),
       status: 'pending' as const
     }))
   });
@@ -131,22 +131,22 @@ interface UserTradeRow {
  * Con Supabase los datos vienen de `user_albums` y `user_stickers` del usuario con sesión. Cada cambio actualiza
  * la señal al instante (optimista) y se guarda después, en orden, con `upsert`/`delete`; si una escritura falla,
  * se vuelve a leer del servidor para recuperar el estado real. Al cerrar sesión se vacía todo. Sin Supabase
- * se usan los datos de demostración en memoria.
+ * se usan los datos de ejemplo en memoria.
  *
  * Los cambios (intercambios) no tienen tabla propia: un cromo «Conseguido» se guarda como `swapped = true`
  * y al recargar se agrupa en un cambio «Cambio pendiente» por álbum.
  */
 @Injectable({ providedIn: 'root' })
-export class DemoCollectionStore {
+export class CollectionStore {
   /** Cromos de los que se tiene el ejemplar del álbum («Lo tengo»). */
   private readonly ownedState = signal<ReadonlySet<string>>(
     new Set(
       supabase
         ? []
         : [
-            demoStickerId('demo-album-a', 'k10'),
-            demoStickerId('demo-album-b', 'two-3'),
-            demoStickerId('demo-album-c', 'gc-3')
+            syntheticStickerId('demo-album-a', 'k10'),
+            syntheticStickerId('demo-album-b', 'two-3'),
+            syntheticStickerId('demo-album-c', 'gc-3')
           ]
     )
   );
@@ -158,8 +158,8 @@ export class DemoCollectionStore {
       supabase
         ? []
         : [
-            [demoStickerId('demo-album-a', 'k10'), 1],
-            [demoStickerId('demo-album-c', 'gc-3'), 1]
+            [syntheticStickerId('demo-album-a', 'k10'), 1],
+            [syntheticStickerId('demo-album-c', 'gc-3'), 1]
           ]
     )
   );
@@ -172,8 +172,8 @@ export class DemoCollectionStore {
     return total;
   });
 
-  /** Intercambios de demostración: única fuente de los cromos «Conseguidos» (pendientes de recibir). */
-  private readonly tradeState = signal<readonly DemoTrade[]>(supabase ? [] : this.readSavedTrades(null) ?? seedTrades());
+  /** Intercambios de ejemplo (solo sin Supabase): única fuente de los cromos «Conseguidos» (pendientes de recibir). */
+  private readonly tradeState = signal<readonly Trade[]>(supabase ? [] : this.readSavedTrades(null) ?? seedTrades());
   readonly trades = this.tradeState.asReadonly();
   /** Los cambios solo se guardan en local cuando ya se han cargado: un estado vacío transitorio no pisa lo guardado. */
   private tradesHydrated = !supabase;
@@ -309,14 +309,14 @@ export class DemoCollectionStore {
     stickerRows: readonly UserStickerRow[],
     tradeRows: readonly UserTradeRow[],
     owned: ReadonlySet<string>
-  ): DemoTrade[] {
-    const byId = new Map<string, DemoTrade>(
+  ): Trade[] {
+    const byId = new Map<string, Trade>(
       tradeRows.map((row) => [
         row.id,
         { id: row.id, albumId: row.album_id, name: row.name, color: row.color, createdAt: Date.parse(row.created_at) || Date.now(), items: [] }
       ])
     );
-    const itemsOf = new Map<string, DemoTradeItem[]>();
+    const itemsOf = new Map<string, TradeItem[]>();
     const unassigned = new Map<string, string[]>();
     for (const row of stickerRows) {
       if (!row.swapped || owned.has(row.sticker_id)) continue;
@@ -331,7 +331,7 @@ export class DemoCollectionStore {
         unassigned.set(row.album_id, list);
       }
     }
-    const trades: DemoTrade[] = [];
+    const trades: Trade[] = [];
     const empty: string[] = [];
     for (const trade of byId.values()) {
       const items = itemsOf.get(trade.id);
@@ -365,7 +365,7 @@ export class DemoCollectionStore {
       for (const [albumId, ids] of unassigned) {
         const orphans = ids.filter((id) => !taken.has(id));
         if (orphans.length === 0) continue;
-        const restored: DemoTrade = {
+        const restored: Trade = {
           id: uuid(),
           albumId,
           name: 'Cambio pendiente',
@@ -386,7 +386,7 @@ export class DemoCollectionStore {
   }
 
   /** Sin migración 006: se agrupan en «Cambio pendiente» o en los cambios guardados en local. */
-  private legacyTrades(userId: string, stickerRows: readonly UserStickerRow[], owned: ReadonlySet<string>): DemoTrade[] {
+  private legacyTrades(userId: string, stickerRows: readonly UserStickerRow[], owned: ReadonlySet<string>): Trade[] {
     const swappedByAlbum = new Map<string, string[]>();
     for (const row of stickerRows) {
       if (!row.swapped || row.owned) continue;
@@ -406,11 +406,11 @@ export class DemoCollectionStore {
     userId: string,
     owned: ReadonlySet<string>,
     swappedByAlbum: ReadonlyMap<string, readonly string[]>
-  ): DemoTrade[] {
+  ): Trade[] {
     const saved = this.readSavedTrades(userId) ?? [];
     const swapped = new Set([...swappedByAlbum.values()].flat());
     const placed = new Set<string>();
-    const result: DemoTrade[] = [];
+    const result: Trade[] = [];
     for (const trade of saved) {
       const items = trade.items.filter((item) => {
         if (item.status === 'received') return owned.has(item.stickerId);
@@ -440,7 +440,7 @@ export class DemoCollectionStore {
     return result;
   }
 
-  private readSavedTrades(userId: string | null): DemoTrade[] | null {
+  private readSavedTrades(userId: string | null): Trade[] | null {
     try {
       if (typeof localStorage === 'undefined') return null;
       const raw = localStorage.getItem(TRADES_KEY + (userId ?? 'demo'));
@@ -448,7 +448,7 @@ export class DemoCollectionStore {
       const data: unknown = JSON.parse(raw);
       if (!Array.isArray(data)) return null;
       const valid = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-      const trades: DemoTrade[] = [];
+      const trades: Trade[] = [];
       for (const entry of data) {
         if (!valid(entry) || typeof entry['id'] !== 'string' || typeof entry['albumId'] !== 'string') continue;
         const items = Array.isArray(entry['items']) ? entry['items'] : [];
@@ -474,7 +474,7 @@ export class DemoCollectionStore {
     }
   }
 
-  private writeSavedTrades(trades: readonly DemoTrade[]): void {
+  private writeSavedTrades(trades: readonly Trade[]): void {
     try {
       if (typeof localStorage === 'undefined') return;
       localStorage.setItem(TRADES_KEY + (this.userId ?? 'demo'), JSON.stringify(trades));
@@ -712,7 +712,7 @@ export class DemoCollectionStore {
       (id) => this.catalog.albumIdOfSticker(id) === trade.albumId && !owned.has(id) && !pending.has(id)
     );
     if (accepted.length > 0) {
-      const added: DemoTradeItem[] = accepted.map((stickerId) => ({
+      const added: TradeItem[] = accepted.map((stickerId) => ({
         id: newId('item'),
         stickerId,
         status: 'pending' as const
@@ -835,7 +835,7 @@ export class DemoCollectionStore {
    * Única vía de recepción: marca los ítems como recibidos y pasa los cromos a «Lo tengo» en la misma operación.
    * No añade repetidos.
    */
-  private settle(tradeId: string, match: (item: DemoTradeItem) => boolean): SettleResult {
+  private settle(tradeId: string, match: (item: TradeItem) => boolean): SettleResult {
     const trade = this.tradeState().find((current) => current.id === tradeId);
     if (!trade) return { completed: 0, pending: 0 };
     const received = trade.items.filter((item) => item.status === 'pending' && match(item));

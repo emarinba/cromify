@@ -9,12 +9,12 @@ import { CollectionsComponent } from './features/collections/collections.compone
 import { FavoritesComponent } from './features/favorites/favorites.component';
 import { ProfileComponent } from './features/profile/profile.component';
 import { MySpaceComponent } from './features/my-space/my-space.component';
-import { albumDataReadyGuard } from './features/catalog-demo/data-ready.guard';
-import { DemoCatalogComponent } from './features/catalog-demo/demo-catalog.component';
-import { DemoCollectionComponent } from './features/catalog-demo/demo-collection.component';
+import { albumDataReadyGuard } from './features/catalog/data-ready.guard';
+import { CatalogComponent } from './features/catalog/catalog.component';
+import { CollectionComponent } from './features/catalog/collection.component';
 
-import { DemoMatchesComponent } from './features/catalog-demo/demo-matches.component';
-import { DemoMissingComponent } from './features/catalog-demo/demo-missing.component';
+import { MatchesComponent } from './features/catalog/matches.component';
+import { MissingComponent } from './features/catalog/missing.component';
 
 export const routes: Routes = [
   {
@@ -55,21 +55,21 @@ export const routes: Routes = [
         loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes)
       },
       // Consulta pública: visitantes y usuarios.
-      { path: 'catalogo', component: DemoCatalogComponent, title: 'Catálogo · Kromly' },
+      { path: 'catalogo', component: CatalogComponent, title: 'Catálogo · Kromly' },
       {
         path: 'albums/:albumId/collection',
         canActivate: [albumDataReadyGuard],
-        component: DemoCollectionComponent
+        component: CollectionComponent
       },
       {
         path: 'albums/:albumId/matches',
         canActivate: [albumDataReadyGuard],
-        component: DemoMatchesComponent
+        component: MatchesComponent
       },
       {
         path: 'albums/:albumId/missing',
         canActivate: [albumDataReadyGuard],
-        component: DemoMissingComponent
+        component: MissingComponent
       },
       {
         path: 'albums/:albumId',

@@ -3,9 +3,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
-import { CatalogStore } from '../catalog-demo/catalog-store';
-import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
-import { DemoCollectionStore } from '../catalog-demo/demo-collection-store';
+import { CatalogStore } from '../catalog/catalog-store';
+import { albumCategories, collectionKinds } from '../catalog/albums';
+import { CollectionStore } from '../catalog/collection-store';
 import { AlbumCardComponent } from '../../shared/ui/album-card/album-card.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
@@ -301,7 +301,7 @@ const labelOf = (list: readonly { id: string; label: string }[], id: string): st
   ]
 })
 export class CollectionsComponent {
-  private readonly store = inject(DemoCollectionStore);
+  private readonly store = inject(CollectionStore);
   private readonly catalog = inject(CatalogStore);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
@@ -337,7 +337,7 @@ export class CollectionsComponent {
       .map((album) => {
         const stickers = this.catalog.contentFor(album.id).stickers;
         const owned = stickers.filter((sticker) => ownedIds.has(sticker.id)).length;
-        const caption = [labelOf(demoCategories, album.category), labelOf(demoCollectionKinds, album.kind)]
+        const caption = [labelOf(albumCategories, album.category), labelOf(collectionKinds, album.kind)]
           .filter(Boolean)
           .join(' · ');
         return { id: album.id, title: album.title, caption, coverUrl: album.coverUrl, owned, total: stickers.length };

@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, output, signal } from '@angula
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { supabase } from '../../core/supabase/supabase.client';
-import { demoCategories } from '../catalog-demo/demo-albums';
+import { albumCategories } from '../catalog/albums';
 import { ADMIN_CSS } from './admin-styles';
 import { buildAiFallbackPrompt } from './ai-prompt';
 
@@ -223,7 +223,7 @@ export class AdminAlbumAiComponent {
   /** Pide al editor cambiar al modo «Importar desde CSV / JSON». */
   readonly goImport = output<void>();
 
-  protected readonly categories = demoCategories;
+  protected readonly categories = albumCategories;
   protected readonly steps = STEPS;
 
   protected readonly query = signal('');

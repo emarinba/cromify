@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
-import { DemoCollectionStore } from '../../features/catalog-demo/demo-collection-store';
+import { CollectionStore } from '../../features/catalog/collection-store';
 import { AppNavComponent } from './app-nav.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
@@ -167,5 +167,5 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 })
 export class AppShellComponent {
   protected readonly auth = inject(AuthSessionService);
-  protected readonly collection = inject(DemoCollectionStore);
+  protected readonly collection = inject(CollectionStore);
 }

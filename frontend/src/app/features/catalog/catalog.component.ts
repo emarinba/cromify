@@ -7,8 +7,8 @@ import { AlbumCardComponent } from '../../shared/ui/album-card/album-card.compon
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component';
 import { CatalogStore } from './catalog-store';
-import { demoCategories, demoCollectionKinds } from './demo-albums';
-import { DemoCollectionStore } from './demo-collection-store';
+import { albumCategories, collectionKinds } from './albums';
+import { CollectionStore } from './collection-store';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -41,7 +41,7 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
   [...new Set(ids)].map((id) => ({ id, label: labelOf(known, id) }));
 
 @Component({
-  selector: 'app-demo-catalog',
+  selector: 'app-catalog',
   standalone: true,
   imports: [AlbumCardComponent, EmptyStateComponent, SkeletonComponent],
   template: `
@@ -104,9 +104,9 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
         </div>
       }
 
-      @if (demoMode) {
-        <p class="demo-note" role="note">
-          Supabase no está configurado: se muestran álbumes de demostración y nada se guarda en el servidor.
+      @if (offlineMode) {
+        <p class="offline-note" role="note">
+          Supabase no está configurado: se muestran álbumes de ejemplo y nada se guarda en el servidor.
         </p>
       }
 
@@ -154,7 +154,7 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
   `,
   styles: [
     `
-      .demo-note {
+      .offline-note {
         margin: 0 0 1rem;
         padding: 0.5rem 0.75rem;
         font-size: 0.875rem;
@@ -303,8 +303,8 @@ const optionsFrom = (ids: readonly string[], known: readonly FilterOption[]): re
     `
   ]
 })
-export class DemoCatalogComponent {
-  private readonly store = inject(DemoCollectionStore);
+export class CatalogComponent {
+  private readonly store = inject(CollectionStore);
   private readonly auth = inject(AuthSessionService);
   private readonly catalog = inject(CatalogStore);
 
@@ -323,7 +323,7 @@ export class DemoCatalogComponent {
         title: album.title,
         category: album.category,
         kind: album.kind,
-        caption: `${labelOf(demoCategories, album.category)} · ${labelOf(demoCollectionKinds, album.kind)}`,
+        caption: `${labelOf(albumCategories, album.category)} · ${labelOf(collectionKinds, album.kind)}`,
         detail: total === 1 ? '1 cromo' : `${total} cromos`,
         ...(album.coverUrl ? { coverUrl: album.coverUrl } : {})
       };
@@ -332,8 +332,8 @@ export class DemoCatalogComponent {
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
 
   /** Filtros calculados desde los álbumes presentes, nunca desde listas cerradas. */
-  protected readonly categories = computed(() => optionsFrom(this.albums().map((entry) => entry.category), demoCategories));
-  protected readonly kinds = computed(() => optionsFrom(this.albums().map((entry) => entry.kind), demoCollectionKinds));
+  protected readonly categories = computed(() => optionsFrom(this.albums().map((entry) => entry.category), albumCategories));
+  protected readonly kinds = computed(() => optionsFrom(this.albums().map((entry) => entry.kind), collectionKinds));
 
   protected readonly query = signal('');
   protected readonly category = signal('');
@@ -363,9 +363,9 @@ export class DemoCatalogComponent {
     return term ? `Ningún álbum coincide con «${term}».` : 'Ningún álbum coincide con los filtros.';
   });
 
-  /** `true` si Supabase no está configurado y se sirven álbumes de demostración. */
-  protected get demoMode(): boolean {
-    return this.catalog.source === 'demo';
+  /** `true` si Supabase no está configurado y se sirven álbumes de ejemplo. */
+  protected get offlineMode(): boolean {
+    return this.catalog.source === 'offline';
   }
 
   protected isAssociated(id: string): boolean {

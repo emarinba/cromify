@@ -16,22 +16,22 @@ import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { CatalogStore } from './catalog-store';
-import { demoCategories, demoCollectionKinds } from './demo-albums';
+import { albumCategories, collectionKinds } from './albums';
 import {
-  DemoAlbumContent,
-  DemoSection,
-  DemoSticker,
+  AlbumContent,
+  Section,
+  Sticker,
   childSections,
   childStickers,
   sectionPath,
   stickerIdsInSubtree
-} from './demo-stickers';
-import { DemoCollectionStore, StickerPending, TRADE_COLORS } from './demo-collection-store';
-import { DemoFavoritesStore } from './demo-favorites-store';
-import { getDemoAlbumPages } from './demo-album-pages';
-import { DemoAlbumBookComponent } from './demo-album-book.component';
-import { DemoStickerFaceComponent } from './demo-sticker-face.component';
-import { DemoListExportModalComponent, ExportList } from './demo-list-export-modal.component';
+} from './stickers';
+import { CollectionStore, StickerPending, TRADE_COLORS } from './collection-store';
+import { FavoritesStore } from './favorites-store';
+import { getAlbumPages } from './album-pages';
+import { AlbumBookComponent } from './album-book.component';
+import { StickerFaceComponent } from './sticker-face.component';
+import { ListExportModalComponent, ExportList } from './list-export-modal.component';
 import { CoverComponent } from '../../shared/ui/cover/cover.component';
 
 const NEW_TRADE = '__new';
@@ -60,16 +60,16 @@ interface QuickGroup {
   readonly id: string;
   readonly title: string;
   readonly depth: number;
-  readonly stickers: readonly DemoSticker[];
+  readonly stickers: readonly Sticker[];
   readonly subtreeIds: readonly string[];
 }
 
 interface SectionNode {
-  readonly section: DemoSection;
+  readonly section: Section;
   readonly depth: number;
   readonly children: readonly SectionNode[];
   /** Cromos propios de la sección que superan búsqueda y filtros. */
-  readonly stickers: readonly DemoSticker[];
+  readonly stickers: readonly Sticker[];
   /** Progreso de toda la subsección, independiente de filtros. */
   readonly owned: number;
   readonly total: number;
@@ -80,7 +80,7 @@ interface SectionNode {
 }
 
 @Component({
-  selector: 'app-demo-collection',
+  selector: 'app-collection',
   standalone: true,
   host: {
     '(document:click)': 'onDocumentClick($event)',
@@ -90,9 +90,9 @@ interface SectionNode {
     RouterLink,
     NgTemplateOutlet,
     CoverComponent,
-    DemoAlbumBookComponent,
-    DemoStickerFaceComponent,
-    DemoListExportModalComponent
+    AlbumBookComponent,
+    StickerFaceComponent,
+    ListExportModalComponent
   ],
   template: `
     <section aria-labelledby="collection-heading" [class.bar-pad]="quickOpen() && isEditable()">
@@ -314,7 +314,7 @@ interface SectionNode {
         }
 
         @if (mode() === 'album' && pages().length > 0) {
-          <app-demo-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event.stickerId, $event.event)" (missing)="markMissing($event.stickerId, $event.event)" (changeExtras)="change($event.stickerId, $event.delta, $event.event)" (swap)="conseguir($event.stickerId, $event.event)" />
+          <app-album-book [pages]="pages()" [ownedIds]="ownedIds()" [extras]="extras()" [obtainedIds]="obtainedIds()" [isEditable]="isEditable()" [pendingOf]="pendingFn" (owned)="markOwned($event.stickerId, $event.event)" (missing)="markMissing($event.stickerId, $event.event)" (changeExtras)="change($event.stickerId, $event.delta, $event.event)" (swap)="conseguir($event.stickerId, $event.event)" />
         } @else {
           <div class="toolbar">
             <div class="search-row">
@@ -491,7 +491,7 @@ interface SectionNode {
             <ul class="grid">
               @for (sticker of stickers; track sticker.id) {
                 <li [attr.data-id]="sticker.id" [class.flash]="highlightId() === sticker.id">
-                  <app-demo-sticker-face
+                  <app-sticker-face
                     [sticker]="sticker"
                     [state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
                     [interactive]="isEditable()"
@@ -511,7 +511,7 @@ interface SectionNode {
         }
 
         @if (listModal(); as which) {
-          <app-demo-list-export-modal
+          <app-list-export-modal
             [albumTitle]="currentAlbum.title"
             [content]="content()"
             [ownedIds]="ownedIds()"
@@ -524,7 +524,7 @@ interface SectionNode {
       } @else {
         <a class="back-link" routerLink="/catalogo">Volver al catálogo</a>
         <h1 id="collection-heading">Álbum no encontrado</h1>
-        <p>No existe un álbum con ese identificador en el catálogo de demostración.</p>
+        <p>No existe un álbum con ese identificador en el catálogo.</p>
       }
 
       @if (showTop()) {
@@ -1721,15 +1721,15 @@ interface SectionNode {
     `
   ]
 })
-export class DemoCollectionComponent {
+export class CollectionComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
-  protected readonly store = inject(DemoCollectionStore);
+  protected readonly store = inject(CollectionStore);
   private readonly catalog = inject(CatalogStore);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
-  protected readonly favorites = inject(DemoFavoritesStore);
+  protected readonly favorites = inject(FavoritesStore);
   protected readonly isFavorite = computed(() => {
     const album = this.album();
     return !!album && this.favorites.favoriteAlbumIds().has(album.id);
@@ -1751,8 +1751,8 @@ export class DemoCollectionComponent {
     const label = (list: readonly { id: string; label: string }[], id: string): string =>
       list.find((item) => item.id === id)?.label ?? id;
     return [
-      label(demoCategories, album.category),
-      label(demoCollectionKinds, album.kind),
+      label(albumCategories, album.category),
+      label(collectionKinds, album.kind),
       album.publisher,
       album.seasonYear
     ]
@@ -1765,7 +1765,7 @@ export class DemoCollectionComponent {
   protected readonly listModal = signal<ExportList | null>(null);
   /** Botón «Subir arriba»: visible tras desplazarse más de 350 px (solo se muestra en móvil por CSS). */
   protected readonly showTop = signal(false);
-  readonly content = computed<DemoAlbumContent>(() => {
+  readonly content = computed<AlbumContent>(() => {
     const album = this.album();
     return album ? this.catalog.contentFor(album.id) : { sections: [], stickers: [] };
   });
@@ -1809,7 +1809,7 @@ export class DemoCollectionComponent {
   readonly mode = signal<'collection' | 'album'>('collection');
   readonly pages = computed(() => {
     const album = this.album();
-    return album ? getDemoAlbumPages(album.id, this.stickers()) : [];
+    return album ? getAlbumPages(album.id, this.stickers()) : [];
   });
 
   /**
@@ -1983,7 +1983,7 @@ export class DemoCollectionComponent {
       return digits ? Number(digits[1]) : null;
     };
     const attributes = Object.entries(this.attributeValues());
-    return (sticker: DemoSticker): boolean => {
+    return (sticker: Sticker): boolean => {
       if (filter === 'missing' && (owned.has(sticker.id) || obtained.has(sticker.id))) return false;
       if (filter === 'owned' && !owned.has(sticker.id)) return false;
       if (filter === 'duplicates' && (extras.get(sticker.id) ?? 0) < 1) return false;
@@ -1998,7 +1998,7 @@ export class DemoCollectionComponent {
     };
   });
 
-  private ordered(list: readonly DemoSticker[]): readonly DemoSticker[] {
+  private ordered(list: readonly Sticker[]): readonly Sticker[] {
     const direction = this.order() === 'asc' ? 1 : -1;
     return list.filter(this.matcher()).sort((a, b) => (a.sortOrder - b.sortOrder) * direction);
   }

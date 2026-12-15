@@ -1,5 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { DemoSticker } from './demo-stickers';
+import { Sticker } from './stickers';
 
 type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
 
@@ -11,7 +11,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
  * - `interactive` = false: mismo cromo, mismas medidas, sin franjas ni slot (solo consulta).
  */
 @Component({
-  selector: 'app-demo-sticker-face',
+  selector: 'app-sticker-face',
   standalone: true,
   host: {
     '[attr.data-state]': 'state()',
@@ -592,8 +592,8 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
     `
   ]
 })
-export class DemoStickerFaceComponent {
-  readonly sticker = input.required<DemoSticker>();
+export class StickerFaceComponent {
+  readonly sticker = input.required<Sticker>();
   /** Estado del cromo: missing, owned, obtained, o catalog (vista sin edición). */
   readonly state = input<CardState>('catalog');
   /** true si el usuario puede interactuar con los controles. */

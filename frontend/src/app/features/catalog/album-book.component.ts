@@ -1,11 +1,11 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { AlbumPage } from './demo-album-pages';
-import { DemoStickerFaceComponent } from './demo-sticker-face.component';
+import { AlbumPage } from './album-pages';
+import { StickerFaceComponent } from './sticker-face.component';
 
 @Component({
-  selector: 'app-demo-album-book',
+  selector: 'app-album-book',
   standalone: true,
-  imports: [DemoStickerFaceComponent],
+  imports: [StickerFaceComponent],
   template: `
     @if (page(); as current) {
       <div class="book">
@@ -36,7 +36,7 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
                   [style.grid-row]="slot.row + ' / span ' + slot.rows"
                   [attr.data-state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
                 >
-                  <app-demo-sticker-face
+                  <app-sticker-face
                     [sticker]="sticker"
                     [state]="isEditable() ? stateOf(sticker.id) : 'catalog'"
                     [interactive]="isEditable()"
@@ -208,7 +208,7 @@ import { DemoStickerFaceComponent } from './demo-sticker-face.component';
     `
   ]
 })
-export class DemoAlbumBookComponent {
+export class AlbumBookComponent {
   readonly pages = input.required<readonly AlbumPage[]>();
   /** Cromos con el ejemplar del álbum («Lo tengo»). */
   readonly ownedIds = input.required<ReadonlySet<string>>();

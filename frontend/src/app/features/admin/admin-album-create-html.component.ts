@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { demoCategories, demoCollectionKinds } from '../catalog-demo/demo-albums';
+import { albumCategories, collectionKinds } from '../catalog/albums';
 import { AdminDataService } from './admin-data.service';
 import { ADMIN_CSS } from './admin-styles';
 import { HtmlChecklist, HtmlChecklistParserService, LocalImageIndex } from './html-checklist-parser.service';
@@ -196,8 +196,8 @@ export class AdminAlbumCreateHtmlComponent {
   private readonly parser = inject(HtmlChecklistParserService);
   private readonly router = inject(Router);
 
-  protected readonly categories = demoCategories;
-  protected readonly kinds = demoCollectionKinds;
+  protected readonly categories = albumCategories;
+  protected readonly kinds = collectionKinds;
   protected readonly previewRows = PREVIEW_ROWS;
 
   private images: LocalImageIndex = EMPTY_INDEX;
@@ -214,8 +214,8 @@ export class AdminAlbumCreateHtmlComponent {
   protected readonly publisher = signal('');
   protected readonly seasonYear = signal('');
   protected readonly description = signal('');
-  protected readonly category = signal(demoCategories[0]?.id ?? 'otras');
-  protected readonly kind = signal(demoCollectionKinds[0]?.id ?? 'cromos');
+  protected readonly category = signal(albumCategories[0]?.id ?? 'otras');
+  protected readonly kind = signal(collectionKinds[0]?.id ?? 'cromos');
 
   protected readonly busy = signal(false);
   protected readonly message = signal('');
