@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthResult, AuthSessionService } from '../../core/auth/auth-session.service';
+import { isSafeReturnUrl, rememberReturnUrl, takeReturnUrl } from '../../core/auth/return-url';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 type Mode = 'registro' | 'login';
@@ -377,6 +378,12 @@ export class AuthComponent {
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
 
+  constructor() {
+    // El destino llega por `?returnUrl=` y se guarda: cambiar entre «Entrar» y «Crear cuenta» no lo pierde.
+    const requested = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl');
+    if (isSafeReturnUrl(requested)) rememberReturnUrl(requested);
+  }
+
   protected readonly mode = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(map((params): Mode => (params.get('modo') === 'login' ? 'login' : 'registro'))),
     { initialValue: 'registro' as Mode }
@@ -420,7 +427,7 @@ export class AuthComponent {
     this.busy.set(false);
     if (!result.ok) this.serverError.set(result.error);
     else if (result.pendingConfirmation) this.infoMessage.set(result.message);
-    else await this.router.navigateByUrl('/colecciones');
+    else await this.router.navigateByUrl(takeReturnUrl() ?? '/colecciones');
   }
 
   protected async google(): Promise<void> {
@@ -428,6 +435,8 @@ export class AuthComponent {
     this.serverError.set(null);
     const result = await this.auth.loginWithGoogle();
     this.busy.set(false);
+    // El destino guardado no se consume aquí: con Supabase el navegador sale hacia Google y, al volver a
+    // «Mis colecciones», `requireAuthGuard` lo recoge y redirige (en modo local lo hace en esta misma navegación).
     if (result.ok) await this.router.navigateByUrl('/colecciones');
     else this.serverError.set(result.error);
   }

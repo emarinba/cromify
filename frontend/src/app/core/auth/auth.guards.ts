@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthSessionService } from './auth-session.service';
+import { takeReturnUrl } from './return-url';
 
 /** Páginas solo para visitantes (landing, acceso): con sesión se va directo a «Mis colecciones». */
 export const visitorOnlyGuard: CanActivateFn = async () => {
@@ -11,11 +12,17 @@ export const visitorOnlyGuard: CanActivateFn = async () => {
 };
 
 /** Zona personal: sin sesión se pide acceso. */
-export const requireAuthGuard: CanActivateFn = async () => {
+export const requireAuthGuard: CanActivateFn = async (route) => {
   const auth = inject(AuthSessionService);
   const router = inject(Router);
   await auth.ready;
-  return auth.isAuthenticated() ? true : router.createUrlTree(['/entrar'], { queryParams: { modo: 'login' } });
+  if (!auth.isAuthenticated()) return router.createUrlTree(['/entrar'], { queryParams: { modo: 'login' } });
+  // Tras volver del acceso con Google se aterriza en «Mis colecciones»: si venía de un enlace compartido, se regresa a él.
+  if (route.routeConfig?.path === 'colecciones') {
+    const back = takeReturnUrl();
+    if (back) return router.parseUrl(back);
+  }
+  return true;
 };
 
 /**

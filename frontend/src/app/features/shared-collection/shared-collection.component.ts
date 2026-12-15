@@ -13,6 +13,7 @@ import { ListExportModalComponent } from '../catalog/list-export-modal.component
 import { CheckNumbersModalComponent } from './check-numbers-modal.component';
 import { CollectionStore } from '../catalog/collection-store';
 import { AlbumContent, Section, Sticker, childSections, childStickers, stickerIdsInSubtree } from '../catalog/stickers';
+import { rememberReturnUrl } from '../../core/auth/return-url';
 import { copyText } from './copy-text';
 import { SharedCollection, SharedCollectionService } from './shared-collection.service';
 
@@ -62,8 +63,8 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
         @if (auth.isAuthenticated()) {
           <a class="kr-btn kr-btn--secondary" routerLink="/colecciones">Mis colecciones</a>
         } @else {
-          <a class="kr-btn kr-btn--secondary" routerLink="/entrar" [queryParams]="{ modo: 'login' }">Entrar</a>
-          <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Crear cuenta</a>
+          <a class="kr-btn kr-btn--secondary" routerLink="/entrar" [queryParams]="authQuery('login')" (click)="rememberReturn()">Entrar</a>
+          <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="authQuery('registro')" (click)="rememberReturn()">Crear cuenta</a>
         }
       </nav>
     </header>
@@ -95,8 +96,8 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                 @if (auth.isAuthenticated()) {
                   <a class="kr-link" routerLink="/albums/{{ data.album.id }}/collection">{{ hasAlbum() ? 'Gestionar mi propia colección' : 'Añadir este álbum a mis colecciones' }}</a>
                 } @else {
-                  <a class="kr-link" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Regístrate</a> o
-                  <a class="kr-link" routerLink="/entrar" [queryParams]="{ modo: 'login' }">identifícate en Kromly</a>
+                  <a class="kr-link" routerLink="/entrar" [queryParams]="authQuery('registro')" (click)="rememberReturn()">Regístrate</a> o
+                  <a class="kr-link" routerLink="/entrar" [queryParams]="authQuery('login')" (click)="rememberReturn()">identifícate en Kromly</a>
                   para gestionar la tuya.
                 }
               </p>
@@ -198,10 +199,16 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
               @if (groups().length === 0) {
                 <p class="none-inline">Ningún cromo coincide con los filtros.</p>
               } @else {
-                @if (collapsibleCount() > 1) {
-                  <div class="fold-all">
-                    <button type="button" class="kr-link" (click)="collapseAll()">Plegar todo</button>
-                    <button type="button" class="kr-link" (click)="expandAll()">Desplegar todo</button>
+                @if (content().sections.length > 0) {
+                  <div class="expand-links" role="group" aria-label="Secciones">
+                    <button type="button" class="exp-btn" (click)="expandAll()">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+                      Expandir todo
+                    </button>
+                    <button type="button" class="exp-btn" (click)="collapseAll()">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6" /></svg>
+                      Contraer todo
+                    </button>
                   </div>
                 }
                 @for (group of groups(); track group.id) {
@@ -244,7 +251,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
               @if (!auth.isAuthenticated()) {
                 <aside class="cta" aria-label="Crea tu colección">
                   <p>¿Coleccionas tú también? Lleva tus faltas y repes en Kromly.</p>
-                  <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Regístrate o identifícate en Kromly</a>
+                  <a class="kr-btn kr-btn--primary" routerLink="/entrar" [queryParams]="authQuery('registro')" (click)="rememberReturn()">Regístrate o identifícate en Kromly</a>
                 </aside>
               }
             </section>
@@ -323,8 +330,13 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .match-detail h3 { margin: var(--kr-space-3) 0 var(--kr-space-1); font-size: 0.875rem; color: var(--kr-muted); }
       .match-line { margin: 0 0 var(--kr-space-1); font-size: 0.875rem; overflow-wrap: anywhere; }
       .actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-end: var(--kr-space-3); }
-      .fold-all { display: flex; gap: var(--kr-space-4); margin-block-end: var(--kr-space-2); }
-      .fold-all button { min-height: 2.25rem; padding: 0; font: inherit; font-size: 0.875rem; cursor: pointer; background: none; border: 0; }
+      .expand-links { display: flex; align-items: center; gap: 0.5rem; margin-block-end: var(--kr-space-3); }
+      .exp-btn { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.5rem; padding: 0 0.75rem 0 0.5rem; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--kr-blue-700, #1740b8); white-space: nowrap; cursor: pointer; touch-action: manipulation; background: #fff; border: 1px solid #9fb1d6; border-radius: 999px; }
+      .exp-btn:hover { background: var(--kr-blue-100, #e7eefd); border-color: var(--kr-blue-600, #1d4fd7); }
+      @media (max-width: 29rem) {
+        .expand-links { flex: 1 1 100%; }
+        .exp-btn { flex: 1 1 0; justify-content: center; }
+      }
       .group { margin-block-end: var(--kr-space-4); }
       .group-title { margin: 0 0 var(--kr-space-2); padding-inline-start: calc(var(--depth, 0) * var(--kr-space-3)); font-family: var(--kr-font-display); font-size: 1rem; font-weight: 600; }
       .group-toggle { display: flex; align-items: center; gap: var(--kr-space-2); width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; color: var(--kr-ink); text-align: start; cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
@@ -539,9 +551,6 @@ export class SharedCollectionComponent {
     if (ok) setTimeout(() => this.matchCopied.set(false), 2500);
   }
 
-  /** Grupos con cabecera plegable (para mostrar «Plegar todo / Desplegar todo»). */
-  protected readonly collapsibleCount = computed(() => this.groups().filter((g) => g.title).length);
-
   constructor() {
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
@@ -601,6 +610,20 @@ export class SharedCollectionComponent {
       default:
         return 'Me falta';
     }
+  }
+
+  /** Parámetros de `/entrar`: modo y ruta a la que volver (esta misma colección compartida). */
+  protected authQuery(modo: 'login' | 'registro'): { modo: string; returnUrl: string } {
+    return { modo, returnUrl: this.returnPath() };
+  }
+
+  /** Guarda el destino de retorno como respaldo por si el parámetro se pierde (p. ej. al ir y volver de Google). */
+  protected rememberReturn(): void {
+    rememberReturnUrl(this.returnPath());
+  }
+
+  private returnPath(): string {
+    return `/c/${this.code()}`;
   }
 
   protected reload(): void {
