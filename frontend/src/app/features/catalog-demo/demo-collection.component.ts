@@ -349,7 +349,11 @@ interface SectionNode {
                 Ir a primera falta
               </button>
             </div>
-            <div class="views chips" role="group" aria-label="Filtrar cromos">
+            }
+
+            <div class="filter-strip">
+            @if (isEditable()) {
+            <div class="views" role="group" aria-label="Filtrar cromos">
               @for (view of views; track view.key) {
                 <button
                   type="button"
@@ -386,6 +390,7 @@ interface SectionNode {
                 }
               </div>
             }
+            </div>
           </div>
 
           <div class="results-row">
@@ -804,45 +809,54 @@ interface SectionNode {
         max-width: 100%;
       }
 
-      .chips {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: nowrap;
-        align-items: center;
-        width: 100%;
-        max-width: 100%;
-        min-width: 0;
-        gap: 0.375rem;
-        overflow-x: auto;
-        overflow-y: hidden;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        -ms-overflow-style: none;
-        padding-inline-end: 1.5rem;
+      /* PC: los grupos de filtros conservan su disposición (la tira no genera caja). */
+      .filter-strip {
+        display: contents;
       }
 
-      /* Difuminado a la derecha en móvil: sugiere que se puede deslizar. */
+      /* Móvil: todos los filtros en una única fila deslizable. */
       @media (max-width: 47.99rem) {
-        .chips .view {
-          min-height: 2.25rem;
-          padding: 0.3125rem 0.625rem;
-          font-size: 0.75rem;
-        }
-
-        .chips {
+        .toolbar .filter-strip {
+          display: flex !important;
+          flex-direction: row !important;
+          flex-wrap: nowrap !important;
+          align-items: center;
+          gap: 0.375rem;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          overflow-x: auto;
+          overflow-y: hidden;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+          padding-inline-end: 1.5rem;
           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
           mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
         }
-      }
 
-      .chips::-webkit-scrollbar {
-        display: none;
-      }
+        .toolbar .filter-strip::-webkit-scrollbar {
+          display: none;
+        }
 
-      .chips .view {
-        flex: 0 0 auto;
-        flex-shrink: 0;
-        white-space: nowrap;
+        /* Los grupos intermedios no crean caja: sus botones entran en la misma fila. */
+        .toolbar .filter-strip > .views {
+          display: contents;
+        }
+
+        .toolbar .filter-strip .view {
+          flex: 0 0 auto;
+          min-height: 2.25rem;
+          padding: 0.3125rem 0.625rem;
+          font-size: 0.75rem;
+          white-space: nowrap;
+        }
+
+        .toolbar .filter-strip .attr-name {
+          flex: 0 0 auto;
+          font-size: 0.75rem;
+          white-space: nowrap;
+        }
       }
 
       .search {

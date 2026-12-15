@@ -74,18 +74,20 @@ interface Group {
           }
         </div>
 
-        @if (list() === 'missing' && swappedCount() > 0) {
+        @if (swappedCount() > 0) {
+          <!-- Se reserva siempre el hueco para que el diálogo no cambie de altura al alternar pestañas. -->
           <p class="hint">
-            @if (includeSwapped()) {
-              Incluye {{ swappedCount() }} {{ swappedCount() === 1 ? 'cromo cambiado' : 'cromos cambiados' }} que aún no has recibido.
-            } @else {
-              Sin los {{ swappedCount() }} {{ swappedCount() === 1 ? 'cromo cambiado' : 'cromos cambiados' }} que ya vas a recibir.
+            @if (list() === 'missing') {
+              @if (includeSwapped()) {
+                Incluye {{ swappedCount() }} {{ swappedCount() === 1 ? 'cromo cambiado' : 'cromos cambiados' }} que aún no has recibido.
+              } @else {
+                Sin los {{ swappedCount() }} {{ swappedCount() === 1 ? 'cromo cambiado' : 'cromos cambiados' }} que ya vas a recibir.
+              }
             }
           </p>
         }
 
-        <label class="preview-label" for="export-preview">Vista previa</label>
-        <pre id="export-preview" class="preview" tabindex="0">{{ text() }}</pre>
+        <pre id="export-preview" class="preview" tabindex="0" aria-label="Vista previa de la lista">{{ text() }}</pre>
 
         <footer class="bottom">
           <button type="button" class="copy" (click)="copy()">
@@ -120,21 +122,14 @@ interface Group {
         display: flex;
         flex-direction: column;
         gap: var(--kr-space-3, 0.75rem);
-        width: 100%;
-        max-width: min(38rem, calc(100vw - 1.5rem));
+        width: min(38rem, calc(100vw - 1.5rem));
+        max-width: 100%;
         max-height: 92vh;
         padding: 0 var(--kr-space-4, 1rem) var(--kr-space-4, 1rem);
         overflow-y: auto;
         color: var(--kr-ink, #0f1b33);
         background: var(--kr-surface, #fff);
         border-radius: 1.5rem 1.5rem 0 0;
-      }
-
-      @media (min-width: 48rem) {
-        .preview {
-          max-height: 11rem;
-          font-size: 0.875rem;
-        }
       }
 
       @media (min-width: 40rem) {
@@ -273,19 +268,15 @@ interface Group {
       }
 
       .hint {
+        min-height: 2.5rem;
         margin: 0;
         font-size: 0.8125rem;
         color: var(--kr-muted, #51607d);
       }
 
-      .preview-label {
-        font-size: 0.8125rem;
-        font-weight: 600;
-      }
-
       .preview {
-        min-height: 3rem;
-        max-height: 7.5rem;
+        flex: none;
+        height: 10.5rem;
         margin: 0;
         padding: var(--kr-space-3, 0.75rem);
         overflow: auto;
@@ -297,6 +288,13 @@ interface Group {
         background: var(--kr-bg, #f5f7fb);
         border: 1px solid var(--kr-line, #e3e8f2);
         border-radius: 0.75rem;
+      }
+
+      @media (min-width: 48rem) {
+        .preview {
+          height: 13.5rem;
+          font-size: 0.875rem;
+        }
       }
 
       .bottom {
