@@ -333,12 +333,13 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .chev--open { transform: rotate(90deg); }
       .group-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
       .group-count { flex: none; min-width: 1.75rem; padding: 0 0.5rem; font-size: 0.8125rem; font-weight: 600; text-align: center; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
-      .grid > li { display: flex; flex-direction: column; gap: 0.375rem; }
-      .tag { align-self: center; padding: 0.125rem 0.625rem; font-size: 0.75rem; font-weight: 700; line-height: 1.4; border: 1px solid transparent; border-radius: var(--kr-radius-full); }
-      .tag--owned { color: #0b5a30; background: #e0f4e8; border-color: #9fd6b5; }
-      .tag--dup { color: #7c2d12; background: #ffedd5; border-color: #fdba74; }
-      .tag--missing { color: #8a1c19; background: #fdecec; border-color: #f3c2c2; }
-      .tag--traded { color: #4a2fa8; background: #ede9fe; border-color: #c4b5fd; }
+      .grid > li { position: relative; }
+      /* Insignia de estado dentro de la tarjeta, en la esquina superior derecha (el número y el nombre quedan libres). */
+      .tag { position: absolute; z-index: 2; inset-block-start: 0.375rem; inset-inline-end: 0.375rem; max-width: calc(100% - 0.75rem); padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 700; line-height: 1.35; white-space: nowrap; pointer-events: none; border: 1px solid rgba(255, 255, 255, 0.85); border-radius: var(--kr-radius-full); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+      .tag--owned { color: #f0fdf4; background: #166534; }
+      .tag--missing { color: #fef2f2; background: #991b1b; }
+      .tag--traded { color: #fff7ed; background: #c2410c; }
+      .tag--dup { color: #eff6ff; background: #1e3a8a; }
       .to-top { position: fixed; inset-inline-end: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 20; width: 2.75rem; height: 2.75rem; font: inherit; font-size: 1.25rem; color: #fff; cursor: pointer; background: var(--kr-blue-600, #1d4fd7); border: 0; border-radius: 50%; box-shadow: 0 4px 12px rgba(15, 27, 51, 0.3); }
       .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
       .grid > li { min-width: 0; }
