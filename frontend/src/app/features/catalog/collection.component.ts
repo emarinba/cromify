@@ -3,7 +3,6 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
-  DestroyRef,
   computed,
   effect,
   inject,
@@ -528,12 +527,6 @@ interface SectionNode {
         <h1 id="collection-heading">Álbum no encontrado</h1>
         <p>No existe un álbum con ese identificador en el catálogo.</p>
       }
-
-      @if (showTop()) {
-        <button type="button" class="to-top" aria-label="Subir arriba" (click)="scrollTop()">
-          <span aria-hidden="true">↑</span>
-        </button>
-      }
     </section>
   `,
   styles: [
@@ -884,28 +877,7 @@ interface SectionNode {
         border: 0;
       }
 
-      .to-top {
-        position: fixed;
-        inset-inline-end: 1rem;
-        bottom: calc(64px + env(safe-area-inset-bottom) + 16px);
-        z-index: 20;
-        width: 44px;
-        height: 44px;
-        font: inherit;
-        font-size: 1.25rem;
-        color: #fff;
-        cursor: pointer;
-        background: #1d4fd7;
-        border: 0;
-        border-radius: 50%;
-        box-shadow: 0 4px 12px rgba(15, 27, 51, 0.3);
-      }
-
       @media (min-width: 48rem) {
-        .to-top {
-          display: none;
-        }
-
         .cover-box {
           width: 8.75rem;
         }
@@ -1691,8 +1663,6 @@ export class CollectionComponent {
   /** Ventana de listados abierta (y con qué lista), o `null`. */
   protected readonly listModal = signal<ExportList | null>(null);
   protected readonly shareOpen = signal(false);
-  /** Botón «Subir arriba»: visible tras desplazarse más de 350 px (solo se muestra en móvil por CSS). */
-  protected readonly showTop = signal(false);
   readonly content = computed<AlbumContent>(() => {
     const album = this.album();
     return album ? this.catalog.contentFor(album.id) : { sections: [], stickers: [] };
@@ -1824,17 +1794,6 @@ export class CollectionComponent {
     });
   });
 
-  constructor() {
-    const destroyRef = inject(DestroyRef);
-    // Un único listener pasivo; la señal solo cambia al cruzar el umbral, así que no hay trabajo por cada evento.
-    afterNextRender(() => {
-      const update = (): void => this.showTop.set(window.scrollY > 350);
-      window.addEventListener('scroll', update, { passive: true });
-      update();
-      destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
-    });
-  }
-
   /** Visitante: pide registro. Con sesión: asocia el álbum. */
   protected associate(albumId: string): void {
     if (!this.auth.isAuthenticated()) {
@@ -1849,11 +1808,6 @@ export class CollectionComponent {
     const target = event.target;
     if (target instanceof Node && this.host.nativeElement.querySelector('.menu-wrap')?.contains(target)) return;
     this.menuOpen.set(false);
-  }
-
-  protected scrollTop(): void {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
   }
 
   readonly owned = computed(() => {

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Meta } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -327,10 +327,6 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
         />
       }
     }
-
-    @if (showTop()) {
-      <button type="button" class="to-top" aria-label="Volver arriba" (click)="scrollTop()"><span aria-hidden="true">↑</span></button>
-    }
   `,
   styles: [
     `
@@ -429,7 +425,6 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .tag--missing { color: #fef2f2; background: #991b1b; }
       .tag--traded { color: #fff7ed; background: #c2410c; }
       .tag--dup { color: #eff6ff; background: #1e3a8a; }
-      .to-top { position: fixed; inset-inline-end: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 20; width: 2.75rem; height: 2.75rem; font: inherit; font-size: 1.25rem; color: #fff; cursor: pointer; background: var(--kr-blue-600, #1d4fd7); border: 0; border-radius: 50%; box-shadow: 0 4px 12px rgba(15, 27, 51, 0.3); }
       .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
       .grid > li { min-width: 0; }
       .cta { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); margin-block-start: var(--kr-space-8); padding: var(--kr-space-5); text-align: center; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
@@ -499,7 +494,6 @@ export class SharedCollectionComponent {
   protected readonly section = signal('');
   protected readonly listModal = signal(false);
   protected readonly checkOpen = signal(false);
-  protected readonly showTop = signal(false);
   protected readonly summaryOpen = signal(false);
   protected readonly order = signal<'asc' | 'desc'>('asc');
   private readonly collapsed = signal<ReadonlySet<string>>(new Set());
@@ -623,13 +617,6 @@ export class SharedCollectionComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    // Botón «volver arriba»: un único listener pasivo.
-    afterNextRender(() => {
-      const update = (): void => this.showTop.set(window.scrollY > 350);
-      window.addEventListener('scroll', update, { passive: true });
-      update();
-      destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
-    });
     // Los enlaces compartidos no se indexan.
     this.meta.addTag({ name: 'robots', content: 'noindex, nofollow' });
     destroyRef.onDestroy(() => this.meta.removeTag("name='robots'"));
@@ -679,11 +666,6 @@ export class SharedCollectionComponent {
       default:
         return this.content().stickers.length;
     }
-  }
-
-  protected scrollTop(): void {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
   }
 
   protected badgeOf(id: string): Badge {
