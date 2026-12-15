@@ -14,7 +14,7 @@ import { CheckNumbersModalComponent } from './check-numbers-modal.component';
 import { CollectionStore } from '../catalog/collection-store';
 import { AlbumContent, Section, Sticker, childSections, childStickers, stickerIdsInSubtree } from '../catalog/stickers';
 import { rememberReturnUrl } from '../../core/auth/return-url';
-import { copyText } from './copy-text';
+import { MatchGroup, MatchesSummaryModalComponent } from './matches-summary-modal.component';
 import { SharedCollection, SharedCollectionService } from './shared-collection.service';
 
 type ViewKey = 'all' | 'missing' | 'owned' | 'duplicates' | 'obtained';
@@ -27,11 +27,6 @@ interface Group {
   readonly title: string;
   readonly depth: number;
   readonly stickers: readonly Sticker[];
-}
-
-interface MatchGroup {
-  readonly title: string;
-  readonly labels: readonly string[];
 }
 
 interface SectionOption {
@@ -55,7 +50,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
 @Component({
   selector: 'app-shared-collection',
   standalone: true,
-  imports: [RouterLink, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent],
+  imports: [RouterLink, BrandLogoComponent, CoverComponent, StickerFaceComponent, ListExportModalComponent, CheckNumbersModalComponent, MatchesSummaryModalComponent],
   template: `
     <header class="bar">
       <a class="brand" routerLink="/" aria-label="Kromly, ir al inicio"><app-brand-logo size="md" /></a>
@@ -122,65 +117,31 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                 </div>
               </header>
 
-              @if (matches(); as m) {
-                <section class="match" aria-labelledby="match-title">
-                  <h2 id="match-title">Coincidencias contigo</h2>
-                  @if (m.wantCount === 0 && m.giveCount === 0) {
-                    <p class="match-text">Por ahora no hay coincidencias: nadie tiene repes que le falten al otro.</p>
-                  } @else {
-                    <p class="match-text">
-                      <strong>{{ m.wantCount }}</strong> que te faltan tiene repes ·
-                      <strong>{{ m.giveCount }}</strong> que le faltan tienes repes
-                    </p>
-                    <div class="match-actions">
-                      <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [attr.aria-expanded]="matchOpen()" (click)="matchOpen.set(!matchOpen())">
-                        {{ matchOpen() ? 'Ocultar detalle' : 'Ver detalle' }}
-                      </button>
-                      <button type="button" class="kr-btn kr-btn--primary kr-btn--small" (click)="copyMatches(m)">
-                        {{ matchCopied() ? '¡Copiado!' : 'Copiar resumen' }}
-                      </button>
-                    </div>
-                    @if (matchCopyFailed()) {
-                      <p class="match-error" role="alert">No hemos podido copiar el resumen.</p>
-                    }
-                    @if (matchOpen()) {
-                      <div class="match-detail">
-                        @if (m.want.length > 0) {
-                          <h3>Te interesan (tiene repes y te faltan)</h3>
-                          @for (g of m.want; track g.title) {
-                            <p class="match-line"><b>{{ g.title }}:</b> {{ g.labels.join(', ') }}</p>
-                          }
-                        }
-                        @if (m.give.length > 0) {
-                          <h3>Le interesan (le faltan y tienes repes)</h3>
-                          @for (g of m.give; track g.title) {
-                            <p class="match-line"><b>{{ g.title }}:</b> {{ g.labels.join(', ') }}</p>
-                          }
-                        }
-                      </div>
-                    }
-                  }
-                </section>
-              }
-
-              <div class="actions" role="group" aria-label="Herramientas">
-                <button type="button" class="kr-btn kr-btn--secondary" aria-haspopup="dialog" (click)="listModal.set(true)">Listas</button>
-                <button type="button" class="kr-btn kr-btn--secondary" aria-haspopup="dialog" (click)="checkOpen.set(true)">Comprobar números</button>
-              </div>
-
-              <div class="views" role="group" aria-label="Filtrar cromos">
-                @for (option of views; track option.id) {
-                  <button type="button" class="chip" [attr.aria-pressed]="view() === option.id" (click)="view.set(option.id)">
-                    {{ option.label }}
-                  </button>
-                }
+              <div class="tabs" role="group" aria-label="Vista del álbum">
+                <button type="button" class="tab" [attr.aria-pressed]="true">Colección</button>
+                <button type="button" class="tab" aria-haspopup="dialog" (click)="listModal.set(true)">Listas</button>
+                <button type="button" class="tab" aria-haspopup="dialog" (click)="checkOpen.set(true)">Comprobar números</button>
               </div>
 
               <div class="toolbar">
-                <label class="field search">
-                  <span class="kr-visually-hidden">Buscar por número o nombre</span>
-                  <input type="search" autocomplete="off" placeholder="Buscar #145 o nombre..." [value]="query()" (input)="query.set($any($event.target).value)" />
-                </label>
+                <div class="search-row">
+                  <label class="field search">
+                    <span class="kr-visually-hidden">Buscar por número o nombre</span>
+                    <input type="search" autocomplete="off" placeholder="Buscar #145 o nombre..." [value]="query()" (input)="query.set($any($event.target).value)" />
+                    @if (query()) {
+                      <button type="button" class="clear-search" aria-label="Borrar búsqueda" (click)="query.set('')"><span aria-hidden="true">✕</span></button>
+                    }
+                  </label>
+                  <label class="order">
+                    <span class="kr-visually-hidden">Ordenar</span>
+                    <svg class="order-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4v16" /><path d="m3 16 4 4 4-4" /><path d="M17 20V4" /><path d="m13 8 4-4 4 4" /></svg>
+                    <select [value]="order()" (change)="order.set($any($event.target).value)">
+                      <option value="asc">Orden del álbum</option>
+                      <option value="desc">Orden inverso</option>
+                    </select>
+                  </label>
+                </div>
+
                 @if (sectionOptions().length > 0) {
                   <label class="field">
                     <span class="kr-visually-hidden">Sección</span>
@@ -192,14 +153,40 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                     </select>
                   </label>
                 }
+
+                <div class="filter-strip">
+                  <div class="views" role="group" aria-label="Filtrar cromos">
+                    @for (option of views; track option.id) {
+                      <button type="button" class="view" [attr.aria-pressed]="view() === option.id" (click)="view.set(option.id)">
+                        {{ option.label }}@if (option.id !== 'all') { ({{ viewCount(option.id) }}) }
+                      </button>
+                    }
+                  </div>
+                </div>
               </div>
 
-              <p class="count" role="status" aria-live="polite">{{ shownCount() === 1 ? '1 cromo' : shownCount() + ' cromos' }}</p>
+              @if (matches(); as m) {
+                <section class="match" [class.match--yes]="m.wantCount + m.giveCount > 0" [class.match--no]="m.wantCount + m.giveCount === 0" aria-labelledby="match-title">
+                  <div class="match-body">
+                    <h2 id="match-title">Coincidencias contigo</h2>
+                    @if (m.wantCount + m.giveCount === 0) {
+                      <p class="match-text">Por ahora no hay coincidencias: nadie tiene repes que le falten al otro.</p>
+                    } @else {
+                      <p class="match-text">
+                        <strong>{{ m.wantCount }}</strong> que te faltan tiene repes ·
+                        <strong>{{ m.giveCount }}</strong> que le faltan tienes repes
+                      </p>
+                    }
+                  </div>
+                  @if (m.wantCount + m.giveCount > 0) {
+                    <button type="button" class="match-btn" aria-haspopup="dialog" (click)="summaryOpen.set(true)">Ver resumen</button>
+                  }
+                </section>
+              }
 
-              @if (groups().length === 0) {
-                <p class="none-inline">Ningún cromo coincide con los filtros.</p>
-              } @else {
-                @if (content().sections.length > 0) {
+              <div class="results-row">
+                <p class="results" role="status" aria-live="polite">{{ shownCount() === 1 ? '1 cromo' : shownCount() + ' cromos' }}</p>
+                @if (content().sections.length > 0 && groups().length > 0) {
                   <div class="expand-links" role="group" aria-label="Secciones">
                     <button type="button" class="exp-btn" (click)="expandAll()">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
@@ -211,6 +198,11 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                     </button>
                   </div>
                 }
+              </div>
+
+              @if (groups().length === 0) {
+                <p class="none-inline">Ningún cromo coincide con los filtros.</p>
+              } @else {
                 @for (group of groups(); track group.id) {
                   <section class="group" [style.--depth]="group.depth > 0 ? group.depth - 1 : 0">
                     @if (group.title) {
@@ -272,6 +264,11 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
           (closed)="listModal.set(false)"
         />
       }
+      @if (summaryOpen()) {
+        @if (matches(); as m) {
+          <app-matches-summary-modal [albumTitle]="data.album.title" [want]="m.want" [give]="m.give" (closed)="summaryOpen.set(false)" />
+        }
+      }
       @if (checkOpen()) {
         <app-check-numbers-modal
           [albumTitle]="data.album.title"
@@ -313,23 +310,41 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .pct { font-weight: 700; font-size: 0.9375rem; }
       .legend { display: flex; flex-wrap: wrap; gap: var(--kr-space-1) var(--kr-space-4); margin: var(--kr-space-2) 0 0; padding: 0; font-size: 0.875rem; list-style: none; color: var(--kr-muted); }
       .legend strong { color: var(--kr-ink); }
-      .views { display: flex; gap: var(--kr-space-2); margin-block-end: var(--kr-space-3); padding-block-end: var(--kr-space-1); overflow-x: auto; }
-      .chip { flex: none; min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); white-space: nowrap; cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-full); }
-      .chip[aria-pressed='true'] { font-weight: 600; color: var(--kr-blue-700); background: var(--kr-blue-100); border-color: var(--kr-blue-600); }
-      .toolbar { display: grid; gap: var(--kr-space-3); margin-block-end: var(--kr-space-3); }
-      .field input, .field select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); }
-      .count { margin: 0 0 var(--kr-space-3); font-size: 0.8125rem; color: var(--kr-muted); }
+      .tabs { display: flex; gap: 0.25rem; margin-block: 0.5rem 0.75rem; padding: 0.25rem; background: #e7eaf2; border-radius: 0.875rem; }
+      .tab { flex: 1 1 0; min-height: 2.5rem; padding: 0 0.5rem; font: inherit; font-size: 0.9375rem; color: var(--kr-ink, #0f1b33); cursor: pointer; touch-action: manipulation; background: none; border: 0; border-radius: 0.625rem; }
+      .tab[aria-pressed='true'] { font-weight: 600; color: #1740b8; background: #fff; box-shadow: 0 1px 3px rgba(15, 27, 51, 0.15); }
+      .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; gap: 0.75rem; margin-block-start: 1rem; }
+      .search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.5rem; }
+      .field { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
+      .field input, .field select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0 0.75rem; font: inherit; font-weight: 400; color: #202124; background: #fff; border: 1px solid #5f6368; border-radius: 0.375rem; }
+      .search { position: relative; }
+      .search input { padding-inline-end: 2.75rem; }
+      .clear-search { position: absolute; inset-block-end: 0; inset-inline-end: 0; width: 2.75rem; height: 2.75rem; font: inherit; color: #5f6368; cursor: pointer; background: none; border: 0; }
+      .order { position: relative; display: flex; align-items: center; }
+      .order-icon { position: absolute; inset-inline-start: 0.625rem; color: var(--kr-blue-700, #1740b8); pointer-events: none; }
+      .order select { width: 100%; min-height: 2.75rem; padding: 0 0.625rem 0 2.125rem; font: inherit; font-size: 0.875rem; color: #202124; background: #fff; border: 1px solid #5f6368; border-radius: 0.375rem; }
+      @media (max-width: 29rem) {
+        .order select { width: 2.75rem; padding: 0; color: transparent; appearance: none; -webkit-appearance: none; }
+        .order select option { color: #202124; }
+      }
+      .filter-strip { display: contents; }
+      .views { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+      .view { min-height: 2.75rem; padding: 0 1rem; font: inherit; color: #202124; cursor: pointer; touch-action: manipulation; background: #fff; border: 1px solid #5f6368; border-radius: 999px; }
+      .view[aria-pressed='true'] { font-weight: 700; color: #fff; background: #1a3d7c; border-color: #1a3d7c; }
+      .results-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; margin-block: 1rem 0.75rem; }
+      .results { margin: 0; color: #3c4043; }
+      .match { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-start: 0.75rem; padding: var(--kr-space-3) var(--kr-space-4); border: 1px solid; border-radius: var(--kr-radius-md); }
+      .match--yes { color: #14532d; background: #dcfce7; border-color: #4ade80; }
+      .match--no { color: #7f1d1d; background: #fee2e2; border-color: #f87171; }
+      .match-body { flex: 1 1 14rem; min-width: 0; }
+      .match h2 { margin: 0; font-size: 1rem; }
+      .match-text { margin: 0.125rem 0 0; font-size: 0.9375rem; }
+      .match-btn { min-height: 2.5rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.875rem; font-weight: 700; color: #fff; cursor: pointer; background: #166534; border: 1px solid #14532d; border-radius: 999px; }
+      .match-btn:hover { background: #14532d; }
       .none-inline { padding: var(--kr-space-6); text-align: center; color: var(--kr-muted); background: var(--kr-surface); border-radius: var(--kr-radius-lg); }
       .match { margin-block-end: var(--kr-space-4); padding: var(--kr-space-3) var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-inline-start: 4px solid var(--kr-orange-500, #f97316); border-radius: var(--kr-radius-md); }
       .match h2 { margin: 0; font-size: 1rem; }
       .match-text { margin: var(--kr-space-1) 0 0; font-size: 0.9375rem; }
-      .match-actions .kr-btn { min-height: 2.25rem; padding: 0 var(--kr-space-3); font-size: 0.8125rem; }
-      .match-actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-start: var(--kr-space-2); }
-      .match-error { margin: var(--kr-space-2) 0 0; font-size: 0.8125rem; color: var(--kr-red-700, #b42318); }
-      .match-detail { margin-block-start: var(--kr-space-3); }
-      .match-detail h3 { margin: var(--kr-space-3) 0 var(--kr-space-1); font-size: 0.875rem; color: var(--kr-muted); }
-      .match-line { margin: 0 0 var(--kr-space-1); font-size: 0.875rem; overflow-wrap: anywhere; }
-      .actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-end: var(--kr-space-3); }
       .expand-links { display: flex; align-items: center; gap: 0.5rem; margin-block-end: var(--kr-space-3); }
       .exp-btn { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.5rem; padding: 0 0.75rem 0 0.5rem; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--kr-blue-700, #1740b8); white-space: nowrap; cursor: pointer; touch-action: manipulation; background: #fff; border: 1px solid #9fb1d6; border-radius: 999px; }
       .exp-btn:hover { background: var(--kr-blue-100, #e7eefd); border-color: var(--kr-blue-600, #1d4fd7); }
@@ -357,9 +372,11 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .grid > li { min-width: 0; }
       .cta { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); margin-block-start: var(--kr-space-8); padding: var(--kr-space-5); text-align: center; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
       .cta p { margin: 0; }
-      /* Móvil: mismas medidas que la tira de filtros de la colección: una fila deslizable sin barra visible. */
+      /* Móvil: todos los filtros en una única fila deslizable, sin barra visible (igual que la colección). */
       @media (max-width: 47.99rem) {
-        .views {
+        .filter-strip {
+          display: flex;
+          flex-direction: row;
           flex-wrap: nowrap;
           align-items: center;
           gap: 0.375rem;
@@ -371,24 +388,19 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
           -webkit-overflow-scrolling: touch;
           scrollbar-width: none;
           -ms-overflow-style: none;
-          padding-block-end: 0;
           padding-inline-end: 1.5rem;
           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
           mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
         }
-        .views::-webkit-scrollbar { display: none; }
-        .views .chip {
-          flex: 0 0 auto;
-          min-height: 2.25rem;
-          padding: 0.3125rem 0.625rem;
-          font-size: 0.75rem;
-          white-space: nowrap;
-        }
+        .filter-strip::-webkit-scrollbar { display: none; }
+        .filter-strip > .views { display: contents; }
+        .filter-strip .view { flex: 0 0 auto; min-height: 2.25rem; padding: 0.3125rem 0.625rem; font-size: 0.75rem; white-space: nowrap; }
       }
       @media (min-width: 48rem) {
         .bar { padding-inline: var(--kr-space-8); }
         .cover-box { width: 8.5rem; }
-        .toolbar { grid-template-columns: minmax(0, 1fr) 16rem; }
+        .tabs { display: inline-flex; }
+        .tab { flex: none; min-width: 8rem; }
         .grid { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 1rem; }
       }
     `
@@ -420,9 +432,8 @@ export class SharedCollectionComponent {
   protected readonly listModal = signal(false);
   protected readonly checkOpen = signal(false);
   protected readonly showTop = signal(false);
-  protected readonly matchOpen = signal(false);
-  protected readonly matchCopied = signal(false);
-  protected readonly matchCopyFailed = signal(false);
+  protected readonly summaryOpen = signal(false);
+  protected readonly order = signal<'asc' | 'desc'>('asc');
   private readonly collapsed = signal<ReadonlySet<string>>(new Set());
 
   protected readonly content = computed<AlbumContent>(() => {
@@ -491,7 +502,8 @@ export class SharedCollectionComponent {
       for (const child of childSections(content, parentId)) walk(child, depth + 1);
     };
     walk(null, 0);
-    return out;
+    if (this.order() === 'asc') return out;
+    return out.reverse().map((g) => ({ ...g, stickers: [...g.stickers].reverse() }));
   });
 
   protected readonly shownCount = computed(() => this.groups().reduce((sum, g) => sum + g.stickers.length, 0));
@@ -519,7 +531,7 @@ export class SharedCollectionComponent {
     const iMiss = (id: string): boolean => !myOwned.has(id) && !myObtained.has(id);
     const want = this.groupMatches(content, (s) => (data.extras.get(s.id) ?? 0) > 0 && iMiss(s.id));
     const give = this.groupMatches(content, (s) => theirMissing(s.id) && (myExtras.get(s.id) ?? 0) > 0);
-    const count = (list: readonly MatchGroup[]): number => list.reduce((sum, g) => sum + g.labels.length, 0);
+    const count = (list: readonly MatchGroup[]): number => list.reduce((sum, g) => sum + g.items.length, 0);
     return { want, give, wantCount: count(want), giveCount: count(give) };
   });
 
@@ -528,43 +540,14 @@ export class SharedCollectionComponent {
     const out: MatchGroup[] = [];
     const walk = (parent: Section | null): void => {
       const parentId = parent?.id ?? null;
-      const labels = childStickers(content, parentId).filter(keep).map((s) => s.visibleCode ?? s.title);
-      if (labels.length > 0) out.push({ title: parent ? parent.title : content.sections.length > 0 ? 'General' : 'Cromos', labels });
+      const items = childStickers(content, parentId)
+        .filter(keep)
+        .map((s) => ({ code: s.visibleCode ?? s.title, name: s.visibleCode ? s.title : '' }));
+      if (items.length > 0) out.push({ title: parent ? parent.title : content.sections.length > 0 ? 'General' : 'Cromos', items });
       for (const child of childSections(content, parentId)) walk(child);
     };
     walk(null);
     return out;
-  }
-
-  protected async copyMatches(m: { want: readonly MatchGroup[]; give: readonly MatchGroup[]; wantCount: number; giveCount: number }): Promise<void> {
-    const title = this.shared()?.album.title ?? '';
-    const block = (heading: string, count: number, groups: readonly MatchGroup[]): string[] =>
-      count === 0 ? [] : [`${heading} (${count}):`, ...groups.map((g) => `${g.title}: ${g.labels.join(', ')}`)];
-    const text = [
-      `Coincidencias · ${title}`,
-      ...block('Tiene repes que me faltan', m.wantCount, m.want),
-      ...block('Le faltan y tengo repes', m.giveCount, m.give)
-    ].join('\n');
-    const ok = await copyText(text);
-    this.matchCopyFailed.set(!ok);
-    this.matchCopied.set(ok);
-    if (ok) setTimeout(() => this.matchCopied.set(false), 2500);
-  }
-
-  constructor() {
-    const destroyRef = inject(DestroyRef);
-    afterNextRender(() => {
-      const update = (): void => this.showTop.set(window.scrollY > 350);
-      window.addEventListener('scroll', update, { passive: true });
-      update();
-      destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
-    });
-    this.meta.addTag({ name: 'robots', content: 'noindex, nofollow' });
-    destroyRef.onDestroy(() => this.meta.removeTag("name='robots'"));
-    effect(() => {
-      const code = this.code();
-      untracked(() => void this.load(code));
-    });
   }
 
   /** Abierto salvo que se haya plegado; con una búsqueda activa siempre se muestra para no ocultar resultados. */
@@ -586,6 +569,23 @@ export class SharedCollectionComponent {
 
   protected expandAll(): void {
     this.collapsed.set(new Set());
+  }
+
+  /** Cantidad entre paréntesis de cada filtro de estado. */
+  protected viewCount(key: ViewKey): number {
+    const c = this.counts();
+    switch (key) {
+      case 'missing':
+        return c.missing;
+      case 'owned':
+        return c.owned;
+      case 'duplicates':
+        return c.duplicates;
+      case 'obtained':
+        return c.obtained;
+      default:
+        return this.content().stickers.length;
+    }
   }
 
   protected scrollTop(): void {
@@ -637,7 +637,7 @@ export class SharedCollectionComponent {
     this.query.set('');
     this.section.set('');
     this.collapsed.set(new Set());
-    this.matchOpen.set(false);
+    this.summaryOpen.set(false);
     await this.catalog.loaded;
     const result = await this.service.fetchShared(code);
     if (!result.ok) {
