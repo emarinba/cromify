@@ -799,10 +799,22 @@ interface SectionNode {
         border-radius: 0 0 0.5rem 0.5rem;
       }
 
+      .toolbar > * {
+        min-width: 0;
+        max-width: 100%;
+      }
+
       .chips {
+        display: flex;
+        flex-direction: row;
         flex-wrap: nowrap;
-        gap: 0.5rem;
+        align-items: center;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        gap: 0.375rem;
         overflow-x: auto;
+        overflow-y: hidden;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
         -ms-overflow-style: none;
@@ -811,6 +823,12 @@ interface SectionNode {
 
       /* Difuminado a la derecha en móvil: sugiere que se puede deslizar. */
       @media (max-width: 47.99rem) {
+        .chips .view {
+          min-height: 2.25rem;
+          padding: 0.3125rem 0.625rem;
+          font-size: 0.75rem;
+        }
+
         .chips {
           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
           mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
@@ -926,6 +944,9 @@ interface SectionNode {
 
       .toolbar {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        min-width: 0;
+        max-width: 100%;
         gap: 0.75rem;
         margin-block-start: 1rem;
       }

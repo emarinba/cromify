@@ -42,24 +42,24 @@ interface Group {
           </button>
         </header>
 
-        <div class="tabs" role="group" aria-label="Qué lista">
-          <button type="button" class="opt" [attr.aria-pressed]="list() === 'missing'" (click)="list.set('missing')">
-            Faltantes ({{ missingEntries().length }})
+        <div class="tabs" role="tablist" aria-label="Qué lista">
+          <button type="button" role="tab" class="tab" id="tab-missing" [attr.aria-selected]="list() === 'missing'" (click)="list.set('missing')">
+            Faltantes <span class="tab-count">{{ missingEntries().length }}</span>
           </button>
-          <button type="button" class="opt" [attr.aria-pressed]="list() === 'duplicates'" (click)="list.set('duplicates')">
-            Repetidos ({{ duplicateEntries().length }})
+          <button type="button" role="tab" class="tab" id="tab-duplicates" [attr.aria-selected]="list() === 'duplicates'" (click)="list.set('duplicates')">
+            Repetidos <span class="tab-count">{{ duplicateEntries().length }}</span>
           </button>
         </div>
 
-        <div class="options">
-          <label class="field">
-            <span>Agrupar</span>
-            <select [value]="grouping()" (change)="grouping.set($any($event.target).value)">
-              <option value="none" [selected]="grouping() === 'none'">Sin agrupar (lista corrida)</option>
-              <option value="section" [selected]="grouping() === 'section'">Por bloque / sección</option>
-              <option value="range" [selected]="grouping() === 'range'">{{ typeAttribute() ? 'Por tipo' : 'Por rango' }}</option>
-            </select>
-          </label>
+        <div class="options" role="tabpanel" [attr.aria-labelledby]="list() === 'missing' ? 'tab-missing' : 'tab-duplicates'">
+          <div class="field">
+            <span id="group-label">Agrupar</span>
+            <div class="seg" role="radiogroup" aria-labelledby="group-label">
+              <button type="button" role="radio" class="seg-opt" [attr.aria-checked]="grouping() === 'none'" (click)="grouping.set('none')">Sin agrupar</button>
+              <button type="button" role="radio" class="seg-opt" [attr.aria-checked]="grouping() === 'section'" (click)="grouping.set('section')">Por sección</button>
+              <button type="button" role="radio" class="seg-opt" [attr.aria-checked]="grouping() === 'range'" (click)="grouping.set('range')">{{ typeAttribute() ? 'Por tipo' : 'Por rango' }}</button>
+            </div>
+          </div>
 
           @if (list() === 'duplicates') {
             <label class="check">
@@ -121,13 +121,20 @@ interface Group {
         flex-direction: column;
         gap: var(--kr-space-3, 0.75rem);
         width: 100%;
-        max-width: 38rem;
+        max-width: min(38rem, calc(100vw - 1.5rem));
         max-height: 92vh;
-        padding: var(--kr-space-4, 1rem);
+        padding: 0 var(--kr-space-4, 1rem) var(--kr-space-4, 1rem);
         overflow-y: auto;
         color: var(--kr-ink, #0f1b33);
         background: var(--kr-surface, #fff);
         border-radius: 1.5rem 1.5rem 0 0;
+      }
+
+      @media (min-width: 48rem) {
+        .preview {
+          max-height: 11rem;
+          font-size: 0.875rem;
+        }
       }
 
       @media (min-width: 40rem) {
@@ -145,9 +152,16 @@ interface Group {
         align-items: flex-start;
         justify-content: space-between;
         gap: var(--kr-space-3, 0.75rem);
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding-block: var(--kr-space-4, 1rem) var(--kr-space-2, 0.5rem);
+        background: var(--kr-surface, #fff);
       }
 
       h2 {
+        min-width: 0;
+        overflow-wrap: anywhere;
         margin: 0;
         font-size: 1.125rem;
         line-height: 1.4;
@@ -167,26 +181,66 @@ interface Group {
 
       .tabs {
         display: flex;
-        gap: var(--kr-space-2, 0.5rem);
+        border-block-end: 1px solid var(--kr-line, #e3e8f2);
       }
 
-      .opt {
+      .tab {
         flex: 1;
         min-height: 2.75rem;
         padding: 0 var(--kr-space-3, 0.75rem);
+        margin-block-end: -1px;
         font: inherit;
+        font-weight: 500;
+        color: var(--kr-muted, #51607d);
+        cursor: pointer;
+        background: none;
+        border: 0;
+        border-block-end: 3px solid transparent;
+        border-radius: 0.5rem 0.5rem 0 0;
+      }
+
+      .tab[aria-selected='true'] {
+        font-weight: 700;
+        color: #1e3a8a;
+        background: rgba(30, 58, 138, 0.08);
+        border-block-end-color: #1e3a8a;
+      }
+
+      .tab-count {
+        display: inline-block;
+        min-width: 1.5rem;
+        padding: 0 0.375rem;
+        font-size: 0.8125rem;
+        text-align: center;
+        background: rgba(30, 58, 138, 0.1);
+        border-radius: 999px;
+      }
+
+      .seg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+      }
+
+      .seg-opt {
+        flex: 1 1 auto;
+        min-height: 2.5rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        font-size: 0.875rem;
         color: inherit;
+        white-space: nowrap;
         cursor: pointer;
         background: var(--kr-surface, #fff);
         border: 1px solid var(--kr-line-strong, #7c8aa6);
         border-radius: 999px;
       }
 
-      .opt[aria-pressed='true'] {
-        font-weight: 600;
-        color: var(--kr-blue-700, #1740b8);
-        background: var(--kr-blue-100, #e7eefd);
-        border-color: var(--kr-blue-600, #1d4fd7);
+      .seg-opt[aria-checked='true'] {
+        font-weight: 700;
+        color: #fff;
+        background: #1e3a8a;
+        border-color: #1e3a8a;
       }
 
       .options {
@@ -203,17 +257,6 @@ interface Group {
         gap: 0.25rem;
         font-size: 0.8125rem;
         color: var(--kr-muted, #51607d);
-      }
-
-      .field select {
-        min-height: 2.75rem;
-        padding: 0 var(--kr-space-3, 0.75rem);
-        font: inherit;
-        font-size: 0.9375rem;
-        color: var(--kr-ink, #0f1b33);
-        background: var(--kr-surface, #fff);
-        border: 1px solid var(--kr-line-strong, #7c8aa6);
-        border-radius: 0.75rem;
       }
 
       .check {
@@ -241,13 +284,13 @@ interface Group {
       }
 
       .preview {
-        min-height: 6rem;
-        max-height: 40vh;
+        min-height: 3rem;
+        max-height: 7.5rem;
         margin: 0;
         padding: var(--kr-space-3, 0.75rem);
         overflow: auto;
         font: inherit;
-        font-size: 0.875rem;
+        font-size: 0.8125rem;
         line-height: 1.5;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
@@ -285,7 +328,6 @@ interface Group {
       }
 
       button:focus-visible,
-      select:focus-visible,
       input:focus-visible,
       .preview:focus-visible {
         outline: 3px solid var(--kr-blue-600, #1d4fd7);
