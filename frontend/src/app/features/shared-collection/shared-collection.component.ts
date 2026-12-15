@@ -11,7 +11,9 @@ import { CatalogStore } from '../catalog/catalog-store';
 import { StickerFaceComponent } from '../catalog/sticker-face.component';
 import { ListExportModalComponent } from '../catalog/list-export-modal.component';
 import { CheckNumbersModalComponent } from './check-numbers-modal.component';
+import { CollectionStore } from '../catalog/collection-store';
 import { AlbumContent, Section, Sticker, childSections, childStickers, stickerIdsInSubtree } from '../catalog/stickers';
+import { copyText } from './copy-text';
 import { SharedCollection, SharedCollectionService } from './shared-collection.service';
 
 type ViewKey = 'all' | 'missing' | 'owned' | 'duplicates' | 'obtained';
@@ -24,6 +26,11 @@ interface Group {
   readonly title: string;
   readonly depth: number;
   readonly stickers: readonly Sticker[];
+}
+
+interface MatchGroup {
+  readonly title: string;
+  readonly labels: readonly string[];
 }
 
 interface SectionOption {
@@ -86,7 +93,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
               <p class="readonly-banner" role="note">
                 Colección compartida · solo lectura.
                 @if (auth.isAuthenticated()) {
-                  <a class="kr-link" routerLink="/albums/{{ data.album.id }}/collection">Gestionar mi propia colección</a>
+                  <a class="kr-link" routerLink="/albums/{{ data.album.id }}/collection">{{ hasAlbum() ? 'Gestionar mi propia colección' : 'Añadir este álbum a mis colecciones' }}</a>
                 } @else {
                   <a class="kr-link" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Regístrate</a> o
                   <a class="kr-link" routerLink="/entrar" [queryParams]="{ modo: 'login' }">identifícate en Kromly</a>
@@ -113,6 +120,47 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
                   </ul>
                 </div>
               </header>
+
+              @if (matches(); as m) {
+                <section class="match" aria-labelledby="match-title">
+                  <h2 id="match-title">Coincidencias contigo</h2>
+                  @if (m.wantCount === 0 && m.giveCount === 0) {
+                    <p class="match-text">Por ahora no hay coincidencias: nadie tiene repes que le falten al otro.</p>
+                  } @else {
+                    <p class="match-text">
+                      <strong>{{ m.wantCount }}</strong> que te faltan tiene repes ·
+                      <strong>{{ m.giveCount }}</strong> que le faltan tienes repes
+                    </p>
+                    <div class="match-actions">
+                      <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" [attr.aria-expanded]="matchOpen()" (click)="matchOpen.set(!matchOpen())">
+                        {{ matchOpen() ? 'Ocultar detalle' : 'Ver detalle' }}
+                      </button>
+                      <button type="button" class="kr-btn kr-btn--primary kr-btn--small" (click)="copyMatches(m)">
+                        {{ matchCopied() ? '¡Copiado!' : 'Copiar resumen' }}
+                      </button>
+                    </div>
+                    @if (matchCopyFailed()) {
+                      <p class="match-error" role="alert">No hemos podido copiar el resumen.</p>
+                    }
+                    @if (matchOpen()) {
+                      <div class="match-detail">
+                        @if (m.want.length > 0) {
+                          <h3>Te interesan (tiene repes y te faltan)</h3>
+                          @for (g of m.want; track g.title) {
+                            <p class="match-line"><b>{{ g.title }}:</b> {{ g.labels.join(', ') }}</p>
+                          }
+                        }
+                        @if (m.give.length > 0) {
+                          <h3>Le interesan (le faltan y tienes repes)</h3>
+                          @for (g of m.give; track g.title) {
+                            <p class="match-line"><b>{{ g.title }}:</b> {{ g.labels.join(', ') }}</p>
+                          }
+                        }
+                      </div>
+                    }
+                  }
+                </section>
+              }
 
               <div class="actions" role="group" aria-label="Herramientas">
                 <button type="button" class="kr-btn kr-btn--secondary" aria-haspopup="dialog" (click)="listModal.set(true)">Listas</button>
@@ -265,6 +313,15 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .field input, .field select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0 var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); }
       .count { margin: 0 0 var(--kr-space-3); font-size: 0.8125rem; color: var(--kr-muted); }
       .none-inline { padding: var(--kr-space-6); text-align: center; color: var(--kr-muted); background: var(--kr-surface); border-radius: var(--kr-radius-lg); }
+      .match { margin-block-end: var(--kr-space-4); padding: var(--kr-space-3) var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-inline-start: 4px solid var(--kr-orange-500, #f97316); border-radius: var(--kr-radius-md); }
+      .match h2 { margin: 0; font-size: 1rem; }
+      .match-text { margin: var(--kr-space-1) 0 0; font-size: 0.9375rem; }
+      .match-actions .kr-btn { min-height: 2.25rem; padding: 0 var(--kr-space-3); font-size: 0.8125rem; }
+      .match-actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-start: var(--kr-space-2); }
+      .match-error { margin: var(--kr-space-2) 0 0; font-size: 0.8125rem; color: var(--kr-red-700, #b42318); }
+      .match-detail { margin-block-start: var(--kr-space-3); }
+      .match-detail h3 { margin: var(--kr-space-3) 0 var(--kr-space-1); font-size: 0.875rem; color: var(--kr-muted); }
+      .match-line { margin: 0 0 var(--kr-space-1); font-size: 0.875rem; overflow-wrap: anywhere; }
       .actions { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); margin-block-end: var(--kr-space-3); }
       .fold-all { display: flex; gap: var(--kr-space-4); margin-block-end: var(--kr-space-2); }
       .fold-all button { min-height: 2.25rem; padding: 0; font: inherit; font-size: 0.875rem; cursor: pointer; background: none; border: 0; }
@@ -287,6 +344,34 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .grid > li { min-width: 0; }
       .cta { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); margin-block-start: var(--kr-space-8); padding: var(--kr-space-5); text-align: center; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
       .cta p { margin: 0; }
+      /* Móvil: mismas medidas que la tira de filtros de la colección: una fila deslizable sin barra visible. */
+      @media (max-width: 47.99rem) {
+        .views {
+          flex-wrap: nowrap;
+          align-items: center;
+          gap: 0.375rem;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          overflow-x: auto;
+          overflow-y: hidden;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+          padding-block-end: 0;
+          padding-inline-end: 1.5rem;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+        }
+        .views::-webkit-scrollbar { display: none; }
+        .views .chip {
+          flex: 0 0 auto;
+          min-height: 2.25rem;
+          padding: 0.3125rem 0.625rem;
+          font-size: 0.75rem;
+          white-space: nowrap;
+        }
+      }
       @media (min-width: 48rem) {
         .bar { padding-inline: var(--kr-space-8); }
         .cover-box { width: 8.5rem; }
@@ -301,6 +386,7 @@ export class SharedCollectionComponent {
   private readonly service = inject(SharedCollectionService);
   private readonly catalog = inject(CatalogStore);
   private readonly meta = inject(Meta);
+  private readonly mine = inject(CollectionStore);
 
   private readonly code = toSignal(inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('code') ?? '')), { initialValue: '' });
 
@@ -321,6 +407,9 @@ export class SharedCollectionComponent {
   protected readonly listModal = signal(false);
   protected readonly checkOpen = signal(false);
   protected readonly showTop = signal(false);
+  protected readonly matchOpen = signal(false);
+  protected readonly matchCopied = signal(false);
+  protected readonly matchCopyFailed = signal(false);
   private readonly collapsed = signal<ReadonlySet<string>>(new Set());
 
   protected readonly content = computed<AlbumContent>(() => {
@@ -393,6 +482,61 @@ export class SharedCollectionComponent {
   });
 
   protected readonly shownCount = computed(() => this.groups().reduce((sum, g) => sum + g.stickers.length, 0));
+
+  /** El visitante tiene sesión y este mismo álbum en su colección (su estado se carga con la sesión). */
+  protected readonly hasAlbum = computed(() => {
+    const data = this.shared();
+    return !!data && this.auth.isAuthenticated() && this.mine.addedAlbumIds().has(data.album.id);
+  });
+
+  /**
+   * Cruce con la colección del visitante, solo si la tiene y ya terminó de cargar:
+   * - want: el dueño del enlace repite y a ti te falta.
+   * - give: al dueño le falta y tú repites.
+   * «Me falta» = ni lo tengo ni está en un cambio pendiente.
+   */
+  protected readonly matches = computed(() => {
+    const data = this.shared();
+    if (!data || !this.hasAlbum() || this.mine.loading()) return null;
+    const content = this.content();
+    const myOwned = this.mine.ownedIds();
+    const myObtained = this.mine.obtainedIds();
+    const myExtras = this.mine.extras();
+    const theirMissing = (id: string): boolean => !data.ownedIds.has(id) && !data.obtainedIds.has(id);
+    const iMiss = (id: string): boolean => !myOwned.has(id) && !myObtained.has(id);
+    const want = this.groupMatches(content, (s) => (data.extras.get(s.id) ?? 0) > 0 && iMiss(s.id));
+    const give = this.groupMatches(content, (s) => theirMissing(s.id) && (myExtras.get(s.id) ?? 0) > 0);
+    const count = (list: readonly MatchGroup[]): number => list.reduce((sum, g) => sum + g.labels.length, 0);
+    return { want, give, wantCount: count(want), giveCount: count(give) };
+  });
+
+  /** Cromos que cumplen la condición, agrupados por sección en el orden del álbum. */
+  private groupMatches(content: AlbumContent, keep: (sticker: Sticker) => boolean): readonly MatchGroup[] {
+    const out: MatchGroup[] = [];
+    const walk = (parent: Section | null): void => {
+      const parentId = parent?.id ?? null;
+      const labels = childStickers(content, parentId).filter(keep).map((s) => s.visibleCode ?? s.title);
+      if (labels.length > 0) out.push({ title: parent ? parent.title : content.sections.length > 0 ? 'General' : 'Cromos', labels });
+      for (const child of childSections(content, parentId)) walk(child);
+    };
+    walk(null);
+    return out;
+  }
+
+  protected async copyMatches(m: { want: readonly MatchGroup[]; give: readonly MatchGroup[]; wantCount: number; giveCount: number }): Promise<void> {
+    const title = this.shared()?.album.title ?? '';
+    const block = (heading: string, count: number, groups: readonly MatchGroup[]): string[] =>
+      count === 0 ? [] : [`${heading} (${count}):`, ...groups.map((g) => `${g.title}: ${g.labels.join(', ')}`)];
+    const text = [
+      `Coincidencias · ${title}`,
+      ...block('Tiene repes que me faltan', m.wantCount, m.want),
+      ...block('Le faltan y tengo repes', m.giveCount, m.give)
+    ].join('\n');
+    const ok = await copyText(text);
+    this.matchCopyFailed.set(!ok);
+    this.matchCopied.set(ok);
+    if (ok) setTimeout(() => this.matchCopied.set(false), 2500);
+  }
 
   /** Grupos con cabecera plegable (para mostrar «Plegar todo / Desplegar todo»). */
   protected readonly collapsibleCount = computed(() => this.groups().filter((g) => g.title).length);
@@ -469,6 +613,7 @@ export class SharedCollectionComponent {
     this.query.set('');
     this.section.set('');
     this.collapsed.set(new Set());
+    this.matchOpen.set(false);
     await this.catalog.loaded;
     const result = await this.service.fetchShared(code);
     if (!result.ok) {
