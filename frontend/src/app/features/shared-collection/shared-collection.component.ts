@@ -1,8 +1,8 @@
-import { Component, DestroyRef, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Meta } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
+import { distinctUntilChanged, map } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { CoverComponent } from '../../shared/ui/cover/cover.component';
@@ -89,6 +89,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       @switch (state()) {
         @case ('loading') {
           <p class="status" role="status">Cargando la colección…</p>
+          <p class="step" aria-hidden="true">Paso: {{ step() }}</p>
         }
         @case ('error') {
           <div class="none" role="alert">
@@ -314,6 +315,7 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       .bar-actions { display: flex; gap: var(--kr-space-2); }
       .page { max-width: 72.5rem; margin-inline: auto; padding: var(--kr-space-5) var(--kr-page-margin) var(--kr-space-8); }
       .page:focus { outline: none; }
+      .step { margin: 0; font-size: 0.6875rem; text-align: center; color: var(--kr-muted); }
       .status { padding: var(--kr-space-8) 0; text-align: center; color: var(--kr-muted); }
       .none { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-3); max-width: 34rem; margin: var(--kr-space-8) auto; padding: var(--kr-space-6); text-align: center; background: var(--kr-surface); border-radius: var(--kr-radius-lg); }
       .none h1 { margin: 0; font-size: 1.375rem; }
@@ -445,6 +447,8 @@ export class SharedCollectionComponent {
   ];
 
   protected readonly state = signal<LoadState>('loading');
+  /** Paso interno de la carga (diagnóstico visible mientras se muestra «Cargando»). */
+  protected readonly step = signal('inicio');
   protected readonly errorText = signal('');
   protected readonly shared = signal<SharedCollection | null>(null);
   protected readonly view = signal<ViewKey>('all');
@@ -571,6 +575,28 @@ export class SharedCollectionComponent {
     return out;
   }
 
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    // Botón «volver arriba»: un único listener pasivo.
+    afterNextRender(() => {
+      const update = (): void => this.showTop.set(window.scrollY > 350);
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+      destroyRef.onDestroy(() => window.removeEventListener('scroll', update));
+    });
+    // Los enlaces compartidos no se indexan.
+    this.meta.addTag({ name: 'robots', content: 'noindex, nofollow' });
+    destroyRef.onDestroy(() => this.meta.removeTag("name='robots'"));
+    // La carga depende solo del parámetro `:code` (sin efectos ni lecturas de otras señales).
+    inject(ActivatedRoute)
+      .paramMap.pipe(
+        map((params) => params.get('code') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(destroyRef)
+      )
+      .subscribe((code) => void this.load(code));
+  }
+
   /** Abierto salvo que se haya plegado; con una búsqueda activa siempre se muestra para no ocultar resultados. */
   protected isOpen(id: string): boolean {
     return this.query().trim() !== '' || !this.collapsed().has(id);
@@ -656,6 +682,7 @@ export class SharedCollectionComponent {
 
   private async load(code: string, force = false): Promise<void> {
     const token = ++this.loadToken;
+    this.step.set('parámetro leído');
     this.state.set('loading');
     this.shared.set(null);
     this.view.set('all');
@@ -666,11 +693,13 @@ export class SharedCollectionComponent {
     try {
       // El catálogo (secciones y nombres) y el estado compartido se piden a la vez, sin depender de la sesión.
       // Si alguna petición se cuelga, el temporizador corta la espera y se muestra el error con «Reintentar».
+      this.step.set('pidiendo catálogo y colección');
       const [, result] = await withTimeout(
         Promise.all([this.catalog.ensureLoaded(force), this.service.fetchShared(code)]),
         LOAD_TIMEOUT_MS
       );
       if (token !== this.loadToken) return;
+      this.step.set(`respuesta recibida (catálogo: ${this.catalog.status()})`);
       if (!result.ok) {
         this.fail(result.error);
       } else if (!result.value) {
@@ -679,6 +708,7 @@ export class SharedCollectionComponent {
         this.fail('No hemos podido cargar el catálogo del álbum. Comprueba tu conexión.');
       } else {
         this.shared.set(result.value);
+        this.step.set('listo');
         this.state.set('ready');
       }
     } catch (error) {
