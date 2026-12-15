@@ -1,18 +1,29 @@
-import { Component, HostListener, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
-import { USERNAME_PATTERN, UserProfileService } from '../../core/auth/user-profile.service';
+import { UserProfileService } from '../../core/auth/user-profile.service';
 import { AVATAR_PRESETS, PRESET_PREFIX } from '../../shared/ui/avatar/avatar-presets';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
-import { CollectionStore } from '../catalog/collection-store';
+import { CatalogStore } from '../catalog/catalog-store';
+import { CollectionStore, Trade, TRADE_COLORS } from '../catalog/collection-store';
 
-type Tab = 'identity' | 'preferences' | 'account';
-type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unknown';
+type Tab = 'profile' | 'trades';
+type TradeStatus = 'pending' | 'progress' | 'done';
+
+interface TradeCard {
+  readonly trade: Trade;
+  readonly album: string;
+  readonly status: TradeStatus;
+  readonly pending: readonly { readonly id: string; readonly code: string; readonly title: string }[];
+  readonly received: readonly { readonly id: string; readonly code: string; readonly title: string }[];
+}
+
+const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progress: 'En curso', done: 'Completado' };
 
 /**
- * Perfil de coleccionista («Mi espacio» → Perfil). Pestañas modulares: Identidad, Preferencias y Cuenta y sesión.
- * Todos los campos de identidad son opcionales; sin nick ni nombre se muestra el email.
+ * Perfil de coleccionista («Mi espacio» → Perfil). Dos pestañas: «Mi perfil» (datos públicos, cuenta y eliminación)
+ * e «Intercambios» (cambios en marcha con sus cromos y acciones).
  */
 @Component({
   selector: 'app-profile',
@@ -23,115 +34,86 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
       <a class="kr-link back" routerLink="/mi-espacio">Volver a Mi espacio</a>
       <h1 id="profile-heading" class="kr-visually-hidden">Perfil de coleccionista</h1>
 
-      <header class="hero">
-        <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="5.5" />
-        <div class="who">
-          <p class="label">{{ identity.label() }}</p>
-          <p class="email">
-            <span class="mail">{{ identity.email() }}</span>
-            <span class="badge" [class.badge--google]="identity.provider() === 'google'">{{ identity.provider() === 'google' ? 'Google' : 'Email' }}</span>
-          </p>
-          @if (since(); as date) {
-            <p class="muted">Coleccionista desde {{ date }}</p>
-          }
-        </div>
-      </header>
-
-      <div class="picker card" role="group" aria-labelledby="avatar-heading">
-        <h2 id="avatar-heading">Tu avatar</h2>
-        @if (avatarMsg()) {
-          <p class="msg" [class.msg--error]="avatarError()" [attr.role]="avatarError() ? 'alert' : 'status'">{{ avatarMsg() }}</p>
-        }
-        <div class="options">
-          <button type="button" class="opt" [class.on]="identity.avatar() === null" [attr.aria-pressed]="identity.avatar() === null" [disabled]="avatarBusy()" (click)="pick(null)">
-            <app-avatar [avatar]="null" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2.75" />
-            <span>Iniciales</span>
-          </button>
-          @if (identity.googleAvatarUrl(); as photo) {
-            <button type="button" class="opt" [class.on]="identity.avatar() === photo" [attr.aria-pressed]="identity.avatar() === photo" [disabled]="avatarBusy()" (click)="pick(photo)">
-              <app-avatar [avatar]="photo" [size]="2.75" />
-              <span>Foto de Google</span>
-            </button>
-          }
-          @for (p of presets; track p.id) {
-            <button type="button" class="opt" [class.on]="identity.avatar() === prefix + p.id" [attr.aria-pressed]="identity.avatar() === prefix + p.id" [disabled]="avatarBusy()" (click)="pick(prefix + p.id)">
-              <app-avatar [avatar]="prefix + p.id" [size]="2.75" />
-              <span>{{ p.label }}</span>
-            </button>
-          }
-        </div>
-      </div>
-
-      <ul class="stats" aria-label="Métricas del coleccionista">
-        <li class="card stat"><strong>{{ albumsActive() }}</strong><span>{{ albumsActive() === 1 ? 'Álbum activo' : 'Álbumes activos' }}</span></li>
-        <li class="card stat"><strong>{{ owned() }}</strong><span>{{ owned() === 1 ? 'Cromo conseguido' : 'Cromos conseguidos' }}</span></li>
-        <li class="card stat"><strong>{{ traded() }}</strong><span>{{ traded() === 1 ? 'Cromo en cambio' : 'Cromos en cambio' }}</span></li>
-        <li class="card stat"><strong>{{ extras() }}</strong><span>{{ extras() === 1 ? 'Repetido para cambiar' : 'Repetidos para cambiar' }}</span></li>
-      </ul>
-
       <div class="tabs" role="tablist" aria-label="Secciones del perfil">
-        @for (t of tabs; track t.id) {
-          <button type="button" role="tab" id="tab-{{ t.id }}" class="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" [attr.aria-controls]="'panel-' + t.id" (click)="tab.set(t.id)">{{ t.label }}</button>
-        }
+        <button type="button" role="tab" id="tab-profile" class="tab" [class.active]="tab() === 'profile'" [attr.aria-selected]="tab() === 'profile'" aria-controls="panel-profile" (click)="tab.set('profile')">Mi perfil</button>
+        <button type="button" role="tab" id="tab-trades" class="tab" [class.active]="tab() === 'trades'" [attr.aria-selected]="tab() === 'trades'" aria-controls="panel-trades" (click)="tab.set('trades')">
+          Intercambios
+          @if (activeCount() > 0) {
+            <span class="tab-badge" [attr.aria-label]="activeCount() + ' activos'">{{ activeCount() }}</span>
+          }
+        </button>
       </div>
 
-      @switch (tab()) {
-        @case ('identity') {
-          <form class="card form" id="panel-identity" role="tabpanel" aria-labelledby="tab-identity" (submit)="save($event)" novalidate>
-            <p class="muted">Todos los campos son opcionales. Si no pones nick ni nombre, mostraremos tu email.</p>
-
-            <label class="field">
-              <span>Nick único (@usuario)</span>
-              <input name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="sin_nick" [value]="username()" [attr.aria-invalid]="nick() === 'invalid' || nick() === 'taken' ? 'true' : null" aria-describedby="nick-help" (input)="onNick($any($event.target).value)" />
-              <span id="nick-help" class="help" [class.ok]="nick() === 'available'" [class.bad]="nick() === 'invalid' || nick() === 'taken'" aria-live="polite">
-                @switch (nick()) {
-                  @case ('invalid') { 3-20 caracteres: minúsculas, números y _. }
-                  @case ('checking') { Comprobando… }
-                  @case ('available') { Disponible ✓ }
-                  @case ('taken') { En uso }
-                  @case ('unknown') { No se pudo comprobar ahora; se validará al guardar. }
-                  @default { Déjalo vacío si no quieres nick. }
+      @if (tab() === 'profile') {
+        <div id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" class="stack">
+          <header class="card identity">
+            <app-avatar [avatar]="identity.avatar()" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="5" />
+            <div class="who">
+              <p class="name">{{ displayName() }}</p>
+              @if (identity.effectiveProfile()?.city; as place) {
+                <p class="sub">{{ place }}</p>
+              }
+              <p class="sub mail">{{ identity.email() }}</p>
+            </div>
+            <ul class="stats" aria-label="Resumen de tu colección">
+              <li><strong>{{ albumsActive() }}</strong><span>{{ albumsActive() === 1 ? 'Álbum' : 'Álbumes' }}</span></li>
+              <li><strong>{{ owned() }}</strong><span>{{ owned() === 1 ? 'Cromo conseguido' : 'Cromos conseguidos' }}</span></li>
+              <li><strong>{{ extras() }}</strong><span>{{ extras() === 1 ? 'Repetido' : 'Repetidos' }}</span></li>
+            </ul>
+            <details class="avatar-pick">
+              <summary>Cambiar avatar</summary>
+              @if (avatarMsg()) {
+                <p class="msg msg--error" role="alert">{{ avatarMsg() }}</p>
+              }
+              <div class="options">
+                <button type="button" class="opt" [class.on]="identity.avatar() === null" [attr.aria-pressed]="identity.avatar() === null" [disabled]="avatarBusy()" (click)="pick(null)">
+                  <app-avatar [avatar]="null" [initials]="identity.initials()" [color]="identity.avatarColor()" [size]="2.75" />
+                  <span>Iniciales</span>
+                </button>
+                @if (identity.googleAvatarUrl(); as photo) {
+                  <button type="button" class="opt" [class.on]="identity.avatar() === photo" [attr.aria-pressed]="identity.avatar() === photo" [disabled]="avatarBusy()" (click)="pick(photo)">
+                    <app-avatar [avatar]="photo" [size]="2.75" />
+                    <span>Foto de Google</span>
+                  </button>
                 }
-              </span>
-            </label>
+                @for (p of presets; track p.id) {
+                  <button type="button" class="opt" [class.on]="identity.avatar() === prefix + p.id" [attr.aria-pressed]="identity.avatar() === prefix + p.id" [disabled]="avatarBusy()" (click)="pick(prefix + p.id)">
+                    <app-avatar [avatar]="prefix + p.id" [size]="2.75" />
+                    <span>{{ p.label }}</span>
+                  </button>
+                }
+              </div>
+            </details>
+          </header>
 
+          <form class="card form" (submit)="save($event)" novalidate>
+            <h2>Datos públicos para compartir</h2>
+            <p class="muted">Estos datos se muestran cuando compartes un álbum por enlace para facilitar los cambios con otros coleccionistas.</p>
             <label class="field">
               <span>Nombre visible</span>
-              <input name="fullName" autocomplete="name" maxlength="60" [value]="fullName()" (input)="fullName.set($any($event.target).value); dirty()" />
+              <input name="fullName" autocomplete="name" maxlength="60" placeholder="Tu nombre o alias" required [value]="fullName()" (input)="onName($any($event.target).value)" />
             </label>
             <label class="field">
-              <span>Ciudad / zona</span>
-              <input name="city" autocomplete="address-level2" maxlength="60" [value]="city()" (input)="city.set($any($event.target).value); dirty()" />
+              <span>Ciudad o zona (opcional)</span>
+              <input name="city" autocomplete="address-level2" maxlength="60" placeholder="Ej. Zaragoza, Madrid centro…" [value]="city()" (input)="onCity($any($event.target).value)" />
             </label>
-            <label class="field">
-              <span>Bio corta</span>
-              <textarea name="bio" maxlength="280" rows="3" [value]="bio()" (input)="bio.set($any($event.target).value); dirty()"></textarea>
-              <span class="help">{{ bio().length }}/280</span>
-            </label>
-
-            @if (message()) {
-              <p class="msg" [class.msg--error]="isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
-            }
             <div class="actions">
-              <button type="submit" class="kr-btn kr-btn--primary" [disabled]="saving() || nick() === 'invalid' || nick() === 'taken' || nick() === 'checking'">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button>
+              <button type="submit" class="kr-btn kr-btn--primary" [disabled]="!canSave()">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button>
+              @if (saveError(); as text) {
+                <span class="inline-msg bad" role="alert">{{ text }}</span>
+              } @else if (saved() && !hasChanges()) {
+                <span class="inline-msg ok" role="status">✓ Cambios guardados</span>
+              }
             </div>
           </form>
-        }
-        @case ('preferences') {
-          <section class="card" id="panel-preferences" role="tabpanel" aria-labelledby="tab-preferences">
-            <h2>Privacidad</h2>
-            <p>Compartir tus cromos que faltan se configura individualmente en cada álbum, desde su colección. No hay un ajuste global que sustituya esas decisiones.</p>
-            <p><a class="kr-link" routerLink="/colecciones">Ir a Mis colecciones</a></p>
-          </section>
-        }
-        @case ('account') {
-          <section class="card" id="panel-account" role="tabpanel" aria-labelledby="tab-account">
-            <h2>Cuenta y sesión</h2>
+
+          <section class="card" aria-labelledby="account-title">
+            <h2 id="account-title">Cuenta y seguridad</h2>
             <dl class="facts">
-              <dt>Email</dt>
+              <dt>Correo</dt>
               <dd>{{ identity.email() }}</dd>
               <dt>Acceso con</dt>
-              <dd>{{ identity.provider() === 'google' ? 'Google' : 'Email y contraseña' }}</dd>
+              <dd>{{ identity.provider() === 'google' ? 'Google' : 'Correo y contraseña' }}</dd>
             </dl>
             <button type="button" class="kr-btn kr-btn--secondary" (click)="logout()">Cerrar sesión</button>
           </section>
@@ -161,7 +143,88 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
               </div>
             </div>
           }
-        }
+
+        </div>
+      } @else {
+        <div id="panel-trades" role="tabpanel" aria-labelledby="tab-trades" class="stack">
+          @if (message(); as current) {
+            <p class="msg" role="status">{{ current }}</p>
+          }
+
+          @for (card of cards(); track card.trade.id) {
+            <article class="card trade" [style.--trade]="card.trade.color">
+              <header class="t-head">
+                <div class="t-title">
+                  <h2><span class="dot" aria-hidden="true"></span><span class="tname">{{ card.trade.name }}</span></h2>
+                  <p class="muted">{{ card.album }}</p>
+                </div>
+                <span class="pill pill--{{ card.status }}">{{ statusLabel[card.status] }}</span>
+              </header>
+
+              <div class="cols">
+                <section class="col" aria-label="Por recibir">
+                  <h3>Recibes <strong>{{ card.pending.length }}</strong></h3>
+                  <p class="nums">{{ numbers(card.pending) }}</p>
+                </section>
+                <section class="col" aria-label="Ya recibidos">
+                  <h3>Recibidos <strong>{{ card.received.length }}</strong></h3>
+                  <p class="nums">{{ numbers(card.received) }}</p>
+                </section>
+              </div>
+
+              @if (card.pending.length + card.received.length === 0) {
+                <p class="muted">Todavía no hay cromos en este cambio.</p>
+              }
+
+              @if (editingId() === card.trade.id) {
+                <div class="edit">
+                  <label class="field">
+                    <span>Nombre del cambio</span>
+                    <input type="text" maxlength="40" [value]="editName()" (input)="editName.set($any($event.target).value)" />
+                  </label>
+                  <div class="swatches" role="radiogroup" aria-label="Color del cambio">
+                    @for (color of colors; track color) {
+                      <button type="button" role="radio" class="swatch" [style.background]="color" [attr.aria-checked]="editColor() === color" [attr.aria-label]="'Color ' + color" (click)="editColor.set(color)"></button>
+                    }
+                  </div>
+                  <div class="row">
+                    <button type="button" class="kr-btn kr-btn--primary" (click)="saveEdit(card.trade)">Guardar</button>
+                    <button type="button" class="kr-btn kr-btn--secondary" (click)="editingId.set(null)">Cancelar</button>
+                  </div>
+                </div>
+              }
+
+              @if (card.pending.length > 0) {
+                <details class="manage">
+                  <summary>Gestionar cromos por recibir</summary>
+                  <ul>
+                    @for (item of card.pending; track item.id) {
+                      <li>
+                        <span class="what"><strong>{{ item.code }}</strong> {{ item.title }}</span>
+                        <button type="button" class="kr-btn kr-btn--secondary sm" (click)="receive(card.trade.id, item.id)" [attr.aria-label]="'Marcar como recibido ' + item.title">Recibido</button>
+                        <button type="button" class="kr-btn kr-btn--secondary sm danger-btn" (click)="remove(card.trade.id, item.id)" [attr.aria-label]="'Quitar del cambio ' + item.title">Quitar</button>
+                      </li>
+                    }
+                  </ul>
+                </details>
+              }
+
+              <footer class="t-actions">
+                @if (card.pending.length > 0) {
+                  <button type="button" class="kr-btn kr-btn--primary" (click)="receiveAll(card.trade)">{{ card.pending.length > 1 ? 'Todo recibido' : 'Marcar recibido' }}</button>
+                }
+                <button type="button" class="kr-btn kr-btn--secondary" (click)="startEdit(card.trade)" [attr.aria-expanded]="editingId() === card.trade.id">Editar</button>
+                <button type="button" class="kr-btn kr-btn--secondary danger-btn" (click)="cancel(card.trade)" [attr.aria-label]="(card.pending.length + card.received.length === 0 ? 'Eliminar el cambio con ' : 'Cancelar el cambio con ') + card.trade.name">{{ card.pending.length + card.received.length === 0 ? 'Eliminar' : 'Cancelar cambio' }}</button>
+              </footer>
+            </article>
+          } @empty {
+            <section class="card empty">
+              <h2>Aún no tienes intercambios</h2>
+              <p class="muted">Cuando compartas el enlace de un álbum o revises coincidencias con otro coleccionista, tus intercambios aparecerán aquí.</p>
+              <a class="kr-btn kr-btn--primary" routerLink="/colecciones">Ir a Mis álbumes</a>
+            </section>
+          }
+        </div>
       }
 
       <footer class="brand-foot"><app-brand-logo size="lg" subtitle="Tu álbum digital" /></footer>
@@ -181,155 +244,164 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
       .del-confirm { color: #fff; background: #b42318; border: 1px solid #b42318; }
       .del-confirm:disabled { cursor: not-allowed; opacity: 0.5; }
       :host { display: block; }
+      .stack { display: grid; gap: var(--kr-space-4); }
       .brand-foot { display: flex; justify-content: center; margin-block-start: var(--kr-space-8); padding-block-start: var(--kr-space-6); border-block-start: 1px solid var(--kr-line); }
-      .back { margin-block-end: var(--kr-space-2); }
-      h2 { margin: 0 0 var(--kr-space-3); font-family: var(--kr-font-display); font-size: 1.0625rem; font-weight: 600; line-height: 1.41; }
+      .back { display: inline-block; margin-block-end: var(--kr-space-3); }
+      h2 { margin: 0 0 var(--kr-space-2); font-family: var(--kr-font-display); font-size: 1.0625rem; font-weight: 600; line-height: 1.41; }
       .card { padding: var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
       .muted { margin: 0; font-size: 0.8125rem; color: var(--kr-muted); }
-      .hero { display: flex; align-items: center; gap: var(--kr-space-4); padding: var(--kr-space-5); color: #fff; background: linear-gradient(135deg, var(--kr-blue-700), var(--kr-blue-900)); border-radius: var(--kr-radius-lg); border-block-end: 4px solid var(--kr-orange-500); }
-      .hero app-avatar { border: 3px solid #fff; border-radius: 50%; }
-      .who { min-width: 0; }
+      .tabs { display: flex; gap: var(--kr-space-1); padding: 0.25rem; margin-block-end: var(--kr-space-4); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
+      .tab { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; font-weight: 600; color: var(--kr-muted); cursor: pointer; background: none; border: 0; border-radius: var(--kr-radius-full); }
+      .tab.active { color: var(--kr-blue-700); background: var(--kr-surface); box-shadow: 0 1px 3px rgba(15, 27, 51, 0.18); }
+      .tab-badge { min-width: 1.25rem; padding: 0 0.375rem; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; color: #fff; text-align: center; background: var(--kr-orange-500); border-radius: var(--kr-radius-full); }
+      .identity { display: grid; justify-items: center; gap: var(--kr-space-3); text-align: center; }
+      .identity app-avatar { border: 3px solid var(--kr-blue-100); border-radius: 50%; }
+      .who { min-width: 0; max-width: 100%; }
       .who p { margin: 0; }
-      .label { overflow: hidden; font-family: var(--kr-font-display); font-size: 1.375rem; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-      .email { display: flex; align-items: center; gap: var(--kr-space-2); min-width: 0; font-size: 0.875rem; }
-      .mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .hero .muted { color: #cdd9f5; }
-      .badge { flex: none; padding: 0.0625rem var(--kr-space-2); font-size: 0.75rem; font-weight: 600; color: var(--kr-blue-900); background: #fff; border-radius: var(--kr-radius-full); }
-      .badge--google { background: #ffe9d4; }
-      .picker { margin-block-start: var(--kr-space-4); }
-      .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: var(--kr-space-2); }
+      .name { overflow: hidden; font-family: var(--kr-font-display); font-size: 1.5rem; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+      .sub { font-size: 0.875rem; color: var(--kr-muted); overflow-wrap: anywhere; }
+      .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kr-space-2); width: 100%; margin: 0; padding: var(--kr-space-3) 0 0; list-style: none; border-block-start: 1px solid var(--kr-line); }
+      .stats li { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; }
+      .stats strong { font-family: var(--kr-font-display); font-size: 1.5rem; color: var(--kr-blue-700); }
+      .stats span { font-size: 0.75rem; color: var(--kr-muted); }
+      .avatar-pick { width: 100%; font-size: 0.875rem; text-align: start; }
+      .avatar-pick summary { cursor: pointer; text-align: center; color: var(--kr-blue-700); font-weight: 600; }
+      .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: var(--kr-space-2); margin-block-start: var(--kr-space-3); }
       .opt { display: flex; flex-direction: column; align-items: center; gap: var(--kr-space-1); min-height: 2.75rem; padding: var(--kr-space-2); font: inherit; font-size: 0.75rem; color: var(--kr-ink); cursor: pointer; background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
       .opt:hover:not([disabled]) { background: var(--kr-blue-100); }
       .opt.on { background: var(--kr-blue-100); border-color: var(--kr-blue-600); box-shadow: inset 0 -3px 0 var(--kr-orange-500); font-weight: 700; }
       .opt[disabled] { cursor: progress; opacity: 0.7; }
-      .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--kr-space-2); margin: var(--kr-space-4) 0 0; padding: 0; list-style: none; }
-      .stat { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; padding: var(--kr-space-3); text-align: center; }
-      .stat strong { font-family: var(--kr-font-display); font-size: 1.5rem; color: var(--kr-blue-700); }
-      .stat span { font-size: 0.75rem; color: var(--kr-muted); }
-      .tabs { display: flex; gap: var(--kr-space-1); margin-block: var(--kr-space-5) var(--kr-space-4); overflow-x: auto; border-block-end: 1px solid var(--kr-line); }
-      .tab { min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; font-weight: 500; color: var(--kr-muted); white-space: nowrap; cursor: pointer; background: none; border: 0; border-block-end: 3px solid transparent; margin-block-end: -1px; }
-      .tab.active { font-weight: 700; color: var(--kr-blue-700); border-block-end-color: var(--kr-orange-500); }
-      .form { display: grid; gap: var(--kr-space-4); max-width: 34rem; }
-      .form p { margin: 0; }
+      .form { display: grid; gap: var(--kr-space-3); }
+      .form h2, .form p { margin: 0; }
       .field { display: flex; flex-direction: column; gap: var(--kr-space-1); font-size: 0.875rem; font-weight: 500; }
-      input, textarea { width: 100%; min-height: 2.75rem; padding: var(--kr-space-2) var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); box-sizing: border-box; }
-      textarea { resize: vertical; }
-      input[aria-invalid='true'] { border: 2px solid var(--kr-red-700); }
-      .help { font-size: 0.8125rem; font-weight: 400; color: var(--kr-muted); }
-      .help.ok { font-weight: 700; color: var(--kr-green-700); }
-      .help.bad { font-weight: 700; color: var(--kr-red-700); }
-      .msg { padding: var(--kr-space-2) var(--kr-space-3); font-size: 0.875rem; color: var(--kr-green-700); background: var(--kr-green-100); border-radius: var(--kr-radius-md); }
+      input { width: 100%; min-height: 2.75rem; padding: var(--kr-space-2) var(--kr-space-3); font: inherit; font-size: 0.9375rem; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-md); box-sizing: border-box; }
+      .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kr-space-3); }
+      .inline-msg { font-size: 0.875rem; font-weight: 600; }
+      .inline-msg.ok { color: var(--kr-green-700); }
+      .inline-msg.bad { color: var(--kr-red-700); }
+      .msg { margin: 0; padding: var(--kr-space-2) var(--kr-space-3); font-size: 0.875rem; color: var(--kr-green-700); background: var(--kr-green-100); border-radius: var(--kr-radius-md); }
       .msg--error { color: var(--kr-red-700); background: #fdecec; }
-      .picker .msg { margin: 0 0 var(--kr-space-3); }
       .facts { display: grid; grid-template-columns: auto 1fr; gap: var(--kr-space-2) var(--kr-space-4); margin: 0 0 var(--kr-space-4); }
       .facts dt { font-weight: 600; }
       .facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-      @media (max-width: 30rem) { .hero { flex-direction: column; align-items: flex-start; } .who { width: 100%; } }
+      .danger-zone { margin-block-start: 0; }
+      .trade { border-inline-start: 6px solid var(--trade); display: grid; gap: var(--kr-space-3); }
+      .t-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--kr-space-3); }
+      .t-title { min-width: 0; }
+      .t-title h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+      .tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .dot { flex: none; width: 0.75rem; height: 0.75rem; background: var(--trade); border-radius: 50%; }
+      .pill { flex: none; padding: 0.125rem 0.625rem; font-size: 0.75rem; font-weight: 700; border-radius: var(--kr-radius-full); }
+      .pill--pending { color: #8a4b00; background: #fff1cc; }
+      .pill--progress { color: var(--kr-blue-700); background: var(--kr-blue-100); }
+      .pill--done { color: var(--kr-green-700); background: var(--kr-green-100); }
+      .cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kr-space-3); }
+      .col { min-width: 0; padding: var(--kr-space-3); background: var(--kr-blue-100); border-radius: var(--kr-radius-md); }
+      .col h3 { display: flex; justify-content: space-between; margin: 0 0 var(--kr-space-1); font-size: 0.875rem; }
+      .nums { margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+      .manage summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; color: var(--kr-blue-700); }
+      .manage ul { margin: var(--kr-space-2) 0 0; padding: 0; list-style: none; }
+      .manage li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding-block: 0.375rem; border-block-start: 1px solid var(--kr-line); }
+      .what { flex: 1 1 8rem; min-width: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+      .sm { min-height: 2.25rem; padding-inline: var(--kr-space-3); font-size: 0.8125rem; }
+      .t-actions, .row { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); }
+      .edit { display: grid; gap: var(--kr-space-2); }
+      .swatches { display: flex; gap: 0.375rem; }
+      .swatch { width: 1.75rem; height: 1.75rem; padding: 0; cursor: pointer; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
+      .swatch[aria-checked='true'] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #202124; }
+      .empty { display: grid; justify-items: start; gap: var(--kr-space-3); }
+      .empty h2, .empty p { margin: 0; }
+      @media (max-width: 30rem) { .cols { grid-template-columns: 1fr; } .t-actions .kr-btn { flex: 1 1 auto; } }
     `
   ]
 })
-export class ProfileComponent implements OnDestroy {
+export class ProfileComponent {
   protected readonly identity = inject(UserProfileService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   private readonly store = inject(CollectionStore);
+  private readonly catalog = inject(CatalogStore);
 
   protected readonly presets = AVATAR_PRESETS;
   protected readonly prefix = PRESET_PREFIX;
-  protected readonly tabs: readonly { id: Tab; label: string }[] = [
-    { id: 'identity', label: 'Identidad' },
-    { id: 'preferences', label: 'Preferencias' },
-    { id: 'account', label: 'Cuenta y sesión' }
-  ];
-  protected readonly tab = signal<Tab>('identity');
+  protected readonly colors = TRADE_COLORS;
+  protected readonly statusLabel = STATUS_LABEL;
+  protected readonly tab = signal<Tab>('profile');
 
-  protected readonly since = computed(() => {
-    const created = this.identity.effectiveProfile()?.createdAt;
-    const time = created ? Date.parse(created) : NaN;
-    return Number.isNaN(time) ? '' : new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(time);
-  });
   protected readonly albumsActive = computed(() => this.store.addedAlbumIds().size);
   protected readonly owned = computed(() => this.store.ownedIds().size);
-  /** Cromos «Cambiados» pendientes de recibir. */
-  protected readonly traded = computed(() => this.store.obtainedIds().size);
   protected readonly extras = computed(() => {
     let total = 0;
     for (const n of this.store.extras().values()) total += n;
     return total;
   });
 
-  protected readonly username = signal('');
+  protected readonly displayName = computed(() => this.identity.effectiveProfile()?.fullName ?? this.identity.label());
+
   protected readonly fullName = signal('');
   protected readonly city = signal('');
-  protected readonly bio = signal('');
-  protected readonly nick = signal<NickState>('idle');
   protected readonly saving = signal(false);
-  protected readonly message = signal('');
-  protected readonly isError = signal(false);
+  protected readonly saved = signal(false);
+  protected readonly saveError = signal('');
   protected readonly avatarBusy = signal(false);
   protected readonly avatarMsg = signal('');
-  protected readonly avatarError = signal(false);
 
   private touched = false;
-  private nickTimer: ReturnType<typeof setTimeout> | undefined;
-  private nickRequest = 0;
+
+  private static norm(v: string): string {
+    return v.trim().replace(/\s+/g, ' ');
+  }
+
+  protected readonly hasChanges = computed(() => {
+    const p = this.identity.effectiveProfile();
+    return ProfileComponent.norm(this.fullName()) !== (p?.fullName ?? '') || ProfileComponent.norm(this.city()) !== (p?.city ?? '');
+  });
+  protected readonly canSave = computed(
+    () => !this.saving() && this.hasChanges() && ProfileComponent.norm(this.fullName()) !== ''
+  );
 
   constructor() {
     // Rellena el formulario cuando llega el perfil, salvo que el usuario ya haya empezado a editar.
     effect(() => {
       const p = this.identity.effectiveProfile();
       if (!p || this.touched) return;
-      this.username.set(p.username ?? '');
       this.fullName.set(p.fullName ?? '');
       this.city.set(p.city ?? '');
-      this.bio.set(p.bio ?? '');
     });
   }
 
-  ngOnDestroy(): void {
-    clearTimeout(this.nickTimer);
-  }
-
-  protected dirty(): void {
+  protected onName(value: string): void {
     this.touched = true;
-    this.message.set('');
+    this.saved.set(false);
+    this.saveError.set('');
+    this.fullName.set(value);
   }
 
-  protected onNick(raw: string): void {
-    this.dirty();
-    const value = raw.trim().toLowerCase();
-    this.username.set(value);
-    clearTimeout(this.nickTimer);
-    const request = ++this.nickRequest;
-    if (value === '') {
-      this.nick.set('idle');
-      return;
-    }
-    if (!USERNAME_PATTERN.test(value)) {
-      this.nick.set('invalid');
-      return;
-    }
-    this.nick.set('checking');
-    this.nickTimer = setTimeout(async () => {
-      const free = await this.identity.checkUsername(value);
-      if (request !== this.nickRequest) return;
-      this.nick.set(free === null ? 'unknown' : free ? 'available' : 'taken');
-    }, 350);
+  protected onCity(value: string): void {
+    this.touched = true;
+    this.saved.set(false);
+    this.saveError.set('');
+    this.city.set(value);
   }
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.saving() || this.nick() === 'invalid' || this.nick() === 'taken' || this.nick() === 'checking') return;
+    const p = this.identity.effectiveProfile();
+    if (!p || !this.canSave()) return;
     this.saving.set(true);
-    const r = await this.identity.save({ username: this.username(), fullName: this.fullName(), city: this.city(), bio: this.bio() });
+    this.saveError.set('');
+    const r = await this.identity.save({
+      username: p.username ?? '',
+      fullName: this.fullName(),
+      city: this.city(),
+      bio: p.bio ?? ''
+    });
     this.saving.set(false);
-    this.isError.set(!r.ok);
-    this.message.set(r.ok ? 'Perfil guardado.' : r.error);
     if (r.ok) {
       this.touched = false;
-      this.nick.set('idle');
-    } else if (r.error.includes('nick ya está en uso')) {
-      this.nick.set('taken');
+      this.saved.set(true);
+    } else {
+      this.saveError.set(r.error);
     }
   }
 
@@ -338,10 +410,89 @@ export class ProfileComponent implements OnDestroy {
     this.avatarBusy.set(true);
     const r = await this.identity.setAvatar(value);
     this.avatarBusy.set(false);
-    this.avatarError.set(!r.ok);
     this.avatarMsg.set(r.ok ? '' : r.error);
   }
 
+  // —— Intercambios ——
+  protected readonly message = signal<string | null>(null);
+  protected readonly editingId = signal<string | null>(null);
+  protected readonly editName = signal('');
+  protected readonly editColor = signal('');
+
+  protected readonly cards = computed<readonly TradeCard[]>(() => {
+    const albums = new Map(this.catalog.albums().map((a) => [a.id, a]));
+    const lookups = new Map<string, Map<string, { code: string; title: string }>>();
+    const stickersOf = (albumId: string) => {
+      let m = lookups.get(albumId);
+      if (!m) {
+        m = new Map(this.catalog.contentFor(albumId).stickers.map((s) => [s.id, { code: s.visibleCode ?? '–', title: s.title }]));
+        lookups.set(albumId, m);
+      }
+      return m;
+    };
+    return this.store
+      .trades()
+      .map<TradeCard>((trade) => {
+        const stickers = stickersOf(trade.albumId);
+        const pick = (status: 'pending' | 'received') =>
+          trade.items
+            .filter((i) => i.status === status)
+            .map((i) => ({ id: i.id, code: stickers.get(i.stickerId)?.code ?? '–', title: stickers.get(i.stickerId)?.title ?? '' }));
+        const pending = pick('pending');
+        const received = pick('received');
+        const status: TradeStatus = pending.length === 0 && received.length > 0 ? 'done' : received.length > 0 ? 'progress' : 'pending';
+        return { trade, album: albums.get(trade.albumId)?.title ?? 'Álbum', status, pending, received };
+      })
+      .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || a.trade.name.localeCompare(b.trade.name, 'es'));
+  });
+  protected readonly activeCount = computed(() => this.cards().filter((c) => c.status !== 'done').length);
+
+  protected numbers(items: readonly { readonly code: string }[]): string {
+    return items.length === 0 ? '—' : items.map((i) => (/^\d+$/.test(i.code) ? `#${i.code}` : i.code)).join(', ');
+  }
+
+  protected receive(tradeId: string, itemId: string): void {
+    this.message.set(null);
+    this.store.receiveItem(tradeId, itemId);
+  }
+
+  protected receiveAll(trade: Trade): void {
+    const result = this.store.receiveAll(trade.id);
+    this.message.set(`${trade.name}: ${result.completed} ${result.completed === 1 ? 'cromo recibido' : 'cromos recibidos'}.`);
+  }
+
+  protected remove(tradeId: string, itemId: string): void {
+    this.message.set(null);
+    this.store.removePendingItem(tradeId, itemId);
+  }
+
+  protected startEdit(trade: Trade): void {
+    if (this.editingId() === trade.id) {
+      this.editingId.set(null);
+      return;
+    }
+    this.editName.set(trade.name);
+    this.editColor.set(trade.color);
+    this.editingId.set(trade.id);
+  }
+
+  protected saveEdit(trade: Trade): void {
+    const done = this.store.updateTrade(trade.id, { name: this.editName(), color: this.editColor() });
+    const unchanged = this.editName().trim() === trade.name && this.editColor() === trade.color;
+    this.message.set(done || unchanged ? null : 'Ese nombre ya existe en el álbum o está vacío.');
+    if (done || unchanged) this.editingId.set(null);
+  }
+
+  protected cancel(trade: Trade): void {
+    const released = this.store.releaseTrade(trade.id);
+    this.message.set(
+      released > 0
+        ? `${trade.name}: ${released} ${released === 1 ? 'cromo liberado' : 'cromos liberados'}, vuelven a «Me falta».`
+        : `${trade.name}: cambio eliminado.`
+    );
+  }
+
+  // —— Eliminar cuenta ——
   protected readonly deleteOpen = signal(false);
   protected readonly confirmText = signal('');
   protected readonly deleting = signal(false);
