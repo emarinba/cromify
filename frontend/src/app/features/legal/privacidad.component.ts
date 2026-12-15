@@ -45,7 +45,7 @@ import { LegalPageComponent } from './legal-page.component';
       <p>Cuando estos proveedores traten datos fuera del Espacio Económico Europeo, la transferencia se ampara en cláusulas contractuales tipo (CCT) y en marcos reconocidos por la Comisión Europea, para garantizar un nivel adecuado de protección.</p>
 
       <h2>6. Tus derechos</h2>
-      <p>Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad enviando una solicitud a <a href="mailto:marinbalaguer@gmail.com">marinbalaguer@gmail.com</a>, indicando el derecho que ejerces y el correo de tu cuenta. Si consideras que no hemos tratado tus datos correctamente, puedes reclamar ante la Agencia Española de Protección de Datos (AEPD, <a href="https://www.aepd.es" target="_blank" rel="noopener noreferrer">www.aepd.es</a>).</p>
+      <p>Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad enviando una solicitud a <a href="mailto:marinbalaguer@gmail.com">marinbalaguer@gmail.com</a>, indicando el derecho que ejerces y el correo de tu cuenta. Además, puedes eliminar tu cuenta y todos tus datos directamente en cualquier momento desde <strong>Perfil → Eliminar cuenta</strong>, sin necesidad de solicitarlo por correo. Si consideras que no hemos tratado tus datos correctamente, puedes reclamar ante la Agencia Española de Protección de Datos (AEPD, <a href="https://www.aepd.es" target="_blank" rel="noopener noreferrer">www.aepd.es</a>).</p>
 
       <h2>7. Más información</h2>
       <p>Consulta también el <a routerLink="/aviso-legal">Aviso legal</a> y la <a routerLink="/cookies">Política de cookies</a>.</p>

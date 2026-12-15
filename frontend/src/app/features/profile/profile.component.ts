@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { USERNAME_PATTERN, UserProfileService } from '../../core/auth/user-profile.service';
@@ -135,6 +135,32 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
             </dl>
             <button type="button" class="kr-btn kr-btn--secondary" (click)="logout()">Cerrar sesión</button>
           </section>
+
+          <section class="card danger-zone" aria-labelledby="delete-title">
+            <h2 id="delete-title">Eliminar cuenta</h2>
+            <p>Esta acción borrará de forma permanente tu cuenta, tus colecciones guardadas y tus enlaces compartidos. No se puede deshacer.</p>
+            <button type="button" class="kr-btn kr-btn--secondary danger-btn" (click)="openDelete()">Eliminar mi cuenta</button>
+          </section>
+
+          @if (deleteOpen()) {
+            <div class="del-backdrop" (click)="onDeleteBackdrop($event)">
+              <div class="del-dialog" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-desc">
+                <h2 id="del-title">¿Eliminar tu cuenta?</h2>
+                <p id="del-desc">Se eliminarán todos tus datos de forma irreversible: tu cuenta, tus colecciones, tus cromos marcados y tus enlaces compartidos.</p>
+                <label for="del-confirm">Escribe <strong>ELIMINAR</strong> para confirmar</label>
+                <input id="del-confirm" type="text" autocomplete="off" autocapitalize="characters" [value]="confirmText()" [disabled]="deleting()" (input)="confirmText.set($any($event.target).value)" />
+                @if (deleteError(); as text) {
+                  <p class="del-error" role="alert">{{ text }}</p>
+                }
+                <div class="del-actions">
+                  <button type="button" class="kr-btn kr-btn--secondary" [disabled]="deleting()" (click)="closeDelete()">Cancelar</button>
+                  <button type="button" class="kr-btn del-confirm" [disabled]="!canDelete() || deleting()" (click)="confirmDelete()">
+                    {{ deleting() ? 'Eliminando cuenta…' : 'Sí, eliminar mi cuenta' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
         }
       }
 
@@ -143,6 +169,17 @@ type NickState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'unkn
   `,
   styles: [
     `
+      .danger-zone { margin-block-start: var(--kr-space-4); border-color: #f3c6c2; }
+      .danger-btn { color: #b42318; border-color: #b42318; }
+      .del-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 0.75rem; background: rgba(15, 27, 51, 0.55); }
+      .del-dialog { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.5rem; width: min(26rem, 100%); max-height: 90vh; padding: 1.25rem; overflow-y: auto; color: #0f1b33; background: #fff; border-radius: 1rem; }
+      .del-dialog h2 { margin: 0; }
+      .del-dialog p { margin: 0; }
+      .del-dialog input { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0 0.75rem; font: inherit; border: 1px solid #7c8aa6; border-radius: 0.75rem; }
+      .del-error { font-size: 0.875rem; color: #b42318; }
+      .del-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-block-start: 0.5rem; }
+      .del-confirm { color: #fff; background: #b42318; border: 1px solid #b42318; }
+      .del-confirm:disabled { cursor: not-allowed; opacity: 0.5; }
       :host { display: block; }
       .brand-foot { display: flex; justify-content: center; margin-block-start: var(--kr-space-8); padding-block-start: var(--kr-space-6); border-block-start: 1px solid var(--kr-line); }
       .back { margin-block-end: var(--kr-space-2); }
@@ -303,6 +340,46 @@ export class ProfileComponent implements OnDestroy {
     this.avatarBusy.set(false);
     this.avatarError.set(!r.ok);
     this.avatarMsg.set(r.ok ? '' : r.error);
+  }
+
+  protected readonly deleteOpen = signal(false);
+  protected readonly confirmText = signal('');
+  protected readonly deleting = signal(false);
+  protected readonly deleteError = signal<string | null>(null);
+  protected readonly canDelete = computed(() => this.confirmText().trim().toUpperCase() === 'ELIMINAR');
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    this.closeDelete();
+  }
+
+  protected openDelete(): void {
+    this.confirmText.set('');
+    this.deleteError.set(null);
+    this.deleteOpen.set(true);
+  }
+
+  protected closeDelete(): void {
+    if (this.deleting()) return;
+    this.deleteOpen.set(false);
+  }
+
+  protected onDeleteBackdrop(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeDelete();
+  }
+
+  protected async confirmDelete(): Promise<void> {
+    if (!this.canDelete() || this.deleting()) return;
+    this.deleting.set(true);
+    this.deleteError.set(null);
+    const { error } = await this.auth.deleteAccount();
+    this.deleting.set(false);
+    if (error) {
+      this.deleteError.set(error);
+      return;
+    }
+    this.deleteOpen.set(false);
+    await this.router.navigateByUrl('/', { state: { accountDeleted: true } });
   }
 
   protected logout(): void {

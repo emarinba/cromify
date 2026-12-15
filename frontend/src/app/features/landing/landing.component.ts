@@ -50,6 +50,9 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
       </div>
     </header>
 
+    @if (accountDeleted) {
+      <p class="deleted-note" role="status">Tu cuenta y tus datos se han eliminado correctamente.</p>
+    }
     <main id="main-content" tabindex="-1">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
@@ -738,6 +741,8 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         background: #2e5fe6;
       }
 
+      .deleted-note { margin: 0; padding: 0.75rem 1rem; font-size: 0.9375rem; text-align: center; color: #0b3d22; background: #e6f4ea; }
+
       a:focus-visible,
       button:focus-visible {
         outline: 3px solid var(--blue);
@@ -827,6 +832,9 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
   ]
 })
 export class LandingComponent {
+  /** `true` si se llega tras eliminar la cuenta (estado de navegación). */
+  protected readonly accountDeleted = typeof history !== 'undefined' && history.state?.accountDeleted === true;
+
   protected readonly albumTitle = ALBUM_TITLE;
 
   protected readonly samples: readonly Sample[] = [

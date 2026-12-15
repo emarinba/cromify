@@ -164,6 +164,39 @@ export class AuthSessionService {
   }
 
   /**
+   * Elimina la cuenta del usuario y todos sus datos (RPC `delete_own_account`), cierra la sesión local y borra
+   * el almacenamiento del navegador asociado a esa cuenta.
+   */
+  async deleteAccount(): Promise<{ error: string | null }> {
+    const current = this.user();
+    if (!current) return { error: 'Debes iniciar sesión para eliminar tu cuenta.' };
+    if (this.client) {
+      try {
+        const { error } = await this.client.rpc('delete_own_account');
+        if (error) return { error: 'No hemos podido eliminar tu cuenta. Inténtalo de nuevo o escríbenos a marinbalaguer@gmail.com.' };
+      } catch {
+        return { error: 'No hemos podido conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.' };
+      }
+      await this.client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    }
+    this.setUser(null);
+    this.clearLocalData(current.id);
+    return { error: null };
+  }
+
+  /** Borra del navegador lo guardado de esa cuenta (sesión simulada, perfil, cambios y enlaces compartidos). */
+  private clearLocalData(userId: string): void {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem('kromly_profile_' + userId);
+      localStorage.removeItem('kromly.trades.v1.' + userId);
+      localStorage.removeItem('kromly.share-codes.v1');
+    } catch {
+      // Sin almacenamiento disponible: no hay nada que limpiar.
+    }
+  }
+
+  /**
    * Avisa de los cambios de usuario (inicio de sesión, cierre o cambio de cuenta; no de simples renovaciones
    * de token). Las tiendas de datos personales lo usan para cargar o vaciar sus datos.
    */
