@@ -95,6 +95,7 @@ export type Outcome<T = void> = { readonly ok: true; readonly value: T } | { rea
 
 const ALBUM_COLUMNS = 'id,slug,title,category,kind,cover_url,published,publisher,season_year,description,created_at';
 const BUCKET = 'album-assets';
+const COVERS_BUCKET = 'album-covers';
 const NOT_CONFIGURED = 'Supabase no está configurado en este entorno.';
 
 interface AlbumRow {
@@ -319,6 +320,32 @@ export class AdminDataService {
     }
   }
 
+  /** Sube la portada (ya redimensionada en el cliente) al bucket público `album-covers` y devuelve su URL pública. */
+  async uploadCoverBlob(albumId: string | null, blob: Blob): Promise<Outcome<string>> {
+    const client = supabase;
+    if (!client) return { ok: false, error: NOT_CONFIGURED };
+    const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/png' ? 'png' : 'jpg';
+    const path = `${albumId ?? 'new'}/cover-${crypto.randomUUID()}.${ext}`;
+    try {
+      const { error } = await client.storage.from(COVERS_BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000' });
+      if (error) return { ok: false, error: 'No hemos podido subir la portada (¿está aplicada la migración 010_album_covers_storage.sql?).' };
+      return { ok: true, value: client.storage.from(COVERS_BUCKET).getPublicUrl(path).data.publicUrl };
+    } catch {
+      return { ok: false, error: 'No hemos podido subir la portada. Revisa tu conexión.' };
+    }
+  }
+
+  /** Hasta 4 candidatas de portada (Edge Function `generate-album-ai`, acción `search_cover`). */
+  searchCover(input: { title: string; publisher: string; seasonYear: string }): Promise<Outcome<{ candidates: { imageUrl: string; thumbnailUrl: string; source: string; pageUrl: string }[] }>> {
+    return this.callAlbumFunction({ action: 'search_cover', ...input });
+  }
+
+  /** El servidor descarga la imagen y la guarda en `album-covers`; devuelve la URL pública propia. */
+  async importCover(albumId: string | null, url: string, pageUrl: string): Promise<Outcome<string>> {
+    const r = await this.callAlbumFunction<{ url: string }>({ action: 'import_cover', albumId, url, pageUrl });
+    return r.ok ? { ok: true, value: r.value.url } : r;
+  }
+
   /** Sube una imagen con nombre determinista (`<albumId>/<name>.<ext>`, sobrescribe) y devuelve ruta y URL pública. */
   async uploadNamedImage(albumId: string, name: string, file: File): Promise<Outcome<{ path: string; url: string }>> {
     const client = supabase;
@@ -390,9 +417,13 @@ export class AdminDataService {
         byBucket.get(ref.bucket)?.add(ref.path);
       }
       const folder = byBucket.get(BUCKET) ?? new Set<string>();
-      for (const p of await this.listFolder(client, `${albumId}`)) folder.add(p);
-      for (const p of await this.listFolder(client, `${albumId}/stickers`)) folder.add(p);
+      for (const p of await this.listFolder(client, BUCKET, `${albumId}`)) folder.add(p);
+      for (const p of await this.listFolder(client, BUCKET, `${albumId}/stickers`)) folder.add(p);
       byBucket.set(BUCKET, folder);
+      // Portadas (incluidas las que se sustituyeron y quedaron huérfanas).
+      const covers = byBucket.get(COVERS_BUCKET) ?? new Set<string>();
+      for (const p of await this.listFolder(client, COVERS_BUCKET, `${albumId}`)) covers.add(p);
+      byBucket.set(COVERS_BUCKET, covers);
 
       // Álbum: secciones, cromos, user_albums, user_stickers y favoritos caen por ON DELETE CASCADE (migración 004).
       const { data: deleted, error: delErr } = await client.from('albums').delete().eq('id', albumId).select('id');
@@ -436,12 +467,12 @@ export class AdminDataService {
     }
   }
 
-  /** Ficheros (no subcarpetas) directamente bajo un prefijo del bucket `album-assets`; mejor esfuerzo. */
-  private async listFolder(client: SupabaseClient, prefix: string): Promise<string[]> {
+  /** Ficheros (no subcarpetas) directamente bajo un prefijo de un bucket; mejor esfuerzo. */
+  private async listFolder(client: SupabaseClient, bucket: string, prefix: string): Promise<string[]> {
     const out: string[] = [];
     try {
       for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await client.storage.from(BUCKET).list(prefix, { limit: 1000, offset });
+        const { data, error } = await client.storage.from(bucket).list(prefix, { limit: 1000, offset });
         if (error || !data || data.length === 0) break;
         for (const f of data) if (f.id) out.push(`${prefix}/${f.name}`);
         if (data.length < 1000) break;

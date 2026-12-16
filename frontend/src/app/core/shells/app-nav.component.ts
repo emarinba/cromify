@@ -343,7 +343,10 @@ interface NavItem {
           inset-block: 0;
           inset-inline: 0 auto;
           width: 6rem;
+          /* Fijo a la altura de la ventana: no se mueve con el contenido. Sin barra de scroll visible nunca. */
           overflow-y: auto;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
           background: linear-gradient(180deg, #fff 0, #fff 70%, var(--kr-blue-100) 100%);
           border-block-start: 0;
           border-inline-end: 1px solid var(--kr-line);
@@ -464,6 +467,38 @@ interface NavItem {
 
         li a:focus-visible {
           outline-offset: 0.125rem;
+        }
+      }
+
+      :host::-webkit-scrollbar {
+        display: none;
+      }
+
+      /* Poca altura: compacta el espaciado vertical para que todos los enlaces quepan sin scroll. */
+      @media (min-width: 48rem) and (max-height: 42rem) {
+        nav {
+          padding-block: var(--kr-space-2);
+        }
+
+        .brand {
+          margin-block-end: var(--kr-space-2);
+          padding-block: var(--kr-space-1) var(--kr-space-2);
+        }
+
+        li a {
+          height: 3.5rem;
+        }
+      }
+
+      @media (min-width: 75rem) and (max-height: 42rem) {
+        li a {
+          height: 2.75rem;
+        }
+      }
+
+      @media (min-width: 48rem) and (max-height: 30rem) {
+        li a {
+          height: 2.75rem;
         }
       }
 

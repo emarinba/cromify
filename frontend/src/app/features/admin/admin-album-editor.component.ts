@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { albumCategories, collectionKinds } from '../catalog/albums';
 import { AdminAlbumAiComponent } from './admin-album-ai.component';
 import { AdminAlbumCreateHtmlComponent } from './admin-album-create-html.component';
+import { AdminCoverFieldComponent } from './admin-cover-field.component';
 import { AdminAlbumCreateTextComponent } from './admin-album-create-text.component';
 import { AdminAlbumCreateImportComponent } from './admin-album-create-import.component';
 import { AdminAlbumIoComponent } from './admin-album-io.component';
@@ -19,7 +20,7 @@ type Tab = 'data' | 'structure' | 'io';
 @Component({
   selector: 'app-admin-album-editor',
   standalone: true,
-  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent, AdminAlbumCreateTextComponent, AdminAlbumCreateHtmlComponent, AdminAlbumAiComponent],
+  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent, AdminAlbumCreateTextComponent, AdminAlbumCreateHtmlComponent, AdminCoverFieldComponent, AdminAlbumAiComponent],
   template: `
     <header class="kr-page-header">
       <h2>{{ albumId ? title() || 'Editar álbum' : 'Nuevo álbum' }}</h2>
@@ -109,30 +110,7 @@ type Tab = 'data' | 'structure' | 'io';
             <p class="alert" [class.alert--error]="isError()" [class.alert--ok]="!isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
           }
           <form class="card form" (submit)="save($event)" novalidate>
-            <div class="cover wide">
-              <div class="preview" aria-hidden="true">
-                @if (coverUrl()) {
-                  <img [src]="coverUrl()" alt="" />
-                } @else {
-                  <span>Sin portada</span>
-                }
-              </div>
-              <div class="cover-fields">
-                <span class="lbl">Portada</span>
-                <label class="kr-btn kr-btn--secondary kr-btn--small">
-                  {{ uploading() ? 'Subiendo…' : 'Subir imagen' }}
-                  <input type="file" class="kr-visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" [disabled]="uploading() || !albumId" (change)="uploadCover($event)" />
-                </label>
-                @if (!albumId) {
-                  <span class="muted">Crea el álbum para poder subir imágenes; mientras tanto puedes pegar una URL.</span>
-                }
-                <label class="field">
-                  <span>…o pega una URL</span>
-                  <input name="cover" type="url" inputmode="url" placeholder="https://…" [value]="coverUrl()" (input)="coverUrl.set($any($event.target).value)" />
-                </label>
-                <span class="muted">La imagen subida se guarda en el álbum al pulsar «Guardar cambios».</span>
-              </div>
-            </div>
+            <app-admin-cover-field class="wide" [(coverUrl)]="coverUrl" [albumId]="albumId ?? null" [title]="title()" [publisher]="publisher()" [seasonYear]="seasonYear()" />
             <label class="field">
               <span>Título *</span>
               <input name="title" required maxlength="160" [value]="title()" (input)="title.set($any($event.target).value)" />
@@ -289,7 +267,6 @@ export class AdminAlbumEditorComponent implements OnInit {
   protected readonly mode = signal<'import' | 'manual' | 'ai' | 'html' | 'text'>('import');
   protected readonly state = signal<'loading' | 'ready' | 'missing'>('ready');
   protected readonly saving = signal(false);
-  protected readonly uploading = signal(false);
   protected readonly busy = signal(false);
   protected readonly message = signal('');
   protected readonly isError = signal(false);
@@ -434,20 +411,6 @@ export class AdminAlbumEditorComponent implements OnInit {
   }
 
   /* ---- datos y portada ---- */
-
-  protected async uploadCover(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file || !this.albumId) return;
-    this.uploading.set(true);
-    const r = await this.data.uploadImage(this.albumId, file, 'cover');
-    this.uploading.set(false);
-    if (!r.ok) return this.fail(r.error);
-    this.coverUrl.set(r.value);
-    this.isError.set(false);
-    this.message.set('Imagen subida. Pulsa «Guardar cambios» para aplicarla a la portada.');
-  }
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
