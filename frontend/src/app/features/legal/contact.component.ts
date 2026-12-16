@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { SupportLinkComponent } from '../../shared/ui/support-link.component';
 import { AppFooterComponent } from '../../shared/ui/app-footer.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
@@ -22,7 +23,7 @@ interface Faq {
 @Component({
   selector: 'app-contact',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, BrandLogoComponent, AppFooterComponent],
+  imports: [RouterLink, RouterLinkActive, BrandLogoComponent, AppFooterComponent, SupportLinkComponent],
   template: `
     <header class="bar">
       <a class="brand" routerLink="/" aria-label="Kromly, inicio"><app-brand-logo size="sm" /></a>
@@ -107,6 +108,12 @@ interface Faq {
           <span class="status" role="status" aria-live="polite">{{ status() }}</span>
         </div>
         <p class="note">Si ya tienes cuenta, la vía más rápida para pedir un álbum nuevo es <strong>Sugerir colección</strong> dentro de tu Perfil.</p>
+      </section>
+
+      <section class="card" aria-labelledby="support-title">
+        <h2 id="support-title">Apoya el proyecto</h2>
+        <p>Kromly es gratis y se mantiene con cariño. Si te resulta útil, puedes ayudarnos a seguir mejorándolo.</p>
+        <app-support-link label="Invítame a un café" />
       </section>
     </main>
     <app-footer />

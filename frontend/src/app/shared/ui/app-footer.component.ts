@@ -1,11 +1,12 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { SupportLinkComponent } from './support-link.component';
 
 /** Pie público de Kromly: enlaces legales y aviso de independencia. */
 @Component({
   selector: 'app-footer',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, SupportLinkComponent],
   template: `
     <footer class="foot">
       <nav aria-label="Información legal y contacto">
@@ -14,6 +15,7 @@ import { RouterLink } from '@angular/router';
         <a routerLink="/cookies">Cookies</a>
         <a routerLink="/contacto">Contacto</a>
       </nav>
+      <app-support-link class="support" label="Invítame a un café" />
       <p>© {{ year }} Kromly · Hecho para coleccionistas</p>
     </footer>
   `,
@@ -25,6 +27,7 @@ import { RouterLink } from '@angular/router';
       a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #1d4fd7; text-decoration: none; }
       a:hover { text-decoration: underline; }
       a:focus-visible { outline: 3px solid #1d4fd7; outline-offset: 2px; }
+      .support { margin-block-start: 0.5rem; }
       p { margin: 0.25rem 0 0; }
     `
   ]
