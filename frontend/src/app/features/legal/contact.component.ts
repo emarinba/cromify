@@ -6,6 +6,13 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 /** Correo de contacto: el mismo que figura en las páginas legales. */
 const CONTACT_EMAIL = 'info@kromly.es';
 
+/** FormSubmit: reenvía los mensajes al correo de contacto (sin clave de acceso). */
+const FORMSUBMIT_URL = `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
+
+const REASONS = ['Duda general', 'Error o fallo técnico', 'Sugerir nueva colección', 'Otro'] as const;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MIN_MESSAGE = 10;
+
 interface Faq {
   readonly q: string;
   readonly a: string;
@@ -47,6 +54,52 @@ interface Faq {
       <section class="card" aria-labelledby="contact-title">
         <h2 id="contact-title">Contacto directo</h2>
         <p>Escríbenos para dudas técnicas, incidencias con alguna colección o sugerencias de mejora.</p>
+        <h3 class="sub">Escríbenos desde aquí</h3>
+        <form class="form" novalidate (submit)="submit($event)">
+          <div class="field">
+            <label for="cf-name">Nombre</label>
+            <input id="cf-name" name="name" type="text" autocomplete="name" required
+                   [value]="name()" (input)="name.set(val($event))"
+                   [attr.aria-invalid]="showError('name') ? 'true' : null" [attr.aria-describedby]="showError('name') ? 'cf-name-err' : null" />
+            @if (showError('name')) { <p class="err" id="cf-name-err">Indica tu nombre.</p> }
+          </div>
+          <div class="field">
+            <label for="cf-email">Correo electrónico</label>
+            <input id="cf-email" name="email" type="email" autocomplete="email" required
+                   [value]="mail()" (input)="mail.set(val($event))"
+                   [attr.aria-invalid]="showError('mail') ? 'true' : null" [attr.aria-describedby]="showError('mail') ? 'cf-email-err' : null" />
+            @if (showError('mail')) { <p class="err" id="cf-email-err">Escribe un correo válido, por ejemplo nombre&#64;correo.es.</p> }
+          </div>
+          <div class="field">
+            <label for="cf-reason">Motivo <span class="opt">(opcional)</span></label>
+            <select id="cf-reason" name="reason" [value]="reason()" (change)="reason.set(val($event))">
+              <option value="">Selecciona un motivo</option>
+              @for (r of reasons; track r) { <option [value]="r">{{ r }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="cf-message">Mensaje</label>
+            <textarea id="cf-message" name="message" rows="5" required
+                      [value]="message()" (input)="message.set(val($event))"
+                      [attr.aria-invalid]="showError('message') ? 'true' : null" [attr.aria-describedby]="showError('message') ? 'cf-message-err' : null"></textarea>
+            @if (showError('message')) { <p class="err" id="cf-message-err">El mensaje debe tener al menos {{ minMessage }} caracteres.</p> }
+          </div>
+          <!-- Honeypot anti-spam: invisible para personas -->
+          <input type="checkbox" name="botcheck" class="trap" tabindex="-1" autocomplete="off" aria-hidden="true"
+                 [checked]="trap()" (change)="trap.set(check($event))" />
+          <div class="row">
+            <button type="submit" class="btn btn--primary" [disabled]="sending()">{{ sending() ? 'Enviando...' : 'Enviar mensaje' }}</button>
+          </div>
+          <div class="feedback" role="status" aria-live="polite">
+            @if (sent()) {
+              <p class="ok">Mensaje enviado. Te responderemos lo antes posible a tu correo.</p>
+            }
+            @if (failed()) {
+              <p class="fail">No hemos podido enviar el mensaje. Revisa tu conexión e inténtalo de nuevo, o escríbenos directamente a <a [href]="'mailto:' + email">{{ email }}</a>.</p>
+            }
+          </div>
+        </form>
+        <h3 class="sub">O por correo</h3>
         <p class="mail"><a [href]="'mailto:' + email">{{ email }}</a></p>
         <div class="row">
           <a class="btn btn--primary" [href]="'mailto:' + email">Escribir un correo</a>
@@ -89,6 +142,22 @@ interface Faq {
       .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1.25rem; font: inherit; font-weight: 600; color: #1740b8; text-decoration: none; cursor: pointer; background: #fff; border: 1px solid #1d4fd7; border-radius: 999px; }
       .btn--primary { color: #fff; background: #1d4fd7; }
       .status { min-width: 9rem; min-height: 1.25rem; font-size: 0.875rem; color: #0f6b30; }
+      .sub { margin: 1.25rem 0 0.5rem; font-size: 1rem; font-weight: 600; }
+      .form { display: grid; gap: 0.875rem; }
+      .field { display: grid; gap: 0.25rem; }
+      label { font-weight: 600; font-size: 0.9375rem; }
+      .opt { font-weight: 400; color: #51607d; }
+      input:not(.trap), select, textarea { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; font: inherit; color: inherit; background: #fff; border: 1px solid #b9b5a3; border-radius: 0.75rem; }
+      textarea { resize: vertical; }
+      input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #1d4fd7; outline-offset: 2px; }
+      [aria-invalid='true'] { border-color: #b3261e; }
+      .err { margin: 0; font-size: 0.875rem; color: #b3261e; }
+      .trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+      .btn:disabled { cursor: progress; opacity: 0.7; }
+      .feedback { min-height: 1.5rem; }
+      .feedback p { margin: 0; padding: 0.75rem 1rem; font-size: 0.9375rem; border-radius: 0.75rem; }
+      .ok { color: #0f6b30; background: #e3f5e9; }
+      .fail { color: #8a1c14; background: #fce8e6; }
       .note { padding: 0.75rem 1rem; font-size: 0.9375rem; background: #fdeadc; border-radius: 0.75rem; }
       @media (min-width: 48rem) { main { padding-block-start: 2rem; } .card { padding: 1.5rem 2rem; } .tabs a { font-size: 0.9375rem; } }
     `
@@ -97,6 +166,19 @@ interface Faq {
 export class ContactComponent {
   protected readonly email = CONTACT_EMAIL;
   protected readonly status = signal('');
+  protected readonly reasons = REASONS;
+  protected readonly minMessage = MIN_MESSAGE;
+
+  protected readonly name = signal('');
+  protected readonly mail = signal('');
+  protected readonly reason = signal('');
+  protected readonly message = signal('');
+  protected readonly trap = signal(false);
+  protected readonly submitted = signal(false);
+  protected readonly sending = signal(false);
+  protected readonly sent = signal(false);
+  protected readonly failed = signal(false);
+
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly faqs: readonly Faq[] = [
@@ -122,6 +204,65 @@ export class ContactComponent {
       a: 'Desde tu Perfil, al final de la pestaña «Mi perfil», tienes la opción para eliminar definitivamente tu cuenta y todos tus datos asociados en cualquier momento.'
     }
   ];
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
+  }
+
+  protected check(e: Event): boolean {
+    return (e.target as HTMLInputElement).checked;
+  }
+
+  private isValid(field: 'name' | 'mail' | 'message'): boolean {
+    switch (field) {
+      case 'name': return this.name().trim().length > 0;
+      case 'mail': return EMAIL_PATTERN.test(this.mail().trim());
+      case 'message': return this.message().trim().length >= MIN_MESSAGE;
+    }
+  }
+
+  protected showError(field: 'name' | 'mail' | 'message'): boolean {
+    return this.submitted() && !this.isValid(field);
+  }
+
+  protected async submit(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.sending()) return;
+    this.submitted.set(true);
+    this.sent.set(false);
+    this.failed.set(false);
+    if (!this.isValid('name') || !this.isValid('mail') || !this.isValid('message')) return;
+    // Honeypot rellenado: un bot. Se simula el éxito sin enviar nada.
+    if (this.trap()) { this.sent.set(true); return; }
+
+    this.sending.set(true);
+    try {
+      const reason = this.reason();
+      const response = await fetch(FORMSUBMIT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          name: this.name().trim(),
+          email: this.mail().trim(),
+          _subject: `Contacto Kromly: ${reason || 'Sin motivo'}`,
+          message: this.message().trim(),
+          _honey: this.trap() ? 'on' : ''
+        })
+      });
+      const data = (await response.json().catch(() => null)) as { success?: string | boolean } | null;
+      if (!response.ok || !(data?.success === 'true' || data?.success === true)) throw new Error('send-failed');
+      this.sent.set(true);
+      this.name.set('');
+      this.mail.set('');
+      this.reason.set('');
+      this.message.set('');
+      this.submitted.set(false);
+    } catch {
+      this.failed.set(true);
+    } finally {
+      this.sending.set(false);
+    }
+  }
 
   protected async copy(): Promise<void> {
     let message = 'Correo copiado';

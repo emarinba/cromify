@@ -1,0 +1,90 @@
+# CLAUDE.md — Kromly
+
+Guía para futuras sesiones. Describe lo que existe en el código; lo que aún **no** existe se marca como «Pendiente».
+
+## 1. Identidad y producto
+
+- **Kromly**: web para gestionar colecciones de cromos y trading cards. Cada cromo tiene un estado (**Lo tengo**, **Me falta**, **Repetidos** con cantidad, **Cambiado** = pendiente de recibir en un intercambio). Permite filtrar rápido, marcar en lote, cruzar listas y compartir un enlace público de solo lectura por álbum (`/c/:code`).
+- **Idioma y tono**: español de España (es-ES). Interfaz clara, cercana y directa; sin textos genéricos ni artificiales. `<html lang="es">`.
+- No mencionar en textos visibles redes sociales ni aplicaciones externas.
+
+## 2. Producción, dominio y contacto (reglas estrictas)
+
+- Producción: **`https://kromly.es`**, desplegada en Vercel desde la rama `main`.
+- Correo oficial de contacto, soporte y textos legales: **`info@kromly.es`**.
+- **Prohibido** introducir correos personales (`@gmail.com`) o subdominios de prueba (`.vercel.app`) en código, metadatos, favicons o textos legales. Usar `https://kromly.es` o `window.location.origin` (así lo hacen hoy el login con proveedor y los enlaces de compartir).
+- El correo de contacto está repetido a mano en `features/legal/` (aviso legal, privacidad, cookies, contacto) y en un mensaje de `core/auth/auth-session.service.ts`. Si cambia, buscarlo en todos.
+- Deuda conocida: `js/auth.js` (versión histórica en la raíz) aún contiene un correo personal como criterio de rol admin. No es parte de la app Angular; no tocar sin decidirlo con el responsable.
+
+## 3. Stack y comandos
+
+- Angular **22.3.2** (`@angular/core|common|router|compiler|platform-browser`), CLI/build `22.3.0`, TypeScript **6.0.3**, RxJS 7.8.2, tslib 2.8.1.
+- `@supabase/supabase-js` `^2.49.0`. Node `26.x` (campo `engines`).
+- No hay librería de UI ni de iconos: componentes propios y SVG inline. Fuentes Poppins (títulos) e Inter (interfaz) con respaldo del sistema; **no** están alojadas en el proyecto (`src/assets/fonts` está vacío).
+- Todo el código de la app vive en `frontend/` (el `index.html`, `js/`, `styles.css` y `supabase-client.js` de la raíz son la primera versión histórica).
+- Scripts (`frontend/package.json`): solo `build` → `ng build` (configuración `production` por defecto; salida `dist/cromify-frontend`). **No hay scripts `start` ni `test`, ni tests en el repo** (Pendiente). Para desarrollo local: `ng serve` desde `frontend/`.
+- CI (`.github/workflows/frontend-ci.yml`): en PR y push a `develop`/`main` con cambios en `frontend/**`, ejecuta `npm install` y `npm run build` con Node 26.
+- Vercel (`frontend/vercel.json`): rewrite de todas las rutas a `/index.html` (SPA).
+- Entornos: `src/environments/environment.ts` y `environment.prod.ts` (sustituido en build de producción). La clave anónima de Supabase es pública; la seguridad la dan las políticas RLS. Nunca poner la `service_role` en el frontend.
+
+## 4. Arquitectura (`frontend/src/app/`)
+
+Todo es **standalone** (sin `NgModule`). Plantillas y estilos van en línea dentro del `.ts` del componente. Estado con **Signals** (`signal`, `computed`, `effect`, `input`, `output`); no se usa `BehaviorSubject`.
+
+```
+app.component.ts · app.config.ts (provideRouter + ApplicationErrorHandler) · app.routes.ts
+core/
+  auth/        auth-session.service (sesión, login, registro, Google, eliminar cuenta, rol), auth.guards,
+               user-profile.service (perfil, avatar, nick), return-url
+  supabase/    supabase.client (null si faltan credenciales → modo local), fetch-all (paginación)
+  data-access/ data-result · errors/ application-error-handler
+  shells/      app-shell + app-nav (dock inferior móvil / barra superior), administration-shell, zone-placeholder
+features/
+  landing/ auth/ collections/ favorites/ profile/ legal/ shared-collection/ collection-requests/ admin/
+  catalog/     catalog-store, collection-store (estado y escritura de la colección), favorites-store,
+               collection / matches / missing / catalog / trades components, sticker-face
+shared/ui/     album-card, avatar (+ presets), brand-logo, cover, empty-state, progress, skeleton,
+               state-message, app-footer, scroll-to-top
+```
+
+**Rutas** (`app.routes.ts`):
+- Públicas: `/` (landing, solo visitantes), `/entrar` (solo visitantes), `/aviso-legal`, `/privacidad`, `/cookies`, `/contacto`, `/c/:code` (colección compartida, sin guard ni barra privada), `/catalogo`, `/albums/:albumId/{collection|matches|missing}` (con `albumDataReadyGuard`).
+- Con sesión (`requireAuthGuard`, dentro de `AppShellComponent`): `/colecciones`, `/favoritos`, `/perfil` (pestañas «Mi perfil» e «Intercambios»). `/mi-espacio`, `/mi-espacio/perfil`, `/private*` redirigen a `/perfil`.
+- Admin (`adminGuard`, lazy `features/admin/admin.routes`): `/admin`, `/admin/albums[/new|/:albumId]`, `/admin/requests`, `/admin/users` (solo `superAdminGuard`).
+- `**` redirige a `/`.
+
+**Convenciones**: archivos en kebab-case con sufijo de rol (`*.component.ts`, `*.service.ts`, `*-store.ts`, `*.guards.ts`); clases en PascalCase; señales y métodos en camelCase; selectores `app-*`. Los títulos de página se declaran con `title:` en cada ruta (`… · Kromly`).
+
+## 5. Backend y datos (Supabase)
+
+Migraciones SQL en `supabase/migrations/` (001–009 numeradas, más cuatro con marca de tiempo del esquema nuevo del catálogo; el proyecto en uso sigue las numeradas). Guía en `docs/supabase-setup.md`.
+
+Tablas que usa el código: `profiles` (rol, nick, nombre, ciudad, avatar, bio), `albums`, `album_sections`, `stickers`, `user_albums` (álbumes incorporados + `share_code` del enlace público), `user_stickers`, `user_favorites`, `user_trades`, `collection_requests` (sugerencias).
+- Estado de cada cromo en `user_stickers(user_id, album_id, sticker_id, owned, extras, swapped, trade_id)`: `owned` = Lo tengo; `extras` = repetidos (≥ 0); `swapped` = Cambiado, y `trade_id` apunta a `user_trades` (nombre y color del intercambio). No hay columnas `status`/`quantity`.
+- RPC usadas: `check_username_available`, `get_shared_collection`, `set_collection_sharing`, `delete_own_account` (borra la cuenta y datos por cascada), `admin_album_deletion_impact`.
+- **RLS obligatoria**: toda tabla nueva lleva RLS y toda consulta debe funcionar con ella activa (el usuario solo ve y escribe lo suyo). El rol no es editable por el usuario.
+- Sin credenciales, la app funciona en **modo local** (sesión simulada y datos en `localStorage`).
+- **Auth**: email + contraseña (mínimo 8 caracteres), Google (`redirectTo: window.location.origin + '/colecciones'`). En Supabase → Authentication → URL Configuration deben figurar `https://kromly.es` y `http://localhost:4200`. **Recuperación de contraseña: Pendiente** (no hay flujo en la app).
+- **Imágenes**: portadas y fotos de cromos son URLs (`cover_url`, `photoUrl`). Los administradores suben archivos al bucket de Storage `album-assets` (URL pública); la función Edge `supabase/functions/generate-album-ai` (asistente de alta de álbumes, solo admin) también descarga imágenes allí.
+
+## 6. Diseño, UI/UX y accesibilidad
+
+- **Mobile-first**: se marca y se intercambia desde el móvil. Objetivos táctiles ≥ 2,75 rem; dock inferior en móvil, barra superior en escritorio.
+- Tokens en `src/styles.css` (`--kr-*`): azules `--kr-blue-*`, naranja `--kr-orange-*`, marca `--brand-primary #1e3a8a`, `--brand-accent #f97316`, `--brand-success #10b981`, `--kr-ink`, `--kr-muted`, `--kr-line`, `--kr-surface`, `--kr-bg`, espacios `--kr-space-*`, radios `--kr-radius-*`, fuentes `--kr-font-display|ui`. Reutilizar tokens y las clases `.kr-btn`, `.kr-btn--primary|secondary`, `.kr-link`, `.kr-visually-hidden`.
+- **Modo claro y oscuro (requisito)**: hoy el proyecto solo implementa modo claro (`color-scheme: light`, sin `prefers-color-scheme`) y varios componentes usan colores fijos (la landing y las páginas legales). Al tocar UI, usar tokens en vez de colores fijos y no empeorar el contraste; implementar el modo oscuro es **Pendiente**.
+- Accesibilidad: `aria-*` y roles correctos, foco visible, `aria-live` en estados dinámicos, respetar `prefers-reduced-motion`, textos reactivos sin saltos de layout (alturas reservadas, `tabular-nums`).
+- Marca: monograma y logotipo en `public/` (`favicon.svg`, `icon-kromly.svg`, `logo-kromly-full.svg`), componentes `brand-logo` y `kromly-mark`. Paleta: azul marino, naranja y verde esmeralda.
+
+## 7. SEO y compartición
+
+Existente: `<title>` y `<meta name="description">` genéricos y `theme-color` en `src/index.html`; títulos por ruta; `manifest.webmanifest` (PWA básica, icono SVG); `favicon.svg` y `apple-touch-icon`.
+**Pendiente** (no existen todavía): etiquetas Open Graph/Twitter (`og:title|description|image|url` con `https://kromly.es`), `robots.txt`, `sitemap.xml`, meta dinámicos por ruta y previsualización enriquecida de `/c/:code`. Al implementarlos: URLs absolutas con `https://kromly.es`, imagen OG en `public/`, y `/c/:code` solo con datos públicos del álbum (nunca del propietario).
+
+## 8. Git y calidad
+
+- Trabajar siempre en **`develop`**; fusionar a `main` solo con la funcionalidad probada y `ng build` sin errores. `main` despliega producción.
+- Commits en estilo convencional (`feat(scope): …`, `fix(scope): …`, `ui(scope): …`).
+- Sin dependencias innecesarias ni servicios de pago: mantener todo ligero para el plan gratuito de Vercel + Supabase.
+- Antes de dar una tarea por terminada: build correcto, consola sin errores, y comprobar móvil y escritorio. Si el entorno no permite compilar, decirlo explícitamente en vez de afirmar que funciona.
+- Documentación del producto y decisiones en `docs/` (auditoría inicial, definición de producto, diseño, plan de construcción). `.github/copilot-instructions.md` recoge el proceso de trabajo con Issues, Milestones y PRs.
+- No modificar el tag histórico del código antiguo.
