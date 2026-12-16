@@ -16,9 +16,17 @@ interface ApiResponse {
   json(body: unknown): void;
 }
 
-const CONTACT_EMAIL = 'info@kromly.es';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX = { name: 120, email: 254, subject: 200, message: 5000 } as const;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -67,12 +75,21 @@ async function contactHandler(req: ApiRequest, res: ApiResponse): Promise<void> 
 
   try {
     const transporter = nodemailer.createTransport({ service: 'gmail', auth: { user, pass } });
+    // Motivo: el asunto que envía el formulario ("Contacto Kromly: Motivo") sin el prefijo; si no hay motivo, el nombre.
+    const reason = subject.replace(/^Contacto Kromly:\s*/i, '').replace(/^Sin motivo$/i, '').trim();
     await transporter.sendMail({
-      from: `"Kromly Web" <${user}>`,
-      to: CONTACT_EMAIL,
+      from: `"Kromly Contacto" <${user}>`,
+      // Directo a la bandeja de la cuenta Gmail (no a info@kromly.es) para evitar el bucle de reenvío con ImprovMX.
+      to: user,
       replyTo: email,
-      subject: subject || 'Nuevo contacto desde Kromly',
-      text: `Nombre: ${name}\nCorreo: ${email}\n\nMensaje:\n${message}`
+      subject: `[Kromly Contacto] ${reason || name}`,
+      text: `Responder a: ${email}\n\nNombre: ${name}\n\nMensaje:\n${message}`,
+      html:
+        `<p style="font-size:16px;margin:0 0 16px"><strong>Responder a:</strong> ` +
+        `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p>` +
+        `<p style="margin:0 0 16px"><strong>Nombre:</strong> ${escapeHtml(name)}</p>` +
+        `<p style="margin:0 0 4px"><strong>Mensaje:</strong></p>` +
+        `<p style="margin:0;white-space:pre-wrap">${escapeHtml(message)}</p>`
     });
     res.status(200).json({ ok: true });
   } catch (error) {
