@@ -26,12 +26,40 @@ interface GenerateResult {
   warnings?: string[];
 }
 
+interface PreviewSticker {
+  section: string;
+  code: string;
+  name: string;
+  variant: string;
+  category?: string;
+}
+
+/** Lo que la función extrajo, sin guardar nada todavía. Se devuelve tal cual a `save_extracted` al confirmar. */
+interface ExtractedPreview {
+  title: string;
+  publisher: string;
+  seasonYear: string;
+  stickers: PreviewSticker[];
+  sections: string[];
+  [key: string]: unknown;
+}
+
+interface PreviewResult {
+  preview: ExtractedPreview;
+  warnings?: string[];
+}
+
+interface PreviewSection {
+  title: string;
+  stickers: PreviewSticker[];
+}
+
 interface FunctionError {
   code: string;
   message: string;
 }
 
-type Phase = 'idle' | 'working' | 'done' | 'unavailable' | 'error';
+type Phase = 'idle' | 'working' | 'review' | 'done' | 'unavailable' | 'error';
 
 const FUNCTION_NAME = 'generate-album-ai';
 /** Instantes (s) estimados en los que la función pasa al siguiente paso; es una guía visual, no un dato real. */
@@ -88,9 +116,45 @@ const TRANSIENT_CODES = new Set(['HTTP_546', 'HTTP_504', 'HTTP_502', 'HTTP_503',
           </label>
         }
       </section>
+    } @else if (phase() === 'review' && preview(); as pv) {
+      <section class="card" aria-labelledby="rv-h">
+        <h2 id="rv-h">Revisa lo extraído: {{ pv.title }}</h2>
+        <p class="muted pad">Aún no se ha guardado nada. Comprueba que las secciones y los cromos son los de la fuente; al confirmar se crea el álbum como <strong>borrador</strong>.</p>
+        <dl class="stats">
+          <div><dt>Secciones</dt><dd>{{ previewSections().length }}</dd></div>
+          <div><dt>Cromos</dt><dd>{{ pv.stickers.length }}</dd></div>
+        </dl>
+        @if (errorText()) {
+          <p class="alert alert--error" role="alert">{{ errorText() }}</p>
+        }
+        @for (w of previewWarnings(); track w) {
+          <p class="muted warning">⚠ {{ w }}</p>
+        }
+        <ul class="sec-list">
+          @for (sec of previewSections(); track sec.title) {
+            <li>
+              <button type="button" class="sec-head" [attr.aria-expanded]="isOpen(sec.title)" (click)="toggleSection(sec.title)">
+                <span>{{ sec.title || 'Sin sección' }}</span>
+                <span class="count">{{ sec.stickers.length }}</span>
+              </button>
+              @if (isOpen(sec.title)) {
+                <ol class="st-list">
+                  @for (st of sec.stickers; track st.code) {
+                    <li><span class="code">{{ st.code }}</span><span>{{ st.name || '—' }}</span>@if (st.category) { <small class="muted">{{ st.category }}</small> }</li>
+                  }
+                </ol>
+              }
+            </li>
+          }
+        </ul>
+        <div class="row">
+          <button type="button" class="kr-btn kr-btn--primary" (click)="confirmSave()">Confirmar y guardar borrador</button>
+          <button type="button" class="kr-btn kr-btn--secondary" (click)="discardPreview()">Descartar y volver</button>
+        </div>
+      </section>
     } @else if (phase() === 'working') {
       <section class="card" aria-labelledby="wk-h" aria-live="polite">
-        <h2 id="wk-h">Generando el borrador…</h2>
+        <h2 id="wk-h">{{ saving() ? 'Guardando el borrador…' : 'Generando el borrador…' }}</h2>
         <p class="muted pad">Puede tardar uno o dos minutos. No cierres esta pestaña.</p>
         <ol class="steps">
           @for (s of steps; track s; let i = $index) {
@@ -198,6 +262,15 @@ const TRANSIENT_CODES = new Set(['HTTP_546', 'HTTP_504', 'HTTP_502', 'HTTP_503',
       code { padding: 0.0625rem 0.25rem; font-size: 0.8125rem; background: var(--kr-bg); border-radius: var(--kr-radius-sm, 4px); }
       .cmd { margin: 0 0 var(--kr-space-3); padding: var(--kr-space-3); overflow-x: auto; font-size: 0.8125rem; color: var(--kr-blue-900); background: var(--kr-blue-100); border-radius: var(--kr-radius-md); }
       .copied { margin: var(--kr-space-3) 0 0; }
+      .sec-list { margin: 0 0 var(--kr-space-3); padding: 0; list-style: none; border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); }
+      .sec-list > li + li { border-block-start: 1px solid var(--kr-line); }
+      .sec-head { display: flex; width: 100%; min-height: 2.75rem; align-items: center; justify-content: space-between; gap: var(--kr-space-3); padding: 0 var(--kr-space-3); font: inherit; font-weight: 600; color: var(--kr-ink); text-align: start; cursor: pointer; background: none; border: 0; }
+      .sec-head:hover { background: var(--kr-bg); }
+      .sec-head:focus-visible { outline: 3px solid var(--kr-blue-600); outline-offset: -3px; }
+      .count { font-variant-numeric: tabular-nums; color: var(--kr-muted); }
+      .st-list { display: grid; max-height: 20rem; margin: 0; padding: var(--kr-space-2) var(--kr-space-3); overflow-y: auto; gap: 0.25rem; list-style: none; font-size: 0.875rem; background: var(--kr-bg); }
+      .st-list li { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); }
+      .code { min-width: 4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
       textarea[readonly] { font-family: ui-monospace, Menlo, monospace; font-size: 0.8125rem; }
       .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--kr-space-2); }
       .steps li { display: flex; align-items: center; gap: var(--kr-space-3); padding: var(--kr-space-2) var(--kr-space-3); font-size: 0.9375rem; color: var(--kr-muted); border-radius: var(--kr-radius-md); }
@@ -236,6 +309,22 @@ export class AdminAlbumAiComponent {
 
   protected readonly phase = signal<Phase>('idle');
   protected readonly step = signal(0);
+  protected readonly preview = signal<ExtractedPreview | null>(null);
+  protected readonly previewWarnings = signal<string[]>([]);
+  protected readonly saving = signal(false);
+  private readonly openSections = signal<ReadonlySet<string>>(new Set());
+  protected readonly previewSections = computed<PreviewSection[]>(() => {
+    const pv = this.preview();
+    if (!pv) return [];
+    const bySection = new Map<string, PreviewSticker[]>();
+    for (const t of pv.sections) bySection.set(t, []);
+    for (const st of pv.stickers) {
+      const list = bySection.get(st.section) ?? [];
+      list.push(st);
+      bySection.set(st.section, list);
+    }
+    return [...bySection].map(([title, stickers]) => ({ title, stickers })).filter((x) => x.stickers.length > 0);
+  });
   protected readonly errorText = signal('');
   protected readonly unavailableCode = signal<'MISSING_GEMINI_KEY' | 'INVALID_GEMINI_KEY' | 'NOT_DEPLOYED'>('NOT_DEPLOYED');
   protected readonly result = signal<GenerateResult | null>(null);
@@ -292,13 +381,16 @@ export class AdminAlbumAiComponent {
     this.phase.set('working');
     this.startTimer();
 
-    const out = await this.callFunction<GenerateResult>({
+    this.saving.set(false);
+    this.preview.set(null);
+    const out = await this.callFunction<PreviewResult>({
       query: this.query().trim(),
       publisher: this.publisher().trim() || undefined,
       seasonYear: this.seasonYear().trim() || undefined,
       category: this.category() || undefined,
       referenceUrls: urls,
-      fetchImages: this.fetchImages()
+      fetchImages: this.fetchImages(),
+      preview: true
     });
     this.stopTimer();
 
@@ -306,9 +398,47 @@ export class AdminAlbumAiComponent {
       this.handleError(out.error);
       return;
     }
+    this.preview.set(out.value.preview);
+    this.previewWarnings.set(out.value.warnings ?? []);
+    this.openSections.set(new Set());
+    this.phase.set('review');
+  }
+
+  protected isOpen(title: string): boolean {
+    return this.openSections().has(title);
+  }
+
+  protected toggleSection(title: string): void {
+    this.openSections.update((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(title)) next.add(title);
+      return next;
+    });
+  }
+
+  protected discardPreview(): void {
+    this.preview.set(null);
+    this.phase.set('idle');
+  }
+
+  /** Confirma la vista previa: la función descarga la portada y crea el borrador; después, fotos en micro-lotes. */
+  protected async confirmSave(): Promise<void> {
+    const pv = this.preview();
+    if (!pv || this.phase() === 'working') return;
+    this.saving.set(true);
+    this.step.set(2);
+    this.phase.set('working');
+    const out = await this.callFunction<GenerateResult>({ action: 'save_extracted', extracted: pv, fetchImages: this.fetchImages() });
+    this.saving.set(false);
+    if (!out.ok) {
+      this.handleError(out.error);
+      if (this.phase() === 'error') this.phase.set('review'); // se conserva la vista previa para reintentar
+      return;
+    }
     this.step.set(STEPS.length);
-    this.result.set(out.value);
+    this.result.set({ ...out.value, warnings: [...this.previewWarnings(), ...(out.value.warnings ?? [])] });
     this.pending.set(out.value.pendingImages ?? []);
+    this.preview.set(null);
     this.phase.set('done');
     // Paso 3: las fotos de cromos se descargan aquí, en micro-lotes secuenciales.
     if (this.pending().length > 0) void this.continueImages();
