@@ -13,7 +13,7 @@ Guía para futuras sesiones. Describe lo que existe en el código; lo que aún *
 - Producción: **`https://kromly.es`**, desplegada en Vercel desde la rama `main`.
 - Correo oficial de contacto, soporte y textos legales: **`info@kromly.es`**.
 - **Prohibido** introducir correos personales (`@gmail.com`) o subdominios de prueba (`.vercel.app`) en código, metadatos, favicons o textos legales. Usar `https://kromly.es` o `window.location.origin` (así lo hacen hoy el login con proveedor y los enlaces de compartir).
-- El correo de contacto está repetido a mano en `features/legal/` (aviso legal, privacidad, cookies, contacto) y en un mensaje de `core/auth/auth-session.service.ts`. Si cambia, buscarlo en todos.
+- El correo de contacto está repetido a mano en `features/legal/` (también en `api/contact.ts`) (aviso legal, privacidad, cookies, contacto) y en un mensaje de `core/auth/auth-session.service.ts`. Si cambia, buscarlo en todos.
 - Deuda conocida: `js/auth.js` (versión histórica en la raíz) aún contiene un correo personal como criterio de rol admin. No es parte de la app Angular; no tocar sin decidirlo con el responsable.
 
 ## 3. Stack y comandos
@@ -24,7 +24,8 @@ Guía para futuras sesiones. Describe lo que existe en el código; lo que aún *
 - Todo el código de la app vive en `frontend/` (el `index.html`, `js/`, `styles.css` y `supabase-client.js` de la raíz son la primera versión histórica).
 - Scripts (`frontend/package.json`): solo `build` → `ng build` (configuración `production` por defecto; salida `dist/cromify-frontend`). **No hay scripts `start` ni `test`, ni tests en el repo** (Pendiente). Para desarrollo local: `ng serve` desde `frontend/`.
 - CI (`.github/workflows/frontend-ci.yml`): en PR y push a `develop`/`main` con cambios en `frontend/**`, ejecuta `npm install` y `npm run build` con Node 26.
-- Vercel (`frontend/vercel.json`): rewrite de todas las rutas a `/index.html` (SPA).
+- Vercel (`frontend/vercel.json`): rewrite de todas las rutas **excepto `/api/*`** a `/index.html` (SPA). El directorio raíz del proyecto en Vercel es `frontend/`.
+- **Endpoint `/api/contact`** (`frontend/api/contact.ts`, función serverless de Vercel con `nodemailer` + Gmail SMTP): solo `POST` JSON (`name`, `email`, `subject`, `message`, `botcheck`). Si `botcheck` viene marcado responde `200 {ok:true}` sin enviar; valida nombre, correo y mensaje; envía a `info@kromly.es` con `replyTo` = correo del remitente; responde `{ok:true}` o `500 {ok:false,error}`. Variables de entorno en Vercel (nunca en el repo): `GMAIL_USER` y `GMAIL_APP_PASSWORD` (contraseña de aplicación). Lo consume el formulario de `features/legal/contact.component.ts`. Con `ng serve` no existe (hace falta `vercel dev`).
 - Entornos: `src/environments/environment.ts` y `environment.prod.ts` (sustituido en build de producción). La clave anónima de Supabase es pública; la seguridad la dan las políticas RLS. Nunca poner la `service_role` en el frontend.
 
 ## 4. Arquitectura (`frontend/src/app/`)

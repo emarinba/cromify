@@ -6,8 +6,8 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 /** Correo de contacto: el mismo que figura en las páginas legales. */
 const CONTACT_EMAIL = 'info@kromly.es';
 
-/** FormSubmit: reenvía los mensajes al correo de contacto (sin clave de acceso). */
-const FORMSUBMIT_URL = `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
+/** Endpoint propio (función serverless de Vercel, `api/contact.ts`) que envía el mensaje a CONTACT_EMAIL. */
+const CONTACT_ENDPOINT = '/api/contact';
 
 const REASONS = ['Duda general', 'Error o fallo técnico', 'Sugerir nueva colección', 'Otro'] as const;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -232,25 +232,22 @@ export class ContactComponent {
     this.sent.set(false);
     this.failed.set(false);
     if (!this.isValid('name') || !this.isValid('mail') || !this.isValid('message')) return;
-    // Honeypot rellenado: un bot. Se simula el éxito sin enviar nada.
-    if (this.trap()) { this.sent.set(true); return; }
-
     this.sending.set(true);
     try {
       const reason = this.reason();
-      const response = await fetch(FORMSUBMIT_URL, {
+      const response = await fetch(CONTACT_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           name: this.name().trim(),
           email: this.mail().trim(),
-          _subject: `Contacto Kromly: ${reason || 'Sin motivo'}`,
+          subject: `Contacto Kromly: ${reason || 'Sin motivo'}`,
           message: this.message().trim(),
-          _honey: this.trap() ? 'on' : ''
+          botcheck: this.trap()
         })
       });
-      const data = (await response.json().catch(() => null)) as { success?: string | boolean } | null;
-      if (!response.ok || !(data?.success === 'true' || data?.success === true)) throw new Error('send-failed');
+      const data = (await response.json().catch(() => null)) as { ok?: boolean } | null;
+      if (!response.ok || data?.ok !== true) throw new Error('send-failed');
       this.sent.set(true);
       this.name.set('');
       this.mail.set('');
