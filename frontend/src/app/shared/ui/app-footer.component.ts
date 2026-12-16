@@ -8,10 +8,11 @@ import { RouterLink } from '@angular/router';
   imports: [RouterLink],
   template: `
     <footer class="foot">
-      <nav aria-label="Información legal">
+      <nav aria-label="Información legal y contacto">
         <a routerLink="/aviso-legal">Aviso legal</a>
         <a routerLink="/privacidad">Privacidad</a>
         <a routerLink="/cookies">Cookies</a>
+        <a routerLink="/contacto">Contacto</a>
       </nav>
       <p>© {{ year }} Kromly · Hecho para coleccionistas</p>
     </footer>

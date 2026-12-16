@@ -14,10 +14,11 @@ import { AppFooterComponent } from '../../shared/ui/app-footer.component';
       <a class="home" routerLink="/">← Volver a Kromly</a>
     </header>
     <main id="main-content" tabindex="-1">
-      <nav class="tabs" aria-label="Páginas legales">
+      <nav class="tabs" aria-label="Información y ayuda">
         <a routerLink="/aviso-legal" routerLinkActive="on" ariaCurrentWhenActive="page">Aviso legal</a>
         <a routerLink="/privacidad" routerLinkActive="on" ariaCurrentWhenActive="page">Privacidad</a>
         <a routerLink="/cookies" routerLinkActive="on" ariaCurrentWhenActive="page">Cookies</a>
+        <a routerLink="/contacto" routerLinkActive="on" ariaCurrentWhenActive="page">Contacto</a>
       </nav>
       <article>
         <h1>{{ heading() }}</h1>
@@ -37,7 +38,7 @@ import { AppFooterComponent } from '../../shared/ui/app-footer.component';
       main { box-sizing: border-box; max-width: 760px; margin-inline: auto; padding: 1.25rem 1rem 2.5rem; }
       main:focus { outline: none; }
       .tabs { display: flex; gap: 0.25rem; padding: 0.25rem; margin-block-end: 1.25rem; background: #efede3; border-radius: 0.875rem; }
-      .tabs a { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 2.5rem; font-size: 0.9375rem; color: #0f1b33; text-decoration: none; border-radius: 0.625rem; }
+      .tabs a { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 2.5rem; padding-inline: 0.25rem; font-size: 0.875rem; color: #0f1b33; text-decoration: none; border-radius: 0.625rem; }
       .tabs a.on { font-weight: 600; color: #1740b8; background: #fff; box-shadow: 0 1px 3px rgba(15, 27, 51, 0.15); }
       a:focus-visible { outline: 3px solid #1d4fd7; outline-offset: 2px; }
       article { padding: 1.25rem; line-height: 1.65; background: #fff; border: 1px solid #e6e3d6; border-radius: 1.25rem; overflow-wrap: anywhere; }
