@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { albumCategories, collectionKinds } from '../catalog/albums';
 import { AdminAlbumAiComponent } from './admin-album-ai.component';
 import { AdminAlbumCreateHtmlComponent } from './admin-album-create-html.component';
+import { AdminAlbumCreateTextComponent } from './admin-album-create-text.component';
 import { AdminAlbumCreateImportComponent } from './admin-album-create-import.component';
 import { AdminAlbumIoComponent } from './admin-album-io.component';
 import { AdminAlbumStructureComponent } from './admin-album-structure.component';
@@ -18,7 +19,7 @@ type Tab = 'data' | 'structure' | 'io';
 @Component({
   selector: 'app-admin-album-editor',
   standalone: true,
-  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent, AdminAlbumCreateHtmlComponent, AdminAlbumAiComponent],
+  imports: [RouterLink, AdminAlbumStructureComponent, AdminAlbumIoComponent, AdminAlbumCreateImportComponent, AdminAlbumCreateTextComponent, AdminAlbumCreateHtmlComponent, AdminAlbumAiComponent],
   template: `
     <header class="kr-page-header">
       <h2>{{ albumId ? title() || 'Editar álbum' : 'Nuevo álbum' }}</h2>
@@ -61,6 +62,10 @@ type Tab = 'data' | 'structure' | 'io';
             <strong>Importar desde HTML guardado</strong>
             <span>Página de checklist guardada con Ctrl + S (con su carpeta de imágenes): cromos, secciones, portada y fotos reales.</span>
           </button>
+          <button type="button" class="mode" [class.on]="mode() === 'text'" [attr.aria-pressed]="mode() === 'text'" (click)="mode.set('text')">
+            <strong>Importar desde texto pegado</strong>
+            <span>Pega la lista de cualquier colección: cada cromo se queda en la sección de su encabezado. Revisas y editas antes de crear.</span>
+          </button>
           <button type="button" class="mode" [class.on]="mode() === 'manual'" [attr.aria-pressed]="mode() === 'manual'" (click)="mode.set('manual')">
             <strong>Creación manual desde cero</strong>
             <span>Solo los datos básicos; secciones y cromos se añaden después en el editor.</span>
@@ -93,6 +98,8 @@ type Tab = 'data' | 'structure' | 'io';
         @default {
           @if (!albumId && mode() === 'import') {
             <app-admin-album-create-import />
+          } @else if (!albumId && mode() === 'text') {
+            <app-admin-album-create-text />
           } @else if (!albumId && mode() === 'html') {
             <app-admin-album-create-html />
           } @else if (!albumId && mode() === 'ai') {
@@ -279,7 +286,7 @@ export class AdminAlbumEditorComponent implements OnInit {
 
   protected readonly tab = signal<Tab>('data');
   /** Modo de alta en `/new`. */
-  protected readonly mode = signal<'import' | 'manual' | 'ai' | 'html'>('import');
+  protected readonly mode = signal<'import' | 'manual' | 'ai' | 'html' | 'text'>('import');
   protected readonly state = signal<'loading' | 'ready' | 'missing'>('ready');
   protected readonly saving = signal(false);
   protected readonly uploading = signal(false);

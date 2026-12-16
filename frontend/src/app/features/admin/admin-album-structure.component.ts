@@ -1,3 +1,4 @@
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragPlaceholder, CdkDragPreview, CdkDropList } from '@angular/cdk/drag-drop';
 import { Component, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { AdminDataService, AdminSection, AdminSticker, StickerPatch } from './admin-data.service';
 import { STICKER_VARIANTS, isSpecialVariant } from './album-io';
@@ -39,6 +40,7 @@ const CHUNK_SIZE = 75;
 @Component({
   selector: 'app-admin-album-structure',
   standalone: true,
+  imports: [CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDragPreview],
   template: `
     @if (message()) {
       <p class="alert" [class.alert--error]="isError()" [class.alert--ok]="!isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
@@ -182,9 +184,16 @@ const CHUNK_SIZE = 75;
         </button>
       </div>
 
+      <p class="muted drag-hint">Arrastra el tirador <span aria-hidden="true">⋮⋮</span> para reordenar secciones y cromos{{ filtering() ? ' (desactiva búsqueda y filtros para poder arrastrar)' : '' }}.</p>
+      <div cdkDropList class="acc-list" [cdkDropListDisabled]="filtering()" (cdkDropListDropped)="dropSection($event)">
       @for (g of groups(); track g.key) {
-        <section class="acc" [class.open]="isOpen(g)" [attr.aria-label]="g.title">
+        <section class="acc" cdkDrag [cdkDragDisabled]="!g.section || filtering()" [class.open]="isOpen(g)" [attr.aria-label]="g.title">
+          <div class="drag-placeholder" *cdkDragPlaceholder></div>
+          <div class="drag-preview" *cdkDragPreview><span aria-hidden="true">⋮⋮</span> {{ g.title }}</div>
           <div class="acc-head">
+            @if (g.section) {
+              <span class="handle" cdkDragHandle [attr.aria-label]="'Arrastrar para reordenar ' + g.title" title="Arrastrar para reordenar">⋮⋮</span>
+            }
             @if (g.section && renaming() === g.id) {
               <form class="rename" (submit)="commitRename($event, g.section, rn)">
                 <input #rn [attr.aria-label]="'Nuevo nombre de ' + g.title" [value]="g.title" maxlength="120" (keydown.escape)="renaming.set(null)" />
@@ -205,6 +214,16 @@ const CHUNK_SIZE = 75;
                   <button type="button" class="icon-btn" [attr.aria-label]="'Renombrar ' + g.title" (click)="renaming.set(sec.id)">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
                   </button>
+                  <label class="pos">
+                    <span class="kr-visually-hidden">Posición de {{ g.title }}</span>
+                    <input type="number" min="1" [max]="sections().length" [value]="indexOf(sec) + 1" [attr.aria-label]="'Posición de ' + g.title" (change)="moveTo(sec, +$any($event.target).value); $any($event.target).value = indexOf(sec) + 1" />
+                  </label>
+                  <button type="button" class="icon-btn" [disabled]="indexOf(sec) === 0" [attr.aria-label]="'Mover ' + g.title + ' al principio'" title="Al principio" (click)="moveTo(sec, 1)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 5h12" /><path d="m6 15 6-6 6 6" /></svg>
+                  </button>
+                  <button type="button" class="icon-btn" [disabled]="indexOf(sec) === sections().length - 1" [attr.aria-label]="'Mover ' + g.title + ' al final'" title="Al final" (click)="moveTo(sec, sections().length)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 19h12" /><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
                   <button type="button" class="icon-btn" [disabled]="indexOf(sec) === 0" [attr.aria-label]="'Subir ' + g.title" (click)="move(indexOf(sec), -1)">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6" /></svg>
                   </button>
@@ -220,9 +239,12 @@ const CHUNK_SIZE = 75;
           </div>
 
           @if (isOpen(g)) {
-            <ul class="stickers" [id]="'acc-' + g.key">
+            <ul class="stickers" [id]="'acc-' + g.key" cdkDropList [cdkDropListDisabled]="filtering()" (cdkDropListDropped)="dropSticker($event, g)">
               @for (st of g.stickers; track st.id) {
-                <li class="srow" [class.picked]="selected().has(st.id)">
+                <li class="srow" cdkDrag [cdkDragDisabled]="filtering()" [class.picked]="selected().has(st.id)">
+                  <div class="drag-placeholder drag-placeholder--row" *cdkDragPlaceholder></div>
+                  <div class="drag-preview" *cdkDragPreview><span aria-hidden="true">⋮⋮</span> {{ st.code }} {{ st.name }}</div>
+                  <span class="handle handle--row" cdkDragHandle [attr.aria-label]="'Arrastrar para reordenar ' + st.code" title="Arrastrar para reordenar">⋮⋮</span>
                   <label class="pick"><input type="checkbox" [attr.aria-label]="'Seleccionar ' + st.code" [checked]="selected().has(st.id)" (click)="pick(st, $event)" /><small>#{{ position(st) }}</small></label>
                   <span class="thumb" aria-hidden="true">
                     @if (st.imageUrl) {
@@ -253,6 +275,7 @@ const CHUNK_SIZE = 75;
       } @empty {
         <p class="card muted">{{ stickers().length === 0 && sections().length === 0 ? 'Aún no hay secciones ni cromos. Añade una sección, cromos, o importa un fichero.' : 'Ningún cromo coincide con el filtro.' }}</p>
       }
+      </div>
     }
   `,
   styles: [
@@ -310,7 +333,7 @@ const CHUNK_SIZE = 75;
       @keyframes acc-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
       @media (prefers-reduced-motion: reduce) { .stickers { animation: none; } .chev { transition: none; } }
       .empty { padding: var(--kr-space-4); }
-      .srow { display: grid; grid-template-columns: auto 2.5rem minmax(4.5rem, 7rem) 1fr; grid-template-areas: 'pick thumb code name' '. . variant variant' '. . url url' '. . up up'; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); border-block-end: 1px solid var(--kr-line); }
+      .srow { display: grid; grid-template-columns: auto auto 2.5rem minmax(4.5rem, 7rem) 1fr; grid-template-areas: 'drag pick thumb code name' '. . . variant variant' '. . . url url' '. . . up up'; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); border-block-end: 1px solid var(--kr-line); }
       .srow:last-child { border-block-end: 0; }
       .srow.picked { background: var(--kr-blue-100); }
       .pick { grid-area: pick; display: flex; flex-direction: column; align-items: center; gap: 0.125rem; cursor: pointer; }
@@ -319,13 +342,26 @@ const CHUNK_SIZE = 75;
       .thumb { grid-area: thumb; display: flex; align-items: center; justify-content: center; width: 2.5rem; aspect-ratio: 3 / 4; overflow: hidden; background: var(--kr-bg); border: 1px dashed var(--kr-line-strong); border-radius: 0.375rem; }
       .thumb img { width: 100%; height: 100%; object-fit: cover; }
       .nophoto { font-size: 0.5625rem; text-align: center; color: var(--kr-muted); }
+      .handle { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; min-height: 2.75rem; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.2em; color: var(--kr-muted); cursor: grab; user-select: none; touch-action: none; }
+      .handle:hover { color: var(--kr-blue-700); }
+      .handle:active { cursor: grabbing; }
+      .handle--row { grid-area: drag; width: 1.75rem; min-height: 2.25rem; }
+      .pos input { width: 3.5rem; min-height: 2.25rem; padding-inline: var(--kr-space-2); text-align: center; }
+      .drag-hint { margin-block-end: var(--kr-space-2); }
+      .drag-placeholder { min-height: 3rem; background: var(--kr-blue-100); border: 2px dashed var(--kr-blue-600); border-radius: var(--kr-radius-lg); }
+      .drag-placeholder--row { border-radius: var(--kr-radius-md); }
+      .drag-preview { display: flex; align-items: center; gap: var(--kr-space-2); max-width: 90vw; padding: var(--kr-space-2) var(--kr-space-4); font-weight: 600; color: var(--kr-ink); background: var(--kr-surface); border: 1px solid var(--kr-blue-600); border-radius: var(--kr-radius-md); box-shadow: 0 6px 18px rgb(15 27 51 / 0.2); }
+      .acc-list.cdk-drop-list-dragging .acc:not(.cdk-drag-placeholder),
+      .stickers.cdk-drop-list-dragging .srow:not(.cdk-drag-placeholder) { transition: transform 250ms cubic-bezier(0, 0, 0.2, 1); }
+      .cdk-drag-animating { transition: transform 250ms cubic-bezier(0, 0, 0.2, 1); }
+      @media (prefers-reduced-motion: reduce) { .acc-list.cdk-drop-list-dragging .acc, .stickers.cdk-drop-list-dragging .srow, .cdk-drag-animating { transition: none; } }
       .code { grid-area: code; min-width: 0; }
       .name { grid-area: name; min-width: 0; }
       .variant { grid-area: variant; }
       .url { grid-area: url; min-width: 0; }
       .upload { grid-area: up; justify-self: start; position: relative; }
       @media (min-width: 64rem) {
-        .srow { grid-template-columns: auto 2.5rem 7rem minmax(8rem, 1fr) 9rem minmax(8rem, 1fr) auto; grid-template-areas: 'pick thumb code name variant url up'; }
+        .srow { grid-template-columns: auto auto 2.5rem 7rem minmax(8rem, 1fr) 9rem minmax(8rem, 1fr) auto; grid-template-areas: 'drag pick thumb code name variant url up'; }
         .srow input, .srow select { min-height: 2.25rem; }
       }
     `
@@ -548,6 +584,68 @@ export class AdminAlbumStructureComponent implements OnInit {
     this.sections.update((l) =>
       l.map((s) => (s.id === a.id ? { ...s, sortOrder: aNew } : s.id === b.id ? { ...s, sortOrder: bNew } : s)).sort((x, y) => x.sortOrder - y.sortOrder)
     );
+    this.changed.emit();
+  }
+
+  /** Reordena las secciones: renumera 1..n y guarda solo las que cambian de `sort_order`. */
+  private async applySectionOrder(next: readonly AdminSection[]): Promise<void> {
+    const before = this.sections();
+    const renumbered = next.map((s, i) => ({ ...s, sortOrder: i + 1 }));
+    const changed = renumbered.filter((s) => before.find((b) => b.id === s.id)?.sortOrder !== s.sortOrder);
+    if (changed.length === 0) return;
+    this.sections.set(renumbered);
+    const r = await this.data.setSectionOrders(changed.map((s) => ({ id: s.id, sortOrder: s.sortOrder })));
+    if (!r.ok) {
+      this.fail(`No se pudo guardar el orden: ${r.error}`);
+      await this.load();
+      return;
+    }
+    this.changed.emit();
+  }
+
+  protected async dropSection(event: CdkDragDrop<unknown>): Promise<void> {
+    const list = [...this.sections()];
+    // El grupo «Sin sección» (si existe) va siempre al final y no cuenta como sección.
+    const from = event.previousIndex;
+    const to = Math.min(event.currentIndex, list.length - 1);
+    if (from === to || from >= list.length) return;
+    const [moved] = list.splice(from, 1);
+    list.splice(to, 0, moved);
+    await this.applySectionOrder(list);
+  }
+
+  /** Atajo para saltos largos: mueve la sección a la posición numérica indicada (1 = al principio). */
+  protected async moveTo(sec: AdminSection, position: number): Promise<void> {
+    const list = [...this.sections()];
+    const from = list.findIndex((s) => s.id === sec.id);
+    const to = Math.min(Math.max(Math.trunc(position) || 1, 1), list.length) - 1;
+    if (from < 0 || from === to) return;
+    const [moved] = list.splice(from, 1);
+    list.splice(to, 0, moved);
+    await this.applySectionOrder(list);
+  }
+
+  /** Reordena los cromos de una sección sin tocar a los demás: sus huecos en el orden global se rellenan en el nuevo orden. */
+  protected async dropSticker(event: CdkDragDrop<unknown>, g: Group): Promise<void> {
+    if (event.previousIndex === event.currentIndex) return;
+    const all = this.stickers();
+    const own = all.filter((st) => (g.id === null ? !st.sectionId || !this.sectionIds().has(st.sectionId) : st.sectionId === g.id));
+    if (own.length !== g.stickers.length) return; // con filtros activos el arrastre está desactivado
+    const reordered = [...own];
+    const [moved] = reordered.splice(event.previousIndex, 1);
+    reordered.splice(event.currentIndex, 0, moved);
+    const slots = new Set(own.map((st) => st.id));
+    let k = 0;
+    const merged = all.map((st) => (slots.has(st.id) ? reordered[k++] : st));
+    const renumbered = merged.map((st, i) => ({ ...st, sortOrder: i + 1 }));
+    const changed = renumbered.filter((st) => all.find((b) => b.id === st.id)?.sortOrder !== st.sortOrder);
+    this.stickers.set(renumbered);
+    const r = await this.data.setStickerOrders(changed.map((st) => ({ id: st.id, sortOrder: st.sortOrder })));
+    if (!r.ok) {
+      this.fail(`No se pudo guardar el orden: ${r.error}`);
+      await this.load();
+      return;
+    }
     this.changed.emit();
   }
 

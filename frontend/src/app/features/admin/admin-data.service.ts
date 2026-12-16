@@ -527,6 +527,28 @@ export class AdminDataService {
     return this.mutate((c) => c.from('album_sections').update({ sort_order: sortOrder }).eq('id', id).select('id'));
   }
 
+  /** Guarda un nuevo `sort_order` para varias secciones (solo las que cambian), en tandas pequeñas en paralelo. */
+  async setSectionOrders(items: readonly { id: string; sortOrder: number }[]): Promise<Outcome> {
+    return this.updateOrders('album_sections', items);
+  }
+
+  /** Guarda un nuevo `sort_order` para varios cromos (solo los que cambian), en tandas pequeñas en paralelo. */
+  async setStickerOrders(items: readonly { id: string; sortOrder: number }[]): Promise<Outcome> {
+    return this.updateOrders('stickers', items);
+  }
+
+  private async updateOrders(table: 'album_sections' | 'stickers', items: readonly { id: string; sortOrder: number }[]): Promise<Outcome> {
+    const TANDA = 10;
+    for (let i = 0; i < items.length; i += TANDA) {
+      const results = await Promise.all(
+        items.slice(i, i + TANDA).map((it) => this.mutate((c) => c.from(table).update({ sort_order: it.sortOrder }).eq('id', it.id).select('id')))
+      );
+      const failed = results.find((r) => !r.ok);
+      if (failed) return failed;
+    }
+    return { ok: true, value: undefined };
+  }
+
   /** Los cromos de la sección quedan «sin sección» (`ON DELETE SET NULL`). */
   async deleteSection(id: string): Promise<Outcome> {
     return this.mutate((c) => c.from('album_sections').delete().eq('id', id).select('id'));
