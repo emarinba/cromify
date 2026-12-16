@@ -1,4 +1,9 @@
-import { createTransport } from 'nodemailer';
+/*
+ * Función serverless de Vercel en CommonJS: frontend/package.json no define "type": "module"
+ * (Angular no lo necesita), así que aquí se usan `require` y `module.exports`, sin sintaxis ESM.
+ * `typeof import(...)` es solo un tipo y no convierte el archivo en módulo ES.
+ */
+const nodemailer = require('nodemailer') as typeof import('nodemailer');
 
 /** Tipos mínimos de la función serverless de Vercel (evita depender de @vercel/node). */
 interface ApiRequest {
@@ -19,7 +24,7 @@ function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+async function contactHandler(req: ApiRequest, res: ApiResponse): Promise<void> {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ ok: false, error: 'Método no permitido.' });
@@ -61,7 +66,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   }
 
   try {
-    const transporter = createTransport({ service: 'gmail', auth: { user, pass } });
+    const transporter = nodemailer.createTransport({ service: 'gmail', auth: { user, pass } });
     await transporter.sendMail({
       from: `"Kromly Web" <${user}>`,
       to: CONTACT_EMAIL,
@@ -75,3 +80,5 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     res.status(500).json({ ok: false, error: 'No se ha podido enviar el mensaje.' });
   }
 }
+
+module.exports = contactHandler;
