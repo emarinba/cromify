@@ -62,7 +62,7 @@ type Tab = 'data' | 'structure' | 'io';
             <strong>Importar desde HTML guardado</strong>
             <span>Página de checklist guardada con Ctrl + S (con su carpeta de imágenes): cromos, secciones, portada y fotos reales.</span>
           </button>
-          <button type="button" class="mode" [class.on]="mode() === 'text'" [attr.aria-pressed]="mode() === 'text'" (click)="seed.set(null); mode.set('text')">
+          <button type="button" class="mode" [class.on]="mode() === 'text'" [attr.aria-pressed]="mode() === 'text'" (click)="mode.set('text')">
             <strong>Importar desde texto pegado</strong>
             <span>Pega la lista de cualquier colección: cada cromo se queda en la sección de su encabezado. Revisas y editas antes de crear.</span>
           </button>
@@ -99,11 +99,11 @@ type Tab = 'data' | 'structure' | 'io';
           @if (!albumId && mode() === 'import') {
             <app-admin-album-create-import />
           } @else if (!albumId && mode() === 'text') {
-            <app-admin-album-create-text [seedText]="seed()?.text ?? ''" [seedTitle]="seed()?.title ?? ''" [seedNotice]="seed()?.notice ?? ''" />
+            <app-admin-album-create-text />
           } @else if (!albumId && mode() === 'html') {
             <app-admin-album-create-html />
           } @else if (!albumId && mode() === 'ai') {
-            <app-admin-album-ai (goImport)="mode.set('import')" (importText)="onImportText($event)" />
+            <app-admin-album-ai (goImport)="mode.set('import')" />
           } @else {
           @if (message()) {
             <p class="alert" [class.alert--error]="isError()" [class.alert--ok]="!isError()" [attr.role]="isError() ? 'alert' : 'status'">{{ message() }}</p>
@@ -286,14 +286,6 @@ export class AdminAlbumEditorComponent implements OnInit {
 
   protected readonly tab = signal<Tab>('data');
   /** Modo de alta en `/new`. */
-  /** Texto entregado por el Asistente IA al importador de texto pegado. */
-  protected readonly seed = signal<{ text: string; title: string; notice: string } | null>(null);
-
-  protected onImportText(payload: { text: string; title: string; notice: string }): void {
-    this.seed.set(payload);
-    this.mode.set('text');
-  }
-
   protected readonly mode = signal<'import' | 'manual' | 'ai' | 'html' | 'text'>('import');
   protected readonly state = signal<'loading' | 'ready' | 'missing'>('ready');
   protected readonly saving = signal(false);

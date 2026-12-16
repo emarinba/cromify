@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { albumCategories, collectionKinds } from '../catalog/albums';
 import { AdminDataService, AlbumDraft } from './admin-data.service';
@@ -176,11 +176,6 @@ export class AdminAlbumCreateTextComponent {
   protected readonly categories = albumCategories;
   protected readonly kinds = collectionKinds;
 
-  /** Texto ya leído de URLs por el Asistente IA: se analiza al abrir el modo. */
-  readonly seedText = input('');
-  readonly seedTitle = input('');
-  readonly seedNotice = input('');
-
   protected readonly draft = signal('');
   protected readonly sections = signal<readonly PSection[]>([]);
   protected readonly ignored = signal<readonly string[]>([]);
@@ -198,21 +193,6 @@ export class AdminAlbumCreateTextComponent {
   protected readonly total = computed(() => this.sections().reduce((n, s) => n + s.cards.length, 0));
   protected readonly unparsedTotal = computed(() => this.sections().reduce((n, s) => n + s.unparsed.length, 0));
   protected readonly canCreate = computed(() => this.total() > 0 && this.title().trim() !== '' && !this.busy() && !this.aiBusy());
-
-  constructor() {
-    effect(() => {
-      const text = this.seedText();
-      const title = this.seedTitle();
-      const notice = this.seedNotice();
-      untracked(() => {
-        if (title && !this.title()) this.title.set(title);
-        if (!text) return;
-        this.draft.set(text);
-        this.addText();
-        if (notice) this.info.set(`${this.info()} Aviso: ${notice}`.trim());
-      });
-    });
-  }
 
   private allCodes(): Set<string> {
     return new Set(this.sections().flatMap((s) => s.cards.map((c) => c.code.toUpperCase())));

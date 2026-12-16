@@ -13,9 +13,6 @@
 //                      tienen número y nombre. Devuelve la propuesta; no escribe en la base de datos.
 //   - extract_block:   interpreta las líneas dudosas de UN bloque de texto pegado (importador de texto). La sección la
 //                      fija siempre quien llama (el encabezado del texto original); la IA solo devuelve código y nombre.
-//   - fetch_pages:     descarga una o varias URLs de checklists (cabeceras de navegador) y devuelve su texto limpio,
-//                      con la estructura (celdas en la misma línea, encabezados en líneas propias) para el parser de
-//                      secciones del frontend. No usa IA ni clasifica nada; informa si una web bloquea la lectura.
 //
 // Secretos (supabase secrets set): GEMINI_API_KEY (obligatorio), SERPER_API_KEY (opcional).
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los inyecta Supabase automáticamente.
@@ -1759,76 +1756,6 @@ REGLAS INVIOLABLES:
 }
 
 // ---------------------------------------------------------------------
-// Importador de URLs: HTML → texto estructurado (sin IA, sin clasificar)
-// ---------------------------------------------------------------------
-const FETCH_PAGES_MAX_URLS = 5;
-const FETCH_PAGES_MAX_TEXT = 600_000;
-const FETCH_PAGES_MIN_CHARS = 200;
-/** Textos de interfaz de seguimiento que no son del cromo. */
-const TRACKING_ONLY_LINE = /^(?:falta|faltan|tengo|repes?|repe|repetid[oa]s?|missing|owned|have|need|swap|spare)(?:\s*(?:x|×)?\s*\d+)?$/i;
-
-/**
- * Convierte HTML en texto conservando la estructura de la página: las celdas de una fila quedan en la misma línea
- * (`1 Nombre`), cada fila/elemento de lista/párrafo en su línea y los encabezados (h1-h4, caption) en líneas propias.
- * Elimina script, style, nav, header, footer y cabeceras de columnas de tablas (`Nº | Nombre | Estado`).
- */
-function htmlToChecklistText(html: string): string {
-  let t = html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|svg|nav|header|footer|template|iframe|thead)\b[\s\S]*?<\/\1>/gi, ' ');
-  // Filas de solo cabeceras de columna (≥ 2 <th> y ningún <td>): fuera. Una fila con un único <th> es un título de sección.
-  t = t.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (row, inner: string) =>
-    (inner.match(/<th\b/gi)?.length ?? 0) >= 2 && !/<td\b/i.test(inner) ? ' ' : row
-  );
-  t = t
-    .replace(/<\/?(?:h[1-4]|caption)\b[^>]*>/gi, '\n\n')
-    .replace(/<\/(?:td|th)>/gi, ' \t ')
-    .replace(/<\/(?:tr|div|li|p|ul|ol|table|section|article|dd|dt|h[5-6])>|<br\s*\/?>|<(?:tr|li|p)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ');
-  return decodeEntities(t)
-    .split(/\r?\n/)
-    .map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim())
-    .filter((l) => l !== '' && !TRACKING_ONLY_LINE.test(l))
-    .join('\n');
-}
-
-type PageStatus = 'ok' | 'blocked' | 'empty' | 'error';
-
-async function fetchChecklistPage(url: string): Promise<{ url: string; status: PageStatus; httpStatus: number; text: string }> {
-  try {
-    const res = await safeFetch(url, 20_000, 'text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8,*/*;q=0.5');
-    if (!res.ok) {
-      await res.body?.cancel();
-      const blocked = res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503;
-      return { url, status: blocked ? 'blocked' : 'error', httpStatus: res.status, text: '' };
-    }
-    const type = (res.headers.get('content-type') ?? '').toLowerCase();
-    if (!/(text\/|application\/xhtml)/.test(type)) {
-      await res.body?.cancel();
-      return { url, status: 'error', httpStatus: res.status, text: '' };
-    }
-    const bytes = await readCapped(res, MAX_PAGE_BYTES);
-    if (!bytes) return { url, status: 'error', httpStatus: res.status, text: '' };
-    const raw = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-    const text = (type.includes('html') ? htmlToChecklistText(raw) : raw).slice(0, FETCH_PAGES_MAX_TEXT);
-    // Contenido vacío o sin números: página que carga con JavaScript o muro anti-bot con código 200.
-    const usable = text.length >= FETCH_PAGES_MIN_CHARS && (text.match(/\d/g)?.length ?? 0) >= 10;
-    return { url, status: usable ? 'ok' : 'empty', httpStatus: res.status, text: usable ? text : '' };
-  } catch {
-    return { url, status: 'error', httpStatus: 0, text: '' };
-  }
-}
-
-async function fetchPages(body: Record<string, unknown>): Promise<Response> {
-  const urls = (Array.isArray(body['urls']) ? (body['urls'] as unknown[]) : []).map((u) => str(u, 600)).filter((u) => u !== '');
-  if (urls.length === 0) throw new HttpError(400, 'BAD_REQUEST', 'Indica al menos una URL.');
-  if (urls.length > FETCH_PAGES_MAX_URLS) throw new HttpError(400, 'BAD_REQUEST', `Indica como máximo ${FETCH_PAGES_MAX_URLS} URLs.`);
-  for (const u of urls) if (!isSafePublicUrl(u)) throw new HttpError(400, 'BAD_REQUEST', `URL no válida o no permitida: ${u.slice(0, 80)}`);
-  const pages = await Promise.all(urls.map(fetchChecklistPage));
-  return json(200, { pages });
-}
-
-// ---------------------------------------------------------------------
 // Entrada
 // ---------------------------------------------------------------------
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -1853,7 +1780,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (typeof body !== 'object' || body === null) throw new HttpError(400, 'BAD_REQUEST', 'El cuerpo debe ser un objeto JSON.');
 
     if (body['action'] === 'continue_images') return await continueImages(admin, body, startedAt);
-    if (body['action'] === 'fetch_pages') return await fetchPages(body);
     if (body['action'] === 'extract_block') {
       const key = (Deno.env.get('GEMINI_API_KEY') ?? '').trim();
       if (!key) throw new HttpError(503, 'MISSING_GEMINI_KEY', 'La función no tiene configurada GEMINI_API_KEY.');

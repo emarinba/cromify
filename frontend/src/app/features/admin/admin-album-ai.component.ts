@@ -136,15 +136,6 @@ const TRANSIENT_CODES = new Set(['HTTP_546', 'HTTP_504', 'HTTP_502', 'HTTP_503',
       @if (phase() === 'error') {
         <p class="alert alert--error" role="alert">{{ errorText() }}</p>
       }
-      @if (urlNotices().length > 0) {
-        <div class="alert alert--error" role="alert">
-          <strong>No hemos podido leer la checklist de esa web.</strong>
-          <ul>
-            @for (n of urlNotices(); track n) { <li>{{ n }}</li> }
-          </ul>
-          <button type="button" class="kr-btn kr-btn--secondary kr-btn--small" (click)="goPasteText()">Ir a «Importar desde texto pegado»</button>
-        </div>
-      }
       <form class="card" (submit)="submit($event)" novalidate aria-labelledby="ai-h">
         <h2 id="ai-h">Asistente IA de investigación</h2>
         <p class="muted pad">Busca la checklist en la web, la estructura y crea el álbum como <strong>borrador</strong>. Revísalo siempre antes de publicar: la IA puede equivocarse.</p>
@@ -174,9 +165,9 @@ const TRANSIENT_CODES = new Set(['HTTP_546', 'HTTP_504', 'HTTP_502', 'HTTP_503',
             </label>
           </div>
           <label class="field">
-            <span>URLs de la checklist (opcional, una por línea, máx. 5)</span>
+            <span>URLs de referencia (una por línea, máx. 5)</span>
             <textarea name="refs" rows="3" spellcheck="false" placeholder="https://…/checklist" [value]="referenceUrls()" (input)="referenceUrls.set($any($event.target).value)"></textarea>
-            <small class="muted">Con URLs se lee la propia página (también si la colección está repartida en varias) y se respetan sus secciones tal cual; podrás revisarlas y editarlas antes de crear el borrador.</small>
+            <small class="muted">Opcional: el asistente leerá estas páginas como fuente prioritaria dentro del mismo proceso paso a paso.</small>
           </label>
           <label class="check">
             <input type="checkbox" name="fetch" [checked]="fetchImages()" (change)="fetchImages.set($any($event.target).checked)" />
@@ -184,7 +175,7 @@ const TRANSIENT_CODES = new Set(['HTTP_546', 'HTTP_504', 'HTTP_502', 'HTTP_503',
           </label>
         </details>
         <div class="row">
-          <button type="submit" class="kr-btn kr-btn--primary" [disabled]="!canSubmit() || readingUrls()">{{ readingUrls() ? 'Leyendo las páginas…' : hasUrls() ? 'Leer checklist y revisar secciones' : 'Generar borrador con IA' }}</button>
+          <button type="submit" class="kr-btn kr-btn--primary" [disabled]="!canSubmit()">Generar borrador con IA</button>
           <button type="button" class="kr-btn kr-btn--secondary" (click)="goImport.emit()">Prefiero importar CSV / JSON</button>
         </div>
       </form>
@@ -233,12 +224,6 @@ export class AdminAlbumAiComponent {
   /** Pide al editor cambiar al modo «Importar desde CSV / JSON». */
   readonly goImport = output<void>();
 
-  /**
-   * Entrega al importador de texto pegado el texto leído de las URLs (o vacío si ninguna se pudo leer) para revisar
-   * las secciones antes de crear el borrador. No pasa por `classify_sections`: las secciones son las de la página.
-   */
-  readonly importText = output<{ text: string; title: string; notice: string }>();
-
   protected readonly categories = albumCategories;
   protected readonly steps = STEPS;
 
@@ -248,10 +233,6 @@ export class AdminAlbumAiComponent {
   protected readonly category = signal('');
   protected readonly referenceUrls = signal('');
   protected readonly fetchImages = signal(true);
-  protected readonly readingUrls = signal(false);
-  /** Avisos de la lectura de URLs (webs que bloquean la lectura, páginas vacías…). */
-  protected readonly urlNotices = signal<readonly string[]>([]);
-  protected readonly hasUrls = computed(() => this.referenceUrls().split(/\r?\n/).some((u) => u.trim() !== ''));
 
   protected readonly phase = signal<Phase>('idle');
   protected readonly step = signal(0);
@@ -304,12 +285,6 @@ export class AdminAlbumAiComponent {
     if (urls.length > 5) return this.fail('Indica como máximo 5 URLs de referencia.');
     if (urls.some((u) => !/^https?:\/\/\S+$/i.test(u))) return this.fail('Todas las URLs de referencia deben empezar por http:// o https://');
 
-    // Con URLs: pipeline fiel a las secciones de la página (sin investigar en la web ni reagrupar con IA).
-    if (urls.length > 0) {
-      await this.readUrls(urls);
-      return;
-    }
-
     this.result.set(null);
     this.pending.set([]);
     this.continueMessage.set('');
@@ -337,47 +312,6 @@ export class AdminAlbumAiComponent {
     this.phase.set('done');
     // Paso 3: las fotos de cromos se descargan aquí, en micro-lotes secuenciales.
     if (this.pending().length > 0) void this.continueImages();
-  }
-
-  private async readUrls(urls: readonly string[]): Promise<void> {
-    if (this.readingUrls()) return;
-    this.readingUrls.set(true);
-    this.urlNotices.set([]);
-    const out = await this.callFunction<{ pages: { url: string; status: 'ok' | 'blocked' | 'empty' | 'error'; httpStatus: number; text: string }[] }>({
-      action: 'fetch_pages',
-      urls
-    });
-    this.readingUrls.set(false);
-    if (!out.ok) {
-      this.handleError(out.error);
-      return;
-    }
-    const host = (u: string): string => {
-      try {
-        return new URL(u).hostname.replace(/^www\./, '');
-      } catch {
-        return u;
-      }
-    };
-    const notices: string[] = [];
-    for (const p of out.value.pages) {
-      if (p.status === 'blocked') notices.push(`${host(p.url)} bloquea la lectura automática (HTTP ${p.httpStatus}).`);
-      else if (p.status === 'empty') notices.push(`${host(p.url)} no ha devuelto cromos legibles (puede cargarse con JavaScript o bloquear bots).`);
-      else if (p.status === 'error') notices.push(`No se ha podido leer ${host(p.url)}${p.httpStatus ? ` (HTTP ${p.httpStatus})` : ''}.`);
-    }
-    const text = out.value.pages
-      .filter((p) => p.status === 'ok')
-      .map((p) => p.text)
-      .join('\n\n');
-    if (!text) {
-      this.urlNotices.set([...notices, 'Abre la página, selecciona todo (Ctrl + A), copia y pega el texto en «Importar desde texto pegado».']);
-      return;
-    }
-    this.importText.emit({ text, title: this.query().trim(), notice: notices.join(' ') });
-  }
-
-  protected goPasteText(): void {
-    this.importText.emit({ text: '', title: this.query().trim(), notice: '' });
   }
 
   protected stopContinue(): void {
