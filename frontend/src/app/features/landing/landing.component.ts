@@ -79,7 +79,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 
           <ul class="cards">
             @for (item of samples; track item.sticker.id) {
-              <li>
+              <li [class.pop-a]="popClass(item.sticker.id) === 'a'" [class.pop-b]="popClass(item.sticker.id) === 'b'">
                 <app-sticker-face
                   [sticker]="item.sticker"
                   [state]="stateOf(item.sticker.id)"
@@ -99,6 +99,8 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
           <div class="progress">
             <div
               class="bar"
+              [class.flash-a]="flashClass() === 'a'"
+              [class.flash-b]="flashClass() === 'b'"
               role="progressbar"
               aria-label="Progreso del álbum de ejemplo"
               aria-valuemin="0"
@@ -123,63 +125,103 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
             {{ copied() ? '✓ Copiado' : 'Copiar lista de faltantes' }}
           </button>
           <pre class="preview" aria-label="Vista previa de la lista">{{ listText() }}</pre>
-          @if (copyFailed()) {
-            <p class="fail" role="alert">No se ha podido copiar en este navegador.</p>
-          }
+          <p class="fail" role="alert">@if (copyFailed()) {No se ha podido copiar en este navegador.}</p>
         </div>
       </section>
+
+      <ul class="trust" aria-label="Ventajas de Kromly">
+          <li><span class="t-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg></span>100 % gratis</li>
+          <li><span class="t-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2"/></svg></span>En móvil y ordenador, sin instalar nada</li>
+          <li><span class="t-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>Comparte tu álbum sin obligar a registrarse</li>
+          <li><span class="t-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span>Cruce automático de repetidos</li>
+      </ul>
 
       <section id="como-funciona" class="block" aria-labelledby="steps-title">
         <h2 id="steps-title">Cómo funciona en 3 pasos</h2>
         <ol class="grid grid--3">
           <li class="tile-card">
-            <span class="num" aria-hidden="true">1</span>
+            <div class="card-top"><span class="num" aria-hidden="true">1</span><span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg></span></div>
             <h3>Elige tu álbum</h3>
-            <p>Selecciona tu colección del catálogo y empieza tu seguimiento en segundos.</p>
+            <p>Busca tu colección en el catálogo o pídenos que añadamos una nueva desde tu perfil.</p>
           </li>
           <li class="tile-card">
-            <span class="num" aria-hidden="true">2</span>
-            <h3>Marca los que tienes y repetidos</h3>
-            <p>Pulsa sobre cada cromo o usa el marcado rápido por números para llevar el control al día.</p>
+            <div class="card-top"><span class="num" aria-hidden="true">2</span><span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 3 5 13h6l-1 8 8-10h-6z"/></svg></span></div>
+            <h3>Marca cromos a toda velocidad</h3>
+            <p>Toca cromo a cromo o usa el marcado rápido por números cuando abras varios sobres de golpe.</p>
           </li>
           <li class="tile-card">
-            <span class="num" aria-hidden="true">3</span>
+            <div class="card-top"><span class="num" aria-hidden="true">3</span><span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span></div>
             <h3>Comparte tu enlace y cruza cambios</h3>
-            <p>Envía el enlace único de tu álbum a otro coleccionista y ved al instante qué cromos os podéis cambiar.</p>
+            <p>Envía el enlace único de tu álbum y descubre al instante qué cromos os podéis cambiar.</p>
           </li>
         </ol>
       </section>
 
       <section id="funciones" class="block" aria-labelledby="features-title">
-        <h2 id="features-title">Todo lo que necesitas para completar tu álbum</h2>
-        <ul class="grid grid--2">
+        <h2 id="features-title">Todo lo que puedes hacer en Kromly</h2>
+        <ul class="grid grid--feat">
           <li class="tile-card">
             <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
-            <h3>Progreso siempre claro</h3>
-            <p>Visualiza al momento cuántos cromos llevas, los que te faltan y tus repetidos disponibles.</p>
+            <h3>Progreso y faltas al instante</h3>
+            <p>Ve de un vistazo qué porcentaje llevas, qué cromos te faltan y cuáles tienes repetidos.</p>
+          </li>
+          <li class="tile-card">
+            <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 6h12M8 12h12M8 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
+            <h3>Marcado rápido por lotes</h3>
+            <p>Introduce varios números seguidos para actualizar decenas de cromos en cuestión de segundos.</p>
           </li>
           <li class="tile-card">
             <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>
-            <h3>Enlace para compartir sin registro</h3>
-            <p>Activa un enlace público por álbum para enseñar tus faltas y repetidos sin que la otra persona tenga que crear cuenta.</p>
+            <h3>Enlace público por álbum</h3>
+            <p>Genera un enlace único para compartir solo el álbum que quieras, sin que la otra persona tenga que crear cuenta.</p>
           </li>
           <li class="tile-card">
             <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span>
             <h3>Cruce automático de coincidencias</h3>
-            <p>Compara tu álbum con el enlace de otro coleccionista y obtén el resumen exacto de coincidencias listo para copiar.</p>
+            <p>Abre el enlace de otro coleccionista y Kromly compara ambas listas para darte el resumen exacto listo para copiar.</p>
           </li>
           <li class="tile-card">
             <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg></span>
-            <h3>Control de intercambios</h3>
-            <p>Registra los cambios acordados y ve marcando los cromos recibidos hasta completar el trato.</p>
+            <h3>Seguimiento de intercambios</h3>
+            <p>Guarda cada cambio acordado en tu perfil y ve marcando los cromos recibidos hasta cerrarlo.</p>
+          </li>
+          <li class="tile-card">
+            <span class="icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 8v8M8 12h8M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg></span>
+            <h3>Catálogo vivo con tus sugerencias</h3>
+            <p>¿Falta una colección que estás haciendo? Sugiérela directamente desde la app para incorporarla al catálogo.</p>
           </li>
         </ul>
       </section>
 
+      <section class="block" aria-labelledby="compare-title">
+        <h2 id="compare-title">Olvídate del papel y las listas eternas</h2>
+        <div class="cmp">
+          <article class="cmp-card cmp-old">
+            <h3>El método de siempre</h3>
+            <ul>
+              <li>Listas en papel llenas de tachones que pierdes o se quedan desactualizadas.</li>
+              <li>Escribir a mano uno por uno los 80 cromos que te faltan cada vez que hablas con alguien.</li>
+              <li>Perder la cuenta de qué cromos habías prometido ya en otro cambio.</li>
+            </ul>
+          </article>
+          <article class="cmp-card cmp-new">
+            <h3>Con Kromly</h3>
+            <ul>
+              <li>Tu álbum siempre actualizado en el bolsillo con faltas y repetidos claros.</li>
+              <li>Un único enlace que cruza automáticamente vuestras listas en un segundo.</li>
+              <li>Control claro de cada intercambio pendiente y los cromos que vas recibiendo.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
       <section class="closing" aria-labelledby="closing-title">
-        <h2 id="closing-title">Organiza tus cromos sin listas interminables</h2>
+        <h2 id="closing-title">Tu próximo cromo está a un enlace de distancia</h2>
         <p>Crea tu cuenta gratis y lleva tu colección al día.</p>
-        <a class="kr-btn glow cta" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Empezar gratis</a>
+        <div class="closing-actions">
+          <a class="kr-btn glow cta" routerLink="/entrar" [queryParams]="{ modo: 'registro' }">Empezar gratis</a>
+          <a class="kr-btn kr-btn--secondary cta" routerLink="/catalogo">Explorar catálogo</a>
+        </div>
       </section>
     </main>
 
@@ -428,14 +470,67 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         display: block;
         height: 100%;
         background: var(--green);
-        transition: width 0.3s ease-out;
+        transition: width 320ms ease;
       }
 
       .count {
         margin: 0.375rem 0 0;
+        overflow: hidden;
         font-size: 0.875rem;
         font-variant-numeric: tabular-nums;
         color: var(--muted);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .count strong {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bar {
+        transition: box-shadow 320ms ease;
+      }
+
+      .bar.flash-a {
+        animation: flash-a 600ms ease-out;
+      }
+
+      .bar.flash-b {
+        animation: flash-b 600ms ease-out;
+      }
+
+      .cards > li {
+        transform-origin: center;
+      }
+
+      .cards > li.pop-a {
+        animation: pop-a 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      .cards > li.pop-b {
+        animation: pop-b 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      @keyframes pop-a {
+        0% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45); }
+        60% { transform: scale(1.05); box-shadow: 0 6px 16px -4px rgba(22, 163, 74, 0.45); }
+        100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+      }
+
+      @keyframes pop-b {
+        0% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45); }
+        60% { transform: scale(1.05); box-shadow: 0 6px 16px -4px rgba(22, 163, 74, 0.45); }
+        100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+      }
+
+      @keyframes flash-a {
+        0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
+        100% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+      }
+
+      @keyframes flash-b {
+        0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
+        100% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
       }
 
       .pills {
@@ -450,7 +545,10 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
       .pill {
         padding: 0.125rem 0.625rem;
         font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
         border-radius: 999px;
+        transition: background-color 320ms ease;
       }
 
       .pill strong {
@@ -491,14 +589,20 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         color: var(--ink);
         white-space: pre-wrap;
         overflow-wrap: anywhere;
+        overflow: auto;
+        box-sizing: border-box;
+        /* Altura reservada (5 líneas + relleno): la tarjeta no crece ni encoge al marcar cromos. */
+        height: calc(5 * 1.5 * 0.8125rem + 1.25rem + 2px);
         background: #fff;
         border: 1px dashed #c9c2ad;
         border-radius: 0.5rem;
       }
 
       .fail {
+        min-height: 1.25rem;
         margin: 0.5rem 0 0;
         font-size: 0.8125rem;
+        line-height: 1.25rem;
         color: #c02626;
       }
 
@@ -526,6 +630,16 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         background: #fff;
         border: 1px solid var(--edge);
         border-radius: 1.25rem;
+        transition:
+          transform 220ms ease,
+          box-shadow 220ms ease,
+          border-color 220ms ease;
+      }
+
+      .tile-card:hover {
+        border-color: #c7d6f7;
+        box-shadow: 0 12px 24px -12px rgba(15, 27, 51, 0.28);
+        transform: translateY(-3px);
       }
 
       h3 {
@@ -539,6 +653,12 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         font-size: 0.9375rem;
         line-height: 1.5;
         color: var(--muted);
+      }
+
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
       }
 
       .icon {
@@ -556,32 +676,142 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 2.25rem;
-        height: 2.25rem;
+        width: 2.5rem;
+        height: 2.5rem;
+        font-family: var(--kr-font-display);
+        font-size: 1.25rem;
         font-weight: 700;
         color: #fff;
         background: var(--orange);
         border-radius: 50%;
       }
 
+      .trust {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0 0 1rem;
+        list-style: none;
+      }
+
+      .trust li {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.5rem 0.875rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1.3;
+        background: #fff;
+        border: 1px solid var(--edge);
+        border-radius: 999px;
+      }
+
+      .t-icon {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        color: var(--orange);
+        background: #fdeadc;
+        border-radius: 50%;
+      }
+
+      .t-icon svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+
+      .cmp {
+        display: grid;
+        gap: 1rem;
+      }
+
+      .cmp-card {
+        padding: 1.25rem;
+        border-radius: 1.25rem;
+      }
+
+      .cmp-card h3 {
+        margin-block-start: 0;
+      }
+
+      .cmp-card ul {
+        display: grid;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .cmp-card li {
+        position: relative;
+        padding-inline-start: 1.75rem;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+      }
+
+      .cmp-card li::before {
+        position: absolute;
+        inset-inline-start: 0;
+        font-weight: 700;
+      }
+
+      .cmp-old {
+        color: var(--muted);
+        background: #efeee8;
+        border: 1px dashed #cfcab6;
+      }
+
+      .cmp-old li::before {
+        color: #a8a290;
+        content: '✕';
+      }
+
+      .cmp-new {
+        color: var(--ink);
+        background: linear-gradient(145deg, #e7eefd, #fff 60%, #fdeadc);
+        border: 2px solid var(--blue);
+        box-shadow: 0 14px 28px -16px rgba(29, 79, 215, 0.55);
+      }
+
+      .cmp-new h3 {
+        color: var(--blue-dark);
+      }
+
+      .cmp-new li::before {
+        color: var(--orange);
+        content: '✓';
+      }
+
       .closing {
         margin-block-start: 1.5rem;
         padding: 2.5rem 1.25rem;
         text-align: center;
-        color: #fff;
-        background: var(--ink);
+        color: var(--ink);
+        background: linear-gradient(135deg, #e7eefd, #fdeadc);
+        border: 1px solid var(--edge);
         border-radius: 1.5rem;
       }
 
       .closing h2 {
         margin-block-end: 0.5rem;
-        color: #fff;
       }
 
       .closing p {
         max-width: 30rem;
         margin: 0 auto 1.5rem;
-        color: #cfd6e6;
+        color: var(--muted);
+      }
+
+      .closing-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.75rem;
       }
 
       .kr-btn.glow {
@@ -640,9 +870,22 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
           grid-template-columns: repeat(4, minmax(0, 1fr));
         }
 
-        .grid--2 {
+        .grid--feat {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 1.5rem;
+        }
+
+        .trust {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .cmp {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 1.5rem;
+        }
+
+        .preview {
+          height: calc(4 * 1.5 * 0.8125rem + 1.25rem + 2px);
         }
 
         .grid--3 {
@@ -654,7 +897,7 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
       @media (min-width: 64rem) {
         .hero {
           grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-          align-items: center;
+          align-items: start;
           gap: 3rem;
           padding-block: 3rem 4rem;
         }
@@ -666,11 +909,33 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
         .album {
           max-width: none;
         }
+
+        .grid--feat {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .trust {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .fill {
+        .fill,
+        .bar,
+        .pill,
+        .tile-card {
           transition: none;
+        }
+
+        .cards > li.pop-a,
+        .cards > li.pop-b,
+        .bar.flash-a,
+        .bar.flash-b {
+          animation: none;
+        }
+
+        .tile-card:hover {
+          transform: none;
         }
       }
     `
@@ -735,8 +1000,24 @@ export class LandingComponent {
     return this.entries()[id]?.extras ?? 0;
   }
 
+  /** Último cromo tocado y contador: alterna dos animaciones iguales para que cada toque la reinicie. */
+  private readonly pulse = signal<{ readonly id: string; readonly n: number } | null>(null);
+  private readonly flashCount = signal(0);
+  protected readonly flashClass = computed<'a' | 'b' | null>(() =>
+    this.flashCount() === 0 ? null : this.flashCount() % 2 === 1 ? 'a' : 'b'
+  );
+
+  protected popClass(id: string): 'a' | 'b' | null {
+    const p = this.pulse();
+    return p && p.id === id ? (p.n % 2 === 1 ? 'a' : 'b') : null;
+  }
+
   private set(id: string, entry: SampleEntry): void {
+    const before = this.entries()[id];
+    const gained = !!before && ((entry.state === 'owned' && before.state !== 'owned') || (entry.state === 'owned' && entry.extras > before.extras));
     this.entries.update((current) => ({ ...current, [id]: entry }));
+    this.pulse.update((p) => ({ id, n: (p?.n ?? 0) + 1 }));
+    if (gained) this.flashCount.update((n) => n + 1);
   }
 
   /** «Lo tengo»: también al recibir un cambiado, sin sumar repetidos. */
