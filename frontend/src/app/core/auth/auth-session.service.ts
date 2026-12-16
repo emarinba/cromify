@@ -173,7 +173,7 @@ export class AuthSessionService {
     if (this.client) {
       try {
         const { error } = await this.client.rpc('delete_own_account');
-        if (error) return { error: 'No hemos podido eliminar tu cuenta. Inténtalo de nuevo o escríbenos a marinbalaguer@gmail.com.' };
+        if (error) return { error: 'No hemos podido eliminar tu cuenta. Inténtalo de nuevo o escríbenos a info@kromly.es.' };
       } catch {
         return { error: 'No hemos podido conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.' };
       }

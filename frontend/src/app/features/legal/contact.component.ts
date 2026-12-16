@@ -4,7 +4,7 @@ import { AppFooterComponent } from '../../shared/ui/app-footer.component';
 import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.component';
 
 /** Correo de contacto: el mismo que figura en las páginas legales. */
-const CONTACT_EMAIL = 'marinbalaguer@gmail.com';
+const CONTACT_EMAIL = 'info@kromly.es';
 
 interface Faq {
   readonly q: string;

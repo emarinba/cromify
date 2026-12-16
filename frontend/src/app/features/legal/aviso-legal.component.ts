@@ -16,7 +16,7 @@ import { LegalPageComponent } from './legal-page.component';
         <li><strong>Titular:</strong> Emilio Luis Marín Balaguer</li>
         <li><strong>NIF:</strong> 73085029E</li>
         <li><strong>Domicilio:</strong> Calle Escultor Ramírez, 23, 7.º C, Zaragoza (España)</li>
-        <li><strong>Correo electrónico de contacto:</strong> <a href="mailto:marinbalaguer@gmail.com">marinbalaguer@gmail.com</a></li>
+        <li><strong>Correo electrónico de contacto:</strong> <a href="mailto:info@kromly.es">info@kromly.es</a></li>
       </ul>
 
       <h2>2. Objeto y ámbito de aplicación</h2>
@@ -35,7 +35,7 @@ import { LegalPageComponent } from './legal-page.component';
 
       <h2>5. Propiedad intelectual e industrial</h2>
       <p>Kromly es una herramienta independiente de gestión, creada por y para coleccionistas. El diseño, el código y los contenidos propios del sitio pertenecen a su titular, y no pueden reproducirse ni distribuirse sin autorización.</p>
-      <p>Las marcas, los nombres de colecciones, los escudos, los nombres de equipos o jugadores y las imágenes de referencia pertenecen exclusivamente a sus respectivos titulares y editoriales. Se utilizan únicamente con fines identificativos y de catalogación personal, sin afiliación, patrocinio ni respaldo oficial. Si eres titular de algún derecho y quieres solicitar su revisión o retirada, escribe a <a href="mailto:marinbalaguer@gmail.com">marinbalaguer@gmail.com</a>.</p>
+      <p>Las marcas, los nombres de colecciones, los escudos, los nombres de equipos o jugadores y las imágenes de referencia pertenecen exclusivamente a sus respectivos titulares y editoriales. Se utilizan únicamente con fines identificativos y de catalogación personal, sin afiliación, patrocinio ni respaldo oficial. Si eres titular de algún derecho y quieres solicitar su revisión o retirada, escribe a <a href="mailto:info@kromly.es">info@kromly.es</a>.</p>
 
       <h2>6. Exclusión de garantías y disponibilidad</h2>
       <p>El servicio se ofrece «tal cual», de forma gratuita. El titular no garantiza su disponibilidad continuada ni la ausencia de errores, y podrá modificarlo, interrumpirlo o retirarlo por mantenimiento u otras causas. Los datos del catálogo pueden contener errores u omisiones. El titular no responde de los daños derivados de un uso indebido del servicio ni de interrupciones ajenas a su control, sin perjuicio de la responsabilidad que no pueda excluirse legalmente.</p>

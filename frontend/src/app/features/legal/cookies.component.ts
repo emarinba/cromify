@@ -40,7 +40,7 @@ import { LegalPageComponent } from './legal-page.component';
       </ul>
 
       <h2>4. Más información</h2>
-      <p>Consulta la <a routerLink="/privacidad">Política de privacidad</a> o escribe a <a href="mailto:marinbalaguer@gmail.com">marinbalaguer@gmail.com</a>.</p>
+      <p>Consulta la <a routerLink="/privacidad">Política de privacidad</a> o escribe a <a href="mailto:info@kromly.es">info@kromly.es</a>.</p>
     </app-legal-page>
   `
 })
