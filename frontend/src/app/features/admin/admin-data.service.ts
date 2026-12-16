@@ -537,6 +537,13 @@ export class AdminDataService {
     return this.updateOrders('stickers', items);
   }
 
+  /** Cambia un cromo de sección (`null` = «Sin sección») y guarda el nuevo `sort_order` de los cromos afectados. */
+  async moveStickerToSection(id: string, sectionId: string | null, orders: readonly { id: string; sortOrder: number }[]): Promise<Outcome> {
+    const moved = await this.mutate((c) => c.from('stickers').update({ section_id: sectionId }).eq('id', id).select('id'));
+    if (!moved.ok) return moved;
+    return this.updateOrders('stickers', orders);
+  }
+
   private async updateOrders(table: 'album_sections' | 'stickers', items: readonly { id: string; sortOrder: number }[]): Promise<Outcome> {
     const TANDA = 10;
     for (let i = 0; i < items.length; i += TANDA) {

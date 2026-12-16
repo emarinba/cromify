@@ -190,7 +190,7 @@ const CHUNK_SIZE = 75;
         <section class="acc" cdkDrag [cdkDragDisabled]="!g.section || filtering()" [class.open]="isOpen(g)" [attr.aria-label]="g.title">
           <div class="drag-placeholder" *cdkDragPlaceholder></div>
           <div class="drag-preview" *cdkDragPreview><span aria-hidden="true">⋮⋮</span> {{ g.title }}</div>
-          <div class="acc-head">
+          <div class="acc-head" cdkDropList cdkDropListOrientation="vertical" [cdkDropListSortingDisabled]="true" [id]="'head-' + g.key" [cdkDropListData]="g" [cdkDropListDisabled]="filtering()" (cdkDropListDropped)="dropOnHeader($event, g)">
             @if (g.section) {
               <span class="handle" cdkDragHandle [attr.aria-label]="'Arrastrar para reordenar ' + g.title" title="Arrastrar para reordenar">⋮⋮</span>
             }
@@ -239,9 +239,9 @@ const CHUNK_SIZE = 75;
           </div>
 
           @if (isOpen(g)) {
-            <ul class="stickers" [id]="'acc-' + g.key" cdkDropList [cdkDropListDisabled]="filtering()" (cdkDropListDropped)="dropSticker($event, g)">
+            <ul class="stickers" [id]="'acc-' + g.key" cdkDropList cdkDropListOrientation="vertical" [cdkDropListData]="g" [cdkDropListConnectedTo]="stickerListIds()" [cdkDropListDisabled]="filtering()" (cdkDropListDropped)="dropSticker($event, g)">
               @for (st of g.stickers; track st.id) {
-                <li class="srow" cdkDrag [cdkDragDisabled]="filtering()" [class.picked]="selected().has(st.id)">
+                <li class="srow" cdkDrag [cdkDragData]="st" [cdkDragDisabled]="filtering()" [class.picked]="selected().has(st.id)">
                   <div class="drag-placeholder drag-placeholder--row" *cdkDragPlaceholder></div>
                   <div class="drag-preview" *cdkDragPreview><span aria-hidden="true">⋮⋮</span> {{ st.code }} {{ st.name }}</div>
                   <span class="handle handle--row" cdkDragHandle [attr.aria-label]="'Arrastrar para reordenar ' + st.code" title="Arrastrar para reordenar">⋮⋮</span>
@@ -265,6 +265,13 @@ const CHUNK_SIZE = 75;
                     Subir foto
                     <input type="file" class="kr-visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" (change)="upload(st, $event)" />
                   </label>
+                  <select class="move" [attr.aria-label]="'Mover ' + st.code + ' a otra sección'" (change)="moveStickerTo(st, $any($event.target).value); $any($event.target).value = ''">
+                    <option value="">Mover a otra sección…</option>
+                    @if (g.id !== null) { <option value="__none">Sin sección</option> }
+                    @for (o of sections(); track o.id) {
+                      @if (o.id !== g.id) { <option [value]="o.id">{{ o.title }}</option> }
+                    }
+                  </select>
                 </li>
               } @empty {
                 <li class="empty muted">{{ g.total === 0 ? 'Esta sección aún no tiene cromos.' : 'Ningún cromo coincide con el filtro.' }}</li>
@@ -333,7 +340,7 @@ const CHUNK_SIZE = 75;
       @keyframes acc-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
       @media (prefers-reduced-motion: reduce) { .stickers { animation: none; } .chev { transition: none; } }
       .empty { padding: var(--kr-space-4); }
-      .srow { display: grid; grid-template-columns: auto auto 2.5rem minmax(4.5rem, 7rem) 1fr; grid-template-areas: 'drag pick thumb code name' '. . . variant variant' '. . . url url' '. . . up up'; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); border-block-end: 1px solid var(--kr-line); }
+      .srow { display: grid; grid-template-columns: auto auto 2.5rem minmax(4.5rem, 7rem) 1fr; grid-template-areas: 'drag pick thumb code name' '. . . variant variant' '. . . url url' '. . . move move' '. . . up up'; align-items: center; gap: var(--kr-space-2); padding: var(--kr-space-2) var(--kr-space-3); border-block-end: 1px solid var(--kr-line); }
       .srow:last-child { border-block-end: 0; }
       .srow.picked { background: var(--kr-blue-100); }
       .pick { grid-area: pick; display: flex; flex-direction: column; align-items: center; gap: 0.125rem; cursor: pointer; }
@@ -359,9 +366,14 @@ const CHUNK_SIZE = 75;
       .name { grid-area: name; min-width: 0; }
       .variant { grid-area: variant; }
       .url { grid-area: url; min-width: 0; }
+      .move { grid-area: move; min-width: 0; }
+      /* Cabecera como zona de suelta (sirve con la sección plegada): el hueco del cromo no se muestra dentro de ella. */
+      .acc-head .drag-placeholder { display: none; }
+      .acc-head.cdk-drop-list-receiving { outline: 2px dashed var(--kr-blue-600); outline-offset: -2px; }
+      .acc-head.cdk-drop-list-dragging { background: var(--kr-blue-100); }
       .upload { grid-area: up; justify-self: start; position: relative; }
       @media (min-width: 64rem) {
-        .srow { grid-template-columns: auto auto 2.5rem 7rem minmax(8rem, 1fr) 9rem minmax(8rem, 1fr) auto; grid-template-areas: 'drag pick thumb code name variant url up'; }
+        .srow { grid-template-columns: auto auto 2.5rem 7rem minmax(8rem, 1fr) 9rem minmax(8rem, 1fr) 10rem auto; grid-template-areas: 'drag pick thumb code name variant url move up'; }
         .srow input, .srow select { min-height: 2.25rem; }
       }
     `
@@ -626,7 +638,13 @@ export class AdminAlbumStructureComponent implements OnInit {
   }
 
   /** Reordena los cromos de una sección sin tocar a los demás: sus huecos en el orden global se rellenan en el nuevo orden. */
-  protected async dropSticker(event: CdkDragDrop<unknown>, g: Group): Promise<void> {
+  protected async dropSticker(event: CdkDragDrop<Group>, g: Group): Promise<void> {
+    if (event.previousContainer !== event.container) {
+      // Viene de otra sección: cambia de sección en la posición exacta donde se suelta.
+      const card = event.item.data as AdminSticker | undefined;
+      if (card) await this.relocate(card.id, g.id, event.currentIndex);
+      return;
+    }
     if (event.previousIndex === event.currentIndex) return;
     const all = this.stickers();
     const own = all.filter((st) => (g.id === null ? !st.sectionId || !this.sectionIds().has(st.sectionId) : st.sectionId === g.id));
@@ -647,6 +665,69 @@ export class AdminAlbumStructureComponent implements OnInit {
       return;
     }
     this.changed.emit();
+  }
+
+  /** Identificadores de todas las zonas de suelta de cromos: la lista de cada sección abierta y la cabecera de cada una. */
+  protected readonly stickerListIds = computed(() => this.groups().flatMap((g) => [`acc-${g.key}`, `head-${g.key}`]));
+
+  private belongsTo(st: AdminSticker, sectionId: string | null): boolean {
+    return sectionId === null ? this.isUnsectioned(st) : st.sectionId === sectionId;
+  }
+
+  /**
+   * Mueve un cromo a otra sección (`null` = «Sin sección») en la posición `index` de esa sección (`null` = al final).
+   * Actualiza `section_id` y renumera el `sort_order` global; los cromos de otras secciones conservan su orden relativo.
+   * Es optimista: si Supabase falla, se restaura la vista anterior y se recarga el estado real.
+   */
+  protected async relocate(cardId: string, targetId: string | null, index: number | null): Promise<void> {
+    const before = this.stickers();
+    const card = before.find((s) => s.id === cardId);
+    if (!card || this.belongsTo(card, targetId)) return;
+    const rest = before.filter((s) => s.id !== cardId);
+    const targetList = rest.filter((s) => this.belongsTo(s, targetId));
+    let at: number;
+    if (targetList.length > 0) {
+      const k = index === null ? targetList.length : Math.min(Math.max(index, 0), targetList.length);
+      at = k < targetList.length ? rest.indexOf(targetList[k]) : rest.indexOf(targetList[targetList.length - 1]) + 1;
+    } else if (targetId === null) {
+      at = rest.length;
+    } else {
+      // Sección vacía: justo después del último cromo de la sección anterior que tenga cromos.
+      at = 0;
+      const sections = this.sections();
+      for (let i = sections.findIndex((s) => s.id === targetId) - 1; i >= 0; i--) {
+        const prev = rest.filter((s) => s.sectionId === sections[i].id);
+        if (prev.length > 0) {
+          at = rest.indexOf(prev[prev.length - 1]) + 1;
+          break;
+        }
+      }
+    }
+    const next = [...rest];
+    next.splice(at, 0, { ...card, sectionId: targetId });
+    const renumbered = next.map((s, i) => ({ ...s, sortOrder: i + 1 }));
+    const changed = renumbered.filter((s) => s.id !== cardId && before.find((b) => b.id === s.id)?.sortOrder !== s.sortOrder);
+    this.stickers.set(renumbered);
+    const r = await this.data.moveStickerToSection(cardId, targetId, changed.map((s) => ({ id: s.id, sortOrder: s.sortOrder })));
+    if (!r.ok) {
+      this.stickers.set(before); // vuelve a mostrarse donde estaba
+      this.fail(`No se pudo mover el cromo: ${r.error}`);
+      await this.load();
+      return;
+    }
+    this.changed.emit();
+  }
+
+  /** Selector de cada fila: mueve el cromo al final de otra sección sin arrastrar. */
+  protected moveStickerTo(st: AdminSticker, value: string): Promise<void> {
+    if (!value) return Promise.resolve();
+    return this.relocate(st.id, value === '__none' ? null : value, null);
+  }
+
+  /** Soltar un cromo sobre la cabecera de una sección (también plegada o vacía): lo añade al final. */
+  protected async dropOnHeader(event: CdkDragDrop<Group>, g: Group): Promise<void> {
+    const card = event.item.data as AdminSticker | undefined;
+    if (card) await this.relocate(card.id, g.id, null);
   }
 
   protected askDeleteSection(s: AdminSection): void {
