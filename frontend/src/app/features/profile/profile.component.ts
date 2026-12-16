@@ -7,6 +7,7 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
 import { CatalogStore } from '../catalog/catalog-store';
 import { CollectionStore, Trade, TRADE_COLORS } from '../catalog/collection-store';
+import { SupportLinkComponent } from '../../shared/ui/support-link.component';
 import { SuggestCollectionModalComponent } from '../collection-requests/suggest-collection-modal.component';
 
 type Tab = 'profile' | 'trades';
@@ -29,7 +30,7 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [RouterLink, AvatarComponent, BrandLogoComponent, SuggestCollectionModalComponent],
+  imports: [RouterLink, AvatarComponent, BrandLogoComponent, SuggestCollectionModalComponent, SupportLinkComponent],
   template: `
     <section aria-labelledby="profile-heading">
       <h1 id="profile-heading" class="kr-visually-hidden">Perfil de coleccionista</h1>
@@ -141,6 +142,12 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
             <h2 id="delete-title">Eliminar cuenta</h2>
             <p>Esta acción borrará de forma permanente tu cuenta, tus colecciones guardadas y tus enlaces compartidos. No se puede deshacer.</p>
             <button type="button" class="kr-btn kr-btn--secondary danger-btn" (click)="openDelete()">Eliminar mi cuenta</button>
+          </section>
+
+          <section class="card support" aria-labelledby="support-title">
+            <h2 id="support-title">Apoya el proyecto</h2>
+            <p>Kromly es gratis; si te resulta útil, puedes invitarnos a un café.</p>
+            <app-support-link label="Invítame a un café" />
           </section>
 
           @if (deleteOpen()) {
@@ -332,6 +339,7 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .manage li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding-block: 0.375rem; border-block-start: 1px solid var(--kr-line); }
       .what { flex: 1 1 8rem; min-width: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
       .sm { min-height: 2.25rem; padding-inline: var(--kr-space-3); font-size: 0.8125rem; }
+      .support p { margin: 0 0 var(--kr-space-3); color: var(--kr-muted); }
       .links h2 { margin-block-end: var(--kr-space-3); }
       .t-actions, .row { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); }
       .edit { display: grid; gap: var(--kr-space-2); }
