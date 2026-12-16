@@ -309,7 +309,22 @@ const ALBUM_TITLE = 'Álbum de ejemplo';
 
       .actions {
         display: flex;
+        flex-shrink: 0;
+        align-items: center;
         gap: 0.5rem;
+        margin-inline-start: auto;
+      }
+
+      .actions .kr-btn,
+      .kr-btn.cta {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+
+      @media (max-width: 23.75rem) {
+        .actions { gap: 0.375rem; }
+        .actions .kr-btn { padding-inline: 0.75rem; font-size: 0.875rem; }
+        .top-inner { gap: 0.5rem; padding-inline: 0.75rem; }
       }
 
       .kr-btn.primary,

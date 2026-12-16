@@ -333,7 +333,9 @@ const labelOf = (list: readonly { readonly id: string; readonly label: string }[
       :host { display: block; min-height: 100vh; }
       .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--kr-space-3); padding: var(--kr-space-3) var(--kr-page-margin); background: var(--kr-surface); border-block-end: 1px solid var(--kr-line); }
       .brand { display: inline-flex; align-items: center; text-decoration: none; }
-      .bar-actions { display: flex; gap: var(--kr-space-2); }
+      .bar-actions { display: flex; flex-shrink: 0; align-items: center; gap: var(--kr-space-2); margin-inline-start: auto; }
+      .bar-actions .kr-btn { flex-shrink: 0; white-space: nowrap; }
+      @media (max-width: 23.75rem) { .bar-actions { gap: 0.375rem; } .bar-actions .kr-btn { padding-inline: 0.75rem; font-size: 0.875rem; } }
       .page { max-width: 72.5rem; margin-inline: auto; padding: var(--kr-space-5) var(--kr-page-margin) var(--kr-space-8); }
       .page:focus { outline: none; }
       .step { margin: 0; font-size: 0.6875rem; text-align: center; color: var(--kr-muted); }

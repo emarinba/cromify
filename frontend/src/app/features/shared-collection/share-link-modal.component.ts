@@ -24,6 +24,14 @@ import { SharedCollectionService } from './shared-collection.service';
               <button type="button" class="kr-btn kr-btn--primary" (click)="copy(current)">{{ copied() ? '¡Enlace copiado!' : 'Copiar enlace' }}</button>
             </div>
             <p class="copied" role="status" aria-live="polite">{{ copied() ? 'Enlace copiado al portapapeles.' : '' }}</p>
+            <div class="share-row" role="group" aria-label="Compartir el enlace">
+              @if (canShare) {
+                <button type="button" class="kr-btn kr-btn--primary" (click)="shareNative(current)">Compartir enlace</button>
+              } @else {
+                <a class="kr-btn kr-btn--secondary" [href]="whatsappHref(current)" target="_blank" rel="noopener noreferrer">Compartir por WhatsApp</a>
+                <a class="kr-btn kr-btn--secondary" [href]="mailHref(current)">Enviar por correo</a>
+              }
+            </div>
             <div class="actions">
               <button type="button" class="kr-btn kr-btn--danger" [disabled]="busy()" (click)="toggle(false)">Desactivar enlace</button>
             </div>
@@ -52,6 +60,8 @@ import { SharedCollectionService } from './shared-collection.service';
       .note { margin: 0; font-size: 0.9375rem; line-height: 1.45; color: var(--kr-muted, #51607d); }
       .url-row { display: flex; flex-wrap: wrap; gap: var(--kr-space-2, 0.5rem); }
       .url-row input { flex: 1 1 14rem; box-sizing: border-box; min-width: 0; min-height: 2.75rem; padding: 0 var(--kr-space-3, 0.75rem); font: inherit; font-size: 0.9375rem; color: var(--kr-ink, #0f1b33); background: var(--kr-bg, #f5f7fb); border: 1px solid var(--kr-line-strong, #7c8aa6); border-radius: var(--kr-radius-md, 0.5rem); }
+      .share-row { display: flex; flex-wrap: wrap; gap: var(--kr-space-2, 0.5rem); }
+      .share-row .kr-btn { flex: 1 1 10rem; white-space: nowrap; }
       .copied { min-height: 1.25rem; margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--kr-green-700, #0f6b3a); }
       .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--kr-space-2, 0.5rem); }
       .error { margin: 0; padding: var(--kr-space-2, 0.5rem) var(--kr-space-3, 0.75rem); font-size: 0.875rem; color: var(--kr-red-700, #b42318); background: #fdecec; border: 1px solid #f3c2c2; border-radius: var(--kr-radius-md, 0.5rem); }
@@ -68,6 +78,8 @@ export class ShareLinkModalComponent implements OnInit {
   readonly albumTitle = input.required<string>();
   readonly closed = output<void>();
 
+  /** El menú nativo del sistema (WhatsApp, Mail, Messenger…) solo existe en algunos navegadores, sobre todo móviles. */
+  protected readonly canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly code = signal<string | null>(null);
@@ -87,6 +99,28 @@ export class ShareLinkModalComponent implements OnInit {
 
   protected url(code: string): string {
     return this.service.urlFor(code);
+  }
+
+  private shareText(): string {
+    return `Mira mi colección «${this.albumTitle()}» en Kromly: qué cromos me faltan y cuáles tengo repetidos para cambiar.`;
+  }
+
+  protected whatsappHref(code: string): string {
+    return `https://wa.me/?text=${encodeURIComponent(`${this.shareText()} ${this.url(code)}`)}`;
+  }
+
+  protected mailHref(code: string): string {
+    const subject = `Mi colección «${this.albumTitle()}» en Kromly`;
+    return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${this.shareText()}\n\n${this.url(code)}`)}`;
+  }
+
+  protected async shareNative(code: string): Promise<void> {
+    try {
+      await navigator.share({ title: `Mi colección «${this.albumTitle()}»`, text: this.shareText(), url: this.url(code) });
+    } catch (e) {
+      // Cancelar el menú nativo lanza AbortError: no es un fallo.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) this.error.set('No hemos podido abrir el menú de compartir. Copia el enlace.');
+    }
   }
 
   protected async toggle(enabled: boolean): Promise<void> {

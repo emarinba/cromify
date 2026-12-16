@@ -115,7 +115,21 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
 
       .actions {
         display: flex;
+        flex-shrink: 0;
+        align-items: center;
         gap: var(--kr-space-2);
+        margin-inline-start: auto;
+      }
+
+      .actions .kr-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+
+      @media (max-width: 23.75rem) {
+        .public-bar { gap: var(--kr-space-2); padding-inline: 0.75rem; }
+        .actions { gap: 0.375rem; }
+        .actions .kr-btn { padding-inline: 0.75rem; font-size: 0.875rem; }
       }
 
       main {
