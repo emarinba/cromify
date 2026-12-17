@@ -136,9 +136,9 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         --qty: #1d4ed8;
         --strip: 1.625rem;
         --slot-w: 7.5rem;
-        --slot-h: 2.75rem;
-        --slot-gap: 0.5rem;
-        --step-w: 2.25rem;
+        --slot-h: 2.5rem;
+        --slot-gap: 0.375rem;
+        --step-w: 2.125rem;
         --fs-slot: 0.9375rem;
         --fs-qty: 1.125rem;
         --fs-step: 1.375rem;
@@ -150,26 +150,35 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         overflow: hidden;
         color: #202124;
         background: #f1f3f4;
-        border: 1.5px solid #bdc1c6;
+        border: 2px solid #bdc1c6;
         border-radius: 0.875rem;
         transition: background-color 150ms ease, border-color 150ms ease;
       }
 
-      /* «Me falta»: rojo muy suave. «Tengo» / «Repe»: verde muy suave. */
+      /* Estados con borde de 2 px y tinte de fondo: «Me falta» rojo, «Tengo» verde vivo, «Cambiado» naranja. */
       :host([data-state='missing']) {
-        background: #fef2f2;
-        border-color: rgba(239, 68, 68, 0.35);
+        background: #fee8e8;
+        border-color: #ef4444;
       }
 
       :host([data-state='owned']) {
-        background: #ecfdf5;
-        border-color: rgba(16, 185, 129, 0.45);
+        background: #d9f7e6;
+        border-color: #16a34a;
       }
 
-      /* «Cambiado»: naranja suave con borde naranja. */
       :host([data-state='obtained']) {
-        background: #fff7ed;
-        border-color: #fb923c;
+        background: #ffedd5;
+        border-color: #f97316;
+      }
+
+      /* Cromo sin foto, más compacto: casi cuadrado en lugar de 3/4 (el libro y la variante densa no cambian). */
+      :host(:not([data-compact]):not([data-dense])) {
+        aspect-ratio: 1 / 1;
+      }
+
+      :host([data-interactive]:not([data-compact]):not([data-dense])) .placeholder {
+        padding-block: 1.5rem calc(var(--slot-h) + var(--slot-gap) + 0.25rem);
+        gap: 0.125rem;
       }
 
       :host([data-state='missing']:not([data-interactive])) {
@@ -227,7 +236,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       }
 
       .art-code {
-        font-size: 2rem;
+        font-size: 1.75rem;
         font-weight: 800;
         line-height: 1;
         color: #202124;
@@ -481,7 +490,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
           --strip: 1.5rem;
           --slot-w: calc(100% - 3.75rem);
           --slot-h: 2.5rem;
-          --slot-gap: 0.375rem;
+          --slot-gap: 0.3125rem;
           --step-w: 1.75rem;
           --fs-slot: 0.875rem;
           --fs-qty: 1rem;
@@ -509,7 +518,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         }
 
         :host(:not([data-compact])) .art-code {
-          font-size: 1.875rem;
+          font-size: 1.625rem;
         }
 
         :host(:not([data-compact])) .art-name {

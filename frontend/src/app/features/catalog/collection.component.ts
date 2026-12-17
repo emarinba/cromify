@@ -1350,7 +1350,7 @@ interface SectionNode {
       .grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.75rem;
+        gap: 0.5rem;
         margin: 0.25rem 0;
         padding: 0;
         list-style: none;
@@ -1364,8 +1364,8 @@ interface SectionNode {
 
       @media (min-width: 40rem) {
         .grid {
-          grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
-          gap: 1rem;
+          grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+          gap: 0.75rem;
         }
       }
 
