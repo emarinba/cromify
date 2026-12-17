@@ -95,9 +95,11 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
             </div>
           </header>
 
-          <form class="card form" (submit)="save($event)" novalidate>
-            <h2>Datos públicos para compartir</h2>
-            <p class="muted">Estos datos se muestran cuando compartes un álbum por enlace para facilitar los cambios con otros coleccionistas.</p>
+          <form class="card panel form" (submit)="save($event)" novalidate>
+            <header class="ph">
+              <h2>Datos públicos para compartir</h2>
+              <p>Estos datos se muestran cuando compartes un álbum por enlace para facilitar los cambios con otros coleccionistas.</p>
+            </header>
             <label class="field">
               <span>Nombre visible</span>
               <input name="fullName" autocomplete="name" maxlength="60" placeholder="Tu nombre o alias" required [value]="fullName()" (input)="onName($any($event.target).value)" />
@@ -116,19 +118,34 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
             </div>
           </form>
 
-          <section class="card links" aria-labelledby="links-title">
-            <h2 id="links-title">Accesos</h2>
-            <div class="row">
-              <a class="kr-btn kr-btn--secondary" routerLink="/colecciones">Mis álbumes</a>
-              <button type="button" class="kr-btn kr-btn--secondary" (click)="suggesting.set(true)">Sugerir colección</button>
+          <section class="card panel links" aria-labelledby="links-title">
+            <header class="ph">
+              <h2 id="links-title">Accesos</h2>
+              <p>Atajos a lo que más usas.</p>
+            </header>
+            <div class="access">
+              <a class="access-item" routerLink="/colecciones">
+                <span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M9 7h6"/></svg></span>
+                <span class="txt"><strong>Mis álbumes</strong><small>Tus colecciones y su progreso</small></span>
+                <svg class="go" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </a>
+              <button type="button" class="access-item" (click)="suggesting.set(true)">
+                <span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg></span>
+                <span class="txt"><strong>Sugerir colección</strong><small>¿Falta un álbum? Pídenoslo</small></span>
+                <svg class="go" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </button>
               @if (auth.isAdmin()) {
-                <a class="kr-btn kr-btn--secondary" routerLink="/admin">Panel de administración</a>
+                <a class="access-item" routerLink="/admin">
+                  <span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                  <span class="txt"><strong>Panel de administración</strong><small>Álbumes, peticiones y usuarios</small></span>
+                  <svg class="go" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </a>
               }
             </div>
           </section>
 
-          <section class="card" aria-labelledby="account-title">
-            <h2 id="account-title">Cuenta y seguridad</h2>
+          <section class="card panel" aria-labelledby="account-title">
+            <header class="ph"><h2 id="account-title">Cuenta y seguridad</h2></header>
             <dl class="facts">
               <dt>Correo</dt>
               <dd>{{ identity.email() }}</dd>
@@ -138,15 +155,19 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
             <button type="button" class="kr-btn kr-btn--secondary" (click)="logout()">Cerrar sesión</button>
           </section>
 
-          <section class="card danger-zone" aria-labelledby="delete-title">
-            <h2 id="delete-title">Eliminar cuenta</h2>
-            <p>Esta acción borrará de forma permanente tu cuenta, tus colecciones guardadas y tus enlaces compartidos. No se puede deshacer.</p>
+          <section class="card panel danger-zone" aria-labelledby="delete-title">
+            <header class="ph">
+              <h2 id="delete-title">Eliminar cuenta</h2>
+              <p>Esta acción borrará de forma permanente tu cuenta, tus colecciones guardadas y tus enlaces compartidos. No se puede deshacer.</p>
+            </header>
             <button type="button" class="kr-btn kr-btn--secondary danger-btn" (click)="openDelete()">Eliminar mi cuenta</button>
           </section>
 
-          <section class="card support" aria-labelledby="support-title">
-            <h2 id="support-title">Apoya el proyecto</h2>
-            <p>Kromly es gratis; si te resulta útil, puedes invitarnos a un café.</p>
+          <section class="card panel support" aria-labelledby="support-title">
+            <header class="ph">
+              <h2 id="support-title">Apoya el proyecto</h2>
+              <p>Kromly es gratis; si te resulta útil, puedes invitarnos a un café.</p>
+            </header>
             <app-support-link label="Invítame a un café" />
           </section>
 
@@ -278,7 +299,7 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       /* Las pistas de grid con 1fr/auto crecen hasta el contenido mínimo: minmax(0, 1fr) deja encoger y evita el scroll lateral. */
       .stack, .form, .edit, .trade, .identity { grid-template-columns: minmax(0, 1fr); }
       .stack > *, .form > *, .edit > *, .trade > *, .identity > * { min-width: 0; max-width: 100%; }
-      .stack { display: grid; gap: var(--kr-space-4); }
+      .stack { display: grid; gap: var(--kr-space-5); }
       .brand-foot { display: flex; justify-content: center; margin-block-start: var(--kr-space-8); padding-block-start: var(--kr-space-6); border-block-start: 1px solid var(--kr-line); }
       .back { display: inline-block; margin-block-end: var(--kr-space-3); }
       h2 { margin: 0 0 var(--kr-space-2); font-family: var(--kr-font-display); font-size: 1.0625rem; font-weight: 600; line-height: 1.41; }
@@ -323,7 +344,28 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--kr-space-2) var(--kr-space-4); margin: 0 0 var(--kr-space-4); }
       .facts dt { font-weight: 600; }
       .facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; word-break: break-word; }
-      .danger-zone { margin-block-start: 0; }
+      .danger-zone { margin-block-start: 0; border-color: #f3c2c2; }
+      .danger-zone .ph h2 { color: var(--kr-red-700); }
+      /* Tarjetas de sección de «Mi perfil»: mismo relleno, borde, sombra ligera y cabecera con acento. */
+      .panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--kr-space-4); padding: var(--kr-space-5); background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); box-shadow: 0 1px 2px rgba(15, 27, 51, 0.06); }
+      .panel > * { min-width: 0; max-width: 100%; margin: 0; }
+      .ph { padding-block-end: var(--kr-space-3); padding-inline-start: var(--kr-space-3); border-block-end: 1px solid var(--kr-line); border-inline-start: 4px solid var(--kr-orange-500); }
+      .ph h2 { margin: 0; font-family: var(--kr-font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.3; color: var(--brand-primary, #1e3a8a); }
+      .ph p { margin: var(--kr-space-1) 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--kr-muted); }
+      .panel .actions { margin-block-start: var(--kr-space-1); }
+      .panel > .kr-btn, .panel > app-support-link { justify-self: start; max-width: 100%; }
+      .access { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--kr-space-3); }
+      .access-item { box-sizing: border-box; display: flex; align-items: center; gap: var(--kr-space-3); min-width: 0; min-height: 4rem; padding: var(--kr-space-3); font: inherit; color: var(--kr-ink); text-align: start; text-decoration: none; cursor: pointer; background: var(--kr-bg); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-md); transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
+      .access-item:hover { background: var(--kr-blue-100); border-color: var(--kr-blue-600); }
+      .access-item:hover .go { color: var(--kr-blue-700); transform: translateX(2px); }
+      .access-item:focus-visible { outline: 3px solid var(--kr-blue-600); outline-offset: 2px; }
+      .ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-md); }
+      .access-item:hover .ico { background: var(--kr-surface); }
+      .txt { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 0.125rem; }
+      .txt strong { font-size: 0.9375rem; line-height: 1.3; overflow-wrap: anywhere; }
+      .txt small { font-size: 0.8125rem; line-height: 1.35; color: var(--kr-muted); }
+      .go { flex: none; color: var(--kr-muted); transition: transform 0.15s ease, color 0.15s ease; }
+      @media (prefers-reduced-motion: reduce) { .access-item, .go { transition: none; } .access-item:hover .go { transform: none; } }
       .trade { border-inline-start: 6px solid var(--trade); display: grid; gap: var(--kr-space-3); }
       .t-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--kr-space-3); }
       .t-title { min-width: 0; }
@@ -343,8 +385,6 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .manage li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding-block: 0.375rem; border-block-start: 1px solid var(--kr-line); }
       .what { flex: 1 1 8rem; min-width: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
       .sm { min-height: 2.25rem; padding-inline: var(--kr-space-3); font-size: 0.8125rem; }
-      .support p { margin: 0 0 var(--kr-space-3); color: var(--kr-muted); }
-      .links h2 { margin-block-end: var(--kr-space-3); }
       .t-actions, .row { display: flex; flex-wrap: wrap; gap: var(--kr-space-2); }
       .edit { display: grid; gap: var(--kr-space-2); }
       .swatches { display: flex; gap: 0.375rem; }
