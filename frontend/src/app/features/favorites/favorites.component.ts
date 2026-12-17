@@ -16,7 +16,7 @@ const labelOf = (list: readonly { id: string; label: string }[], id: string): st
   imports: [RouterLink, AlbumCardComponent, EmptyStateComponent, SkeletonComponent],
   template: `
     <section aria-labelledby="favorites-heading">
-      <header class="kr-page-header">
+      <header class="kr-page-header kr-page-header--title-only">
         <div>
           <h1 id="favorites-heading">Favoritos</h1>
           @if (!loading() && albums().length > 0) {
