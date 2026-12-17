@@ -105,8 +105,11 @@ interface NavItem {
         transition: transform 250ms ease;
       }
 
-      .mobile-top-bar.is-hidden {
-        transform: translateY(-100%);
+      /* «Ocultar al bajar» es SOLO móvil: en escritorio estas reglas no deben aplicarse nunca (ver más abajo). */
+      @media (max-width: 47.99rem) {
+        .mobile-top-bar.is-hidden {
+          transform: translateY(-100%);
+        }
       }
 
       .top-logo,
@@ -153,8 +156,10 @@ interface NavItem {
         transition: transform 250ms ease;
       }
 
-      nav.is-hidden {
-        transform: translateY(calc(100% + 28px + env(safe-area-inset-bottom)));
+      @media (max-width: 47.99rem) {
+        nav.is-hidden {
+          transform: translateY(calc(100% + 28px + env(safe-area-inset-bottom)));
+        }
       }
 
       li.space {
@@ -339,10 +344,12 @@ interface NavItem {
         :host {
           display: block;
           position: fixed;
-          z-index: 40;
+          z-index: 50;
           inset-block: 0;
           inset-inline: 0 auto;
           width: 6rem;
+          height: 100vh;
+          height: 100dvh;
           /* Fijo a la altura de la ventana: no se mueve con el contenido. Sin barra de scroll visible nunca. */
           overflow-y: auto;
           scrollbar-width: none;
@@ -352,6 +359,11 @@ interface NavItem {
           border-inline-end: 1px solid var(--kr-line);
           border-inline-start: 4px solid var(--kr-orange-500);
           box-shadow: none;
+        }
+
+        nav,
+        nav.is-hidden {
+          transform: none;
         }
 
         nav {
