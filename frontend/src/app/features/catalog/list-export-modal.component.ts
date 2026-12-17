@@ -332,15 +332,13 @@ function escapeHtml(value: string): string {
         margin-block-start: 1em;
       }
 
-      /* Móvil: hoja casi a pantalla completa; cabecera y pie fijos y la vista previa con las listas ocupa y recorre el espacio libre. */
+      /* Móvil: bottom sheet pegado al borde inferior y a los laterales, más alto; cabecera y pie fijos y la vista previa con las listas ocupa y recorre el espacio libre. */
       @media (max-width: 47.99rem) {
         .dialog {
-          width: calc(100% - 1rem);
+          width: min(38rem, 100%);
           height: 90dvh;
           max-height: 90dvh;
-          margin-block-end: 0.5rem;
           padding: 0 var(--kr-space-3, 0.75rem) var(--kr-space-3, 0.75rem);
-          border-radius: 1.5rem;
         }
 
         .preview {
