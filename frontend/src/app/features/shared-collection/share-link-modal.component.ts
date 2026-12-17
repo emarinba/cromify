@@ -1,5 +1,6 @@
 import { Component, ElementRef, OnInit, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { SharedCollectionService } from './shared-collection.service';
+import { ToastService } from '../../shared/toast/toast.service';
 
 /** Diálogo «Compartir colección»: activa, copia, comparte fuera de la app y revoca el enlace público de solo lectura de un álbum. */
 @Component({
@@ -133,6 +134,7 @@ import { SharedCollectionService } from './shared-collection.service';
 })
 export class ShareLinkModalComponent implements OnInit {
   private readonly service = inject(SharedCollectionService);
+  private readonly toast = inject(ToastService);
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
 
   readonly albumId = input.required<string>();
@@ -220,6 +222,7 @@ export class ShareLinkModalComponent implements OnInit {
     }
     if (ok) {
       this.copied.set(true);
+      this.toast.show('Enlace copiado');
       setTimeout(() => this.copied.set(false), 2500);
     } else {
       this.error.set('No hemos podido copiar el enlace. Cópialo a mano desde el cuadro.');

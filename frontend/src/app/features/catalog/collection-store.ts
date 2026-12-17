@@ -136,6 +136,12 @@ interface UserTradeRow {
  * Los cambios (intercambios) no tienen tabla propia: un cromo «Conseguido» se guarda como `swapped = true`
  * y al recargar se agrupa en un cambio «Cambio pendiente» por álbum.
  */
+/** Estado previo de un cromo antes de una acción masiva. */
+export interface BulkPrevious {
+  readonly owned: boolean;
+  readonly extras: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CollectionStore {
   /** Cromos de los que se tiene el ejemplar del álbum («Lo tengo»). */
@@ -901,6 +907,55 @@ export class CollectionStore {
     });
     this.persistSticker(id);
     return true;
+  }
+
+  /**
+   * Marca (`have`) o desmarca (`missing`) varios cromos a la vez. Devuelve el estado previo de los que cambian
+   * (`owned` y repetidos) para poder deshacerlo exactamente. Los cromos pendientes de recibir no se tocan.
+   * `have` solo pasa de 0 a 1: nunca pisa los repetidos. `missing` pone también los repetidos a 0.
+   */
+  bulkSet(ids: readonly string[], action: 'have' | 'missing'): ReadonlyMap<string, BulkPrevious> {
+    const owned = this.ownedState();
+    const extras = this.extrasState();
+    const pending = this.pendingBySticker();
+    const previous = new Map<string, BulkPrevious>();
+    const nextOwned = new Set(owned);
+    const nextExtras = new Map(extras);
+    for (const id of ids) {
+      if (pending.has(id) || previous.has(id)) continue;
+      const isOwned = owned.has(id);
+      const extra = extras.get(id) ?? 0;
+      if (action === 'have') {
+        if (isOwned) continue;
+        nextOwned.add(id);
+      } else {
+        if (!isOwned && extra === 0) continue;
+        nextOwned.delete(id);
+        nextExtras.delete(id);
+      }
+      previous.set(id, { owned: isOwned, extras: extra });
+    }
+    if (previous.size === 0) return previous;
+    this.ownedState.set(nextOwned);
+    this.extrasState.set(nextExtras);
+    for (const id of previous.keys()) this.persistSticker(id);
+    return previous;
+  }
+
+  /** Devuelve los cromos al estado exacto guardado por `bulkSet`. */
+  restoreBulk(previous: ReadonlyMap<string, BulkPrevious>): void {
+    if (previous.size === 0) return;
+    const nextOwned = new Set(this.ownedState());
+    const nextExtras = new Map(this.extrasState());
+    for (const [id, state] of previous) {
+      if (state.owned) nextOwned.add(id);
+      else nextOwned.delete(id);
+      if (state.extras > 0) nextExtras.set(id, state.extras);
+      else nextExtras.delete(id);
+    }
+    this.ownedState.set(nextOwned);
+    this.extrasState.set(nextExtras);
+    for (const id of previous.keys()) this.persistSticker(id);
   }
 
   /** Álbumes incorporados a Mi espacio. Es independiente de las cantidades: retirar un álbum no las borra. */

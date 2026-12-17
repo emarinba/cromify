@@ -25,7 +25,8 @@ import {
   sectionPath,
   stickerIdsInSubtree
 } from './stickers';
-import { CollectionStore, StickerPending, TRADE_COLORS } from './collection-store';
+import { BulkPrevious, CollectionStore, StickerPending, TRADE_COLORS } from './collection-store';
+import { ToastService } from '../../shared/toast/toast.service';
 import { FavoritesStore } from './favorites-store';
 import { getAlbumPages } from './album-pages';
 import { AlbumBookComponent } from './album-book.component';
@@ -119,16 +120,17 @@ interface SectionNode {
                 <button
                   type="button"
                   class="menu-btn"
-                  aria-label="Opciones del álbum"
+                  aria-label="Más opciones del álbum"
                   aria-haspopup="menu"
                   [attr.aria-expanded]="menuOpen()"
-                  (click)="menuOpen.set(!menuOpen())"
+                  (click)="toggleMenu()"
                 >
                   <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="menu-label">Más</span>
                 </button>
                 @if (menuOpen()) {
                   <div class="menu" role="menu" aria-label="Opciones del álbum">
-                    <button type="button" role="menuitem" (click)="favorites.toggle(currentAlbum.id); menuOpen.set(false)">
+                    <button type="button" role="menuitem" (click)="toggleFavorite(currentAlbum.id)">
                       {{ isFavorite() ? 'Quitar de favoritos' : 'Añadir a favoritos' }}
                     </button>
                     @if (isEditable()) {
@@ -138,7 +140,25 @@ interface SectionNode {
                       <button type="button" role="menuitem" (click)="openQuick('trade')">
                         Marcar cambios
                       </button>
-                      <button type="button" role="menuitem" class="danger" (click)="store.removeAlbum(currentAlbum.id); menuOpen.set(false)">
+                      <hr class="menu-sep" />
+                      @if (confirmClear()) {
+                        <div class="menu-confirm" role="group" aria-label="Confirmar desmarcar todo el álbum">
+                          <p>¿Desmarcar todo el álbum? También se pondrán a 0 los repetidos.</p>
+                          <div class="menu-confirm-actions">
+                            <button type="button" role="menuitem" (click)="confirmClear.set(false)">Cancelar</button>
+                            <button type="button" role="menuitem" class="danger-solid" (click)="clearAlbum()">Desmarcar todo</button>
+                          </div>
+                        </div>
+                      } @else {
+                        <button type="button" role="menuitem" [disabled]="!canMark(albumIds())" (click)="markAlbum()">
+                          Marcar todo el álbum
+                        </button>
+                        <button type="button" role="menuitem" [disabled]="!canClear(albumIds())" (click)="confirmClear.set(true)">
+                          Desmarcar todo el álbum
+                        </button>
+                      }
+                      <hr class="menu-sep" />
+                      <button type="button" role="menuitem" class="danger" (click)="removeAlbum(currentAlbum.id)">
                         Quitar de mis colecciones
                       </button>
                     }
@@ -439,7 +459,7 @@ interface SectionNode {
           <ng-template #nodes let-list="list">
             @for (node of list; track node.section.id) {
               <section class="acc" [attr.data-section]="node.section.id" [style.--depth]="node.depth">
-                <h3 class="acc-head">
+                <h3 class="acc-head" [class.open]="isOpen(node.section.id)">
                   <button
                     type="button"
                     class="acc-button"
@@ -471,6 +491,30 @@ interface SectionNode {
                       <span class="acc-bar" aria-hidden="true"><span [style.width.%]="node.percent"></span></span>
                     }
                   </button>
+                  @if (isEditable()) {
+                    <div class="menu-wrap sec-menu-wrap">
+                      <button
+                        type="button"
+                        class="sec-menu-btn"
+                        [attr.aria-label]="'Opciones de la sección ' + node.section.title"
+                        aria-haspopup="menu"
+                        [attr.aria-expanded]="sectionMenu() === node.section.id"
+                        (click)="toggleSectionMenu(node.section.id)"
+                      >
+                        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                      </button>
+                      @if (sectionMenu() === node.section.id) {
+                        <div class="menu menu--compact" role="menu" [attr.aria-label]="'Opciones de ' + node.section.title">
+                          <button type="button" role="menuitem" [disabled]="!canMark(sectionIds(node))" (click)="markSection(node)">
+                            Marcar toda la sección
+                          </button>
+                          <button type="button" role="menuitem" [disabled]="!canClear(sectionIds(node))" (click)="clearSection(node)">
+                            Desmarcar toda la sección
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
                 </h3>
                 @if (isOpen(node.section.id)) {
                   <div class="acc-body" [id]="'panel-' + node.section.id">
@@ -714,9 +758,13 @@ interface SectionNode {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 2.5rem;
+        gap: 0.5rem;
+        min-width: 2.5rem;
         height: 2.5rem;
-        padding: 0;
+        padding: 0 0.75rem;
+        font: inherit;
+        font-size: 0.9375rem;
+        font-weight: 600;
         color: var(--kr-blue-900, #0b1f4d);
         cursor: pointer;
         touch-action: manipulation;
@@ -726,13 +774,15 @@ interface SectionNode {
         transition: background-color 0.15s, border-color 0.15s;
       }
 
-      .menu-btn .dots {
+      .menu-btn .dots,
+      .sec-menu-btn .dots {
         display: flex;
-        flex-direction: column;
+        flex-direction: row;
         gap: 0.25rem;
       }
 
-      .menu-btn .dots i {
+      .menu-btn .dots i,
+      .sec-menu-btn .dots i {
         width: 0.3125rem;
         height: 0.3125rem;
         background: currentColor;
@@ -756,9 +806,99 @@ interface SectionNode {
 
       @media (min-width: 48rem) {
         .menu-btn {
-          width: 2.25rem;
           height: 2.25rem;
         }
+      }
+
+      /* Por debajo de 360 px solo queda el icono ⋯. */
+      @media (max-width: 22.49rem) {
+        .menu-btn .menu-label {
+          display: none;
+        }
+
+        .menu-btn {
+          padding: 0;
+          width: 2.5rem;
+        }
+      }
+
+      .menu-sep {
+        width: 100%;
+        height: 1px;
+        margin: 0.25rem 0;
+        background: #e3e8f2;
+        border: 0;
+      }
+
+      .menu button:disabled {
+        color: #8a93a6;
+        cursor: not-allowed;
+        background: none;
+      }
+
+      .menu-confirm {
+        padding: 0.5rem 0.5rem 0.25rem;
+      }
+
+      .menu-confirm p {
+        margin: 0 0 0.5rem;
+        font-size: 0.875rem;
+        line-height: 1.4;
+        color: var(--kr-ink, #0f1b33);
+      }
+
+      .menu-confirm-actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      .menu-confirm-actions button {
+        flex: 1;
+        padding-inline: 0.5rem;
+        text-align: center;
+        border: 1px solid #e3e8f2;
+      }
+
+      .menu button.danger-solid {
+        color: #fff;
+        background: #c02626;
+        border-color: #c02626;
+      }
+
+      .menu button.danger-solid:hover,
+      .menu button.danger-solid:focus-visible {
+        background: #a31f1f;
+      }
+
+      .menu--compact {
+        min-width: 12.5rem;
+      }
+
+      .sec-menu-wrap {
+        display: flex;
+        align-items: center;
+        padding-inline-end: 0.25rem;
+      }
+
+      .sec-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        padding: 0;
+        color: #3c4043;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: none;
+        border: 0;
+        border-radius: 0.5rem;
+      }
+
+      .sec-menu-btn:hover,
+      .sec-menu-btn[aria-expanded='true'] {
+        color: var(--kr-blue-900, #0b1f4d);
+        background: #e7eefd;
       }
 
       .menu {
@@ -797,8 +937,6 @@ interface SectionNode {
 
       .menu button.danger {
         color: #c02626;
-        border-block-start: 1px solid #e3e8f2;
-        border-radius: 0 0 0.5rem 0.5rem;
       }
 
       .toolbar > * {
@@ -1138,8 +1276,18 @@ interface SectionNode {
       }
 
       .acc-head {
+        display: flex;
+        align-items: stretch;
         margin: 0;
         font-size: 1rem;
+        background: #f8f9fa;
+        border-radius: 0.5rem;
+      }
+
+      .acc-head.open {
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+        border-block-end: 1px solid #bdc1c6;
       }
 
       .acc-button {
@@ -1147,7 +1295,8 @@ interface SectionNode {
         grid-template-columns: 1.5rem 1fr;
         gap: 0.125rem 0.25rem;
         align-items: center;
-        width: 100%;
+        flex: 1;
+        min-width: 0;
         min-height: 2.75rem;
         padding: 0.5rem 0.75rem;
         font: inherit;
@@ -1155,7 +1304,7 @@ interface SectionNode {
         color: #202124;
         cursor: pointer;
         touch-action: manipulation;
-        background: #f8f9fa;
+        background: transparent;
         border: 0;
         border-radius: 0.5rem;
       }
@@ -1163,7 +1312,6 @@ interface SectionNode {
       .acc-button[aria-expanded='true'] {
         border-end-start-radius: 0;
         border-end-end-radius: 0;
-        border-block-end: 1px solid #bdc1c6;
       }
 
       .acc-title {
@@ -1658,8 +1806,13 @@ export class CollectionComponent {
       .filter(Boolean)
       .join(' · ');
   });
-  /** Menú «⋯» de opciones del álbum. */
+  /** Menú «⋯ Más» de opciones del álbum. */
   readonly menuOpen = signal(false);
+  /** Sección con su menú «⋯» abierto (solo uno a la vez, y nunca junto al global). */
+  protected readonly sectionMenu = signal<string | null>(null);
+  /** Paso de confirmación para «Desmarcar todo el álbum». */
+  protected readonly confirmClear = signal(false);
+  private readonly toast = inject(ToastService);
   /** Ventana de listados abierta (y con qué lista), o `null`. */
   protected readonly listModal = signal<ExportList | null>(null);
   protected readonly shareOpen = signal(false);
@@ -1801,13 +1954,107 @@ export class CollectionComponent {
       return;
     }
     this.store.addAlbum(albumId);
+    this.toast.show('Álbum añadido a tus colecciones');
   }
 
   protected onDocumentClick(event: Event): void {
-    if (!this.menuOpen()) return;
+    if (!this.menuOpen() && this.sectionMenu() === null) return;
     const target = event.target;
-    if (target instanceof Node && this.host.nativeElement.querySelector('.menu-wrap')?.contains(target)) return;
+    if (target instanceof Element && target.closest('.menu-wrap')) return;
+    this.closeMenus();
+  }
+
+  private closeMenus(): void {
     this.menuOpen.set(false);
+    this.sectionMenu.set(null);
+    this.confirmClear.set(false);
+  }
+
+  protected toggleMenu(): void {
+    const open = !this.menuOpen();
+    this.closeMenus();
+    this.menuOpen.set(open);
+  }
+
+  protected toggleSectionMenu(id: string): void {
+    const open = this.sectionMenu() !== id;
+    this.closeMenus();
+    this.sectionMenu.set(open ? id : null);
+  }
+
+  protected toggleFavorite(albumId: string): void {
+    const adding = !this.favorites.favoriteAlbumIds().has(albumId);
+    this.favorites.toggle(albumId);
+    this.closeMenus();
+    this.toast.show(adding ? 'Añadido a favoritos' : 'Quitado de favoritos');
+  }
+
+  protected removeAlbum(albumId: string): void {
+    this.store.removeAlbum(albumId);
+    this.closeMenus();
+    this.toast.show('Álbum quitado de tus colecciones', {
+      actionLabel: 'Deshacer',
+      action: () => this.store.addAlbum(albumId)
+    });
+  }
+
+  protected albumIds(): readonly string[] {
+    return this.stickers().map((sticker) => sticker.id);
+  }
+
+  protected sectionIds(node: SectionNode): readonly string[] {
+    return stickerIdsInSubtree(this.content(), node.section.id);
+  }
+
+  /** Hay algún cromo que marcar (los pendientes de recibir no cuentan). */
+  protected canMark(ids: readonly string[]): boolean {
+    const owned = this.ownedIds();
+    const pending = this.obtainedIds();
+    return ids.some((id) => !owned.has(id) && !pending.has(id));
+  }
+
+  /** Hay algún cromo con ejemplar o repetidos que desmarcar. */
+  protected canClear(ids: readonly string[]): boolean {
+    const owned = this.ownedIds();
+    const extras = this.extras();
+    const pending = this.obtainedIds();
+    return ids.some((id) => !pending.has(id) && (owned.has(id) || (extras.get(id) ?? 0) > 0));
+  }
+
+  protected markAlbum(): void {
+    this.bulk(this.albumIds(), 'have', 'del álbum');
+  }
+
+  protected clearAlbum(): void {
+    this.bulk(this.albumIds(), 'missing', 'del álbum');
+  }
+
+  protected markSection(node: SectionNode): void {
+    this.bulk(this.sectionIds(node), 'have', `de «${node.section.title}»`);
+  }
+
+  protected clearSection(node: SectionNode): void {
+    this.bulk(this.sectionIds(node), 'missing', `de «${node.section.title}»`);
+  }
+
+  /** Marca o desmarca en lote y ofrece «Deshacer» con las cantidades previas guardadas en memoria. */
+  private bulk(ids: readonly string[], action: 'have' | 'missing', scope: string): void {
+    this.closeMenus();
+    const previous: ReadonlyMap<string, BulkPrevious> = this.store.bulkSet(ids, action);
+    if (previous.size === 0) {
+      this.toast.show('No había nada que cambiar.');
+      return;
+    }
+    const n = previous.size;
+    const noun = n === 1 ? 'cromo' : 'cromos';
+    const done =
+      action === 'have'
+        ? n === 1 ? 'marcado como «Lo tengo»' : 'marcados como «Lo tengo»'
+        : n === 1 ? 'desmarcado' : 'desmarcados';
+    this.toast.show(
+      `${n} ${noun} ${scope} ${done}.`,
+      { actionLabel: 'Deshacer', action: () => this.store.restoreBulk(previous) }
+    );
   }
 
   readonly owned = computed(() => {
@@ -2125,7 +2372,7 @@ export class CollectionComponent {
   }
 
   protected onEscape(): void {
-    this.menuOpen.set(false);
+    this.closeMenus();
     if (this.quickOpen()) this.closeQuick();
   }
 
