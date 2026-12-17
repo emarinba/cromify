@@ -273,15 +273,19 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .del-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-block-start: 0.5rem; }
       .del-confirm { color: #fff; background: #b42318; border: 1px solid #b42318; }
       .del-confirm:disabled { cursor: not-allowed; opacity: 0.5; }
-      :host { display: block; }
+      :host { display: block; min-width: 0; max-width: 100%; }
+      section { min-width: 0; max-width: 100%; }
+      /* Las pistas de grid con 1fr/auto crecen hasta el contenido mínimo: minmax(0, 1fr) deja encoger y evita el scroll lateral. */
+      .stack, .form, .edit, .trade, .identity { grid-template-columns: minmax(0, 1fr); }
+      .stack > *, .form > *, .edit > *, .trade > *, .identity > * { min-width: 0; max-width: 100%; }
       .stack { display: grid; gap: var(--kr-space-4); }
       .brand-foot { display: flex; justify-content: center; margin-block-start: var(--kr-space-8); padding-block-start: var(--kr-space-6); border-block-start: 1px solid var(--kr-line); }
       .back { display: inline-block; margin-block-end: var(--kr-space-3); }
       h2 { margin: 0 0 var(--kr-space-2); font-family: var(--kr-font-display); font-size: 1.0625rem; font-weight: 600; line-height: 1.41; }
-      .card { padding: var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
+      .card { box-sizing: border-box; min-width: 0; max-width: 100%; padding: var(--kr-space-4); background: var(--kr-surface); border: 1px solid var(--kr-line); border-radius: var(--kr-radius-lg); }
       .muted { margin: 0; font-size: 0.8125rem; color: var(--kr-muted); }
-      .tabs { display: flex; gap: var(--kr-space-1); padding: 0.25rem; margin-block-end: var(--kr-space-4); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
-      .tab { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; font-weight: 600; color: var(--kr-muted); cursor: pointer; background: none; border: 0; border-radius: var(--kr-radius-full); }
+      .tabs { box-sizing: border-box; max-width: 100%; display: flex; gap: var(--kr-space-1); padding: 0.25rem; margin-block-end: var(--kr-space-4); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
+      .tab { display: inline-flex; flex: 1 1 0; min-width: 0; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 var(--kr-space-4); font: inherit; font-size: 0.9375rem; font-weight: 600; color: var(--kr-muted); cursor: pointer; background: none; border: 0; border-radius: var(--kr-radius-full); }
       .tab.active { color: var(--kr-blue-700); background: var(--kr-surface); box-shadow: 0 1px 3px rgba(15, 27, 51, 0.18); }
       .tab-badge { min-width: 1.25rem; padding: 0 0.375rem; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; color: #fff; text-align: center; background: var(--kr-orange-500); border-radius: var(--kr-radius-full); }
       .identity { display: grid; justify-items: center; gap: var(--kr-space-3); text-align: center; }
@@ -289,9 +293,9 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .who { min-width: 0; max-width: 100%; }
       .who p { margin: 0; }
       .name { overflow: hidden; font-family: var(--kr-font-display); font-size: 1.5rem; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-      .sub { font-size: 0.875rem; color: var(--kr-muted); overflow-wrap: anywhere; }
-      .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kr-space-2); width: 100%; margin: 0; padding: var(--kr-space-3) 0 0; list-style: none; border-block-start: 1px solid var(--kr-line); }
-      .stats li { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; }
+      .sub { font-size: 0.875rem; color: var(--kr-muted); overflow-wrap: anywhere; word-break: break-word; }
+      .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--kr-space-2); width: 100%; margin: 0; padding: var(--kr-space-3) 0 0; list-style: none; border-block-start: 1px solid var(--kr-line); }
+      .stats li { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.125rem; }
       .stats strong { font-family: var(--kr-font-display); font-size: 1.5rem; color: var(--kr-blue-700); }
       .stats span { font-size: 0.75rem; color: var(--kr-muted); }
       .avatar-pick { width: 100%; text-align: start; }
@@ -316,9 +320,9 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .inline-msg.bad { color: var(--kr-red-700); }
       .msg { margin: 0; padding: var(--kr-space-2) var(--kr-space-3); font-size: 0.875rem; color: var(--kr-green-700); background: var(--kr-green-100); border-radius: var(--kr-radius-md); }
       .msg--error { color: var(--kr-red-700); background: #fdecec; }
-      .facts { display: grid; grid-template-columns: auto 1fr; gap: var(--kr-space-2) var(--kr-space-4); margin: 0 0 var(--kr-space-4); }
+      .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--kr-space-2) var(--kr-space-4); margin: 0 0 var(--kr-space-4); }
       .facts dt { font-weight: 600; }
-      .facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+      .facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; word-break: break-word; }
       .danger-zone { margin-block-start: 0; }
       .trade { border-inline-start: 6px solid var(--trade); display: grid; gap: var(--kr-space-3); }
       .t-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--kr-space-3); }
@@ -330,7 +334,7 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .pill--pending { color: #8a4b00; background: #fff1cc; }
       .pill--progress { color: var(--kr-blue-700); background: var(--kr-blue-100); }
       .pill--done { color: var(--kr-green-700); background: var(--kr-green-100); }
-      .cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kr-space-3); }
+      .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kr-space-3); }
       .col { min-width: 0; padding: var(--kr-space-3); background: var(--kr-blue-100); border-radius: var(--kr-radius-md); }
       .col h3 { display: flex; justify-content: space-between; margin: 0 0 var(--kr-space-1); font-size: 0.875rem; }
       .nums { margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
@@ -348,7 +352,10 @@ const STATUS_LABEL: Record<TradeStatus, string> = { pending: 'Pendiente', progre
       .swatch[aria-checked='true'] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #202124; }
       .empty { display: grid; justify-items: start; gap: var(--kr-space-3); }
       .empty h2, .empty p { margin: 0; }
-      @media (max-width: 30rem) { .cols { grid-template-columns: 1fr; } .t-actions .kr-btn { flex: 1 1 auto; } }
+      select { box-sizing: border-box; width: 100%; max-width: 100%; }
+      .swatches { flex-wrap: wrap; }
+      @media (max-width: 40rem) { .t-head { flex-wrap: wrap; } .facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts dd { margin-block-end: var(--kr-space-2); } }
+      @media (max-width: 30rem) { .cols { grid-template-columns: minmax(0, 1fr); } .t-actions .kr-btn { flex: 1 1 auto; } }
     `
   ]
 })

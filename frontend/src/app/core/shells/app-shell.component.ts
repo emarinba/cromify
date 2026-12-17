@@ -144,7 +144,8 @@ import { BrandLogoComponent } from '../../shared/ui/brand-logo/brand-logo.compon
       }
 
       .content {
-        max-width: 72.5rem;
+        min-width: 0;
+        max-width: min(72.5rem, 100%);
         margin-inline: auto;
       }
 
