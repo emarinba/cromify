@@ -28,15 +28,22 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
   `,
   styles: [
     `
-      :host { display: block; }
+      :host { display: block; min-width: 0; max-width: 100%; }
       .head { display: flex; align-items: center; gap: var(--kr-space-3); margin-block-end: var(--kr-space-4); }
       h1 { margin: 0; }
       .role { display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; margin-inline-start: auto; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 600; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
       .role--super { color: #fff; background: var(--kr-orange-600); }
-      .tabs { display: flex; gap: var(--kr-space-1); margin-block-end: var(--kr-space-5); overflow-x: auto; border-block-end: 1px solid var(--kr-line); }
-      .tabs a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 var(--kr-space-4); font-size: 0.9375rem; font-weight: 500; color: var(--kr-muted); text-decoration: none; white-space: nowrap; border-block-end: 3px solid transparent; margin-block-end: -1px; }
-      .tabs a:hover { color: var(--kr-blue-700); }
-      .tabs a.active { font-weight: 700; color: var(--kr-blue-700); border-block-end-color: var(--kr-orange-500); }
+      /* Control segmentado: en móvil, si no caben, se desliza en horizontal sin barra de scroll visible. */
+      .tabs { box-sizing: border-box; display: flex; gap: 0.25rem; align-items: stretch; min-width: 0; max-width: 100%; margin-block-end: var(--kr-space-5); padding: 0.25rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none; background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
+      .tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }
+      .tabs a { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 2.75rem; padding: 0 var(--kr-space-4); font-size: 0.9375rem; font-weight: 600; line-height: 1.2; color: var(--kr-muted); text-decoration: none; white-space: nowrap; border-radius: var(--kr-radius-full); transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease; }
+      .tabs a:hover { color: var(--kr-blue-700); background: rgba(255, 255, 255, 0.6); }
+      .tabs a:focus-visible { outline: 3px solid var(--kr-blue-600); outline-offset: -3px; }
+      .tabs a.active { font-weight: 700; color: var(--kr-blue-700); background: var(--kr-surface); box-shadow: 0 1px 3px rgba(15, 27, 51, 0.18), inset 0 -3px 0 var(--kr-orange-500); }
+      @media (max-width: 30rem) { .tabs a { padding-inline: var(--kr-space-3); font-size: 0.875rem; } }
+      /* Escritorio: el control se ajusta a su contenido en lugar de estirarse. */
+      @media (min-width: 48rem) { .tabs { width: fit-content; } .tabs a { flex: 0 0 auto; padding-inline: var(--kr-space-5); } }
+      @media (prefers-reduced-motion: reduce) { .tabs a { transition: none; } }
     `
   ]
 })
