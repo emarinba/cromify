@@ -29,11 +29,12 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
   styles: [
     `
       :host { display: block; min-width: 0; max-width: 100%; }
-      /* Móvil: título compacto sobre las pestañas. Escritorio (≥ 48rem): título y etiqueta de rol ocultos visualmente (siguen para lectores de pantalla); las pestañas son la cabecera funcional y el rol vive en el pie del menú. */
-      .head { margin: 0 0 0.75rem; }
-      h1 { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; color: var(--brand-primary, #1e3a8a); }
+      /* Móvil: misma fila de 2,5 rem, mismo margen y misma tipografía + barrita naranja que `.kr-page-header`, para que el título no salte al cambiar de página. Escritorio (≥ 48rem): título y etiqueta de rol ocultos visualmente (siguen para lectores de pantalla); las pestañas son la cabecera funcional y el rol vive en el pie del menú. */
+      .head { display: flex; align-items: center; min-height: 2.5rem; margin: 0 0 0.75rem; }
+      h1 { display: flex; gap: 0.5rem; align-items: center; margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--brand-primary, #1e3a8a); }
+      h1::before { flex: none; width: 3px; height: 1rem; content: ''; background: var(--brand-accent, #f97316); border-radius: 2px; }
       @media (min-width: 48rem) {
-        .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+        .head { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
       }
       .role { display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; margin-inline-start: auto; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 600; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
       .role--super { color: #fff; background: var(--kr-orange-600); }

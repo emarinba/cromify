@@ -37,19 +37,16 @@ import { ToastService } from '../../shared/toast/toast.service';
             </section>
 
             <section class="block" aria-labelledby="out-label">
-              <h3 id="out-label">Compartir fuera de Kromly</h3>
+              <h3 id="out-label" class="kr-visually-hidden">Compartir</h3>
               @if (canShare) {
                 <button type="button" class="share-main" (click)="shareNative(current)">
-                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v6a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6"/></svg>
-                  <span class="share-text">
-                    <strong>Compartir fuera de Kromly</strong>
-                    <small>WhatsApp, mensajes, redes u otra app de tu móvil</small>
-                  </span>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+                  <span class="share-label">Compartir</span>
                 </button>
               } @else {
                 <div class="share-grid">
                   <a class="share-main share-main--compact" [href]="whatsappHref(current)" target="_blank" rel="noopener noreferrer">
-                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v6a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6"/></svg>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
                     <span>Enviar por WhatsApp</span>
                   </a>
                   <a class="share-main share-main--compact share-main--alt" [href]="mailHref(current)">
@@ -103,14 +100,13 @@ import { ToastService } from '../../shared/toast/toast.service';
       .copy--done { color: var(--kr-green-700, #0f6b3a); background: var(--kr-green-100, #e3f6ec); border-color: var(--kr-green-700, #0f6b3a); }
       .copied { min-height: 1.25rem; margin: var(--kr-space-1, 0.25rem) 0 0; font-size: 0.8125rem; font-weight: 600; color: var(--kr-green-700, #0f6b3a); }
 
-      /* Acción principal: verde de la marca (--brand-success, mismo verde que «¡Copiado!») con texto oscuro (contraste ≈ 7:1). */
-      .share-main { display: flex; align-items: center; justify-content: center; gap: var(--kr-space-3, 0.75rem); box-sizing: border-box; width: 100%; min-height: 4rem; padding: var(--kr-space-3, 0.75rem) var(--kr-space-4, 1rem); font: inherit; color: #0f1b33; text-align: start; text-decoration: none; cursor: pointer; background: var(--brand-success, #10b981); border: 0; border-radius: var(--kr-radius-lg, 1rem); box-shadow: 0 2px 0 rgba(15, 27, 51, 0.18); }
-      .share-main:hover:not([disabled]) { background: #34d399; }
+      /* Acción principal: verde WhatsApp (#25D366) con texto blanco y flecha ↗ (sin logotipo). */
+      .share-main { display: flex; align-items: center; justify-content: center; gap: var(--kr-space-3, 0.75rem); box-sizing: border-box; width: 100%; min-height: 4rem; padding: var(--kr-space-3, 0.75rem) var(--kr-space-4, 1rem); font: inherit; color: #fff; text-align: start; text-decoration: none; cursor: pointer; background: #25d366; border: 0; border-radius: var(--kr-radius-lg, 1rem); box-shadow: 0 2px 0 rgba(15, 27, 51, 0.18); }
+      .share-main:hover:not([disabled]) { background: #1ebe5d; }
+      .share-main--alt:hover:not([disabled]) { background: #d5e1fb; }
       .share-main:focus-visible, .copy:focus-visible, .ghost:focus-visible, .close:focus-visible { outline: 3px solid var(--kr-blue-600, #2f5fd0); outline-offset: 2px; }
       .share-main svg { flex: none; }
-      .share-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.125rem; }
-      .share-text strong { font-size: 1.0625rem; line-height: 1.25; }
-      .share-text small { font-size: 0.8125rem; line-height: 1.3; }
+      .share-label { font-size: 1.0625rem; font-weight: 700; line-height: 1.25; }
       .share-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kr-space-2, 0.5rem); }
       .share-main--compact { min-height: 3.25rem; padding-block: var(--kr-space-2, 0.5rem); font-size: 0.9375rem; font-weight: 700; text-align: center; }
       .share-main--alt { background: var(--kr-blue-100, #e8effc); border: 1px solid var(--kr-blue-600, #2f5fd0); box-shadow: none; color: var(--kr-blue-900, #0f1b33); }

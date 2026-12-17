@@ -210,39 +210,56 @@ a {
 
 /*
  * Cabecera de página.
- * Móvil (< 48rem): título compacto (y contador en la misma línea) para ubicar al usuario sin robar altura; el botón de
- * acción o el buscador comparten la fila si caben. Escritorio (≥ 48rem): el título y el contador se ocultan
- * visualmente (el menú lateral ya indica la sección) y siguen en el DOM para lectores de pantalla y `aria-labelledby`.
+ * Móvil (< 48rem): fila superior de altura fija (2,5 rem) para que el título caiga siempre en la misma posición, lleve
+ * botón, buscador o nada. El título (y el contador en su línea) va con una barrita naranja; el botón de acción se
+ * centra en esa fila y el buscador (Catálogo) pasa debajo a todo el ancho. Escritorio (≥ 48rem): el título y el
+ * contador se ocultan visualmente (el menú lateral ya indica la sección) y siguen en el DOM para lectores de pantalla
+ * y `aria-labelledby`.
  */
-.kr-page-header {
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--kr-space-2) var(--kr-space-3);
-  margin-block-end: 0.75rem;
-}
+@media (max-width: 47.99rem) {
+  .kr-page-header,
+  .kr-page-header--title-only {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    margin: 0 0 0.75rem;
+  }
 
-.kr-page-header > :first-child:not(.kr-btn) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--kr-space-2);
-  align-items: baseline;
-  min-width: 0;
-}
+  .kr-page-header > :first-child:not(.kr-btn) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--kr-space-2);
+    align-items: center;
+    min-width: 0;
+    min-height: 2.5rem;
+  }
 
-.kr-page-header h1 {
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  color: var(--brand-primary, #1e3a8a);
-}
+  .kr-page-header h1 {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--brand-primary, #1e3a8a);
+  }
 
-.kr-page-header .kr-count {
-  margin: 0;
-}
+  .kr-page-header h1::before {
+    flex: none;
+    width: 3px;
+    height: 1rem;
+    content: '';
+    background: var(--brand-accent, #f97316);
+    border-radius: 2px;
+  }
 
-.kr-page-header--title-only {
-  display: block;
+  .kr-page-header .kr-count {
+    margin: 0;
+  }
 }
 
 @media (min-width: 48rem) {
