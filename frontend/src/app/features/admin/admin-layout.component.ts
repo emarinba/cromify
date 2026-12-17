@@ -29,11 +29,16 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
   styles: [
     `
       :host { display: block; min-width: 0; max-width: 100%; }
-      /* El título y la etiqueta Admin/Super Admin se ocultan visualmente en todas las resoluciones (siguen para lectores de pantalla): las pestañas son la cabecera funcional. */
-      .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
-      h1 { margin: 0; }
+      /* Móvil: título compacto sobre las pestañas. Escritorio (≥ 48rem): título y etiqueta de rol ocultos visualmente (siguen para lectores de pantalla); las pestañas son la cabecera funcional y el rol vive en el pie del menú. */
+      .head { margin: 0 0 0.75rem; }
+      h1 { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; color: var(--brand-primary, #1e3a8a); }
+      @media (min-width: 48rem) {
+        .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+      }
       .role { display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; margin-inline-start: auto; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 600; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
       .role--super { color: #fff; background: var(--kr-orange-600); }
+      /* El rol no se duplica en móvil: vive en el pie del menú de escritorio. */
+      .role { display: none; }
       /* Control segmentado: en móvil, si no caben, se desliza en horizontal sin barra de scroll visible. */
       .tabs { box-sizing: border-box; display: flex; gap: 0.25rem; align-items: stretch; min-width: 0; max-width: 100%; margin-block-end: var(--kr-space-5); padding: 0.25rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none; background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
       .tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }

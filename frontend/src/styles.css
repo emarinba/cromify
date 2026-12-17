@@ -209,35 +209,61 @@ a {
 }
 
 /*
- * Cabecera de página (en todas las resoluciones).
- * El título («Mis colecciones», «Catálogo»…) y el contador se ocultan visualmente porque el menú ya indica dónde estás;
- * siguen en el DOM para lectores de pantalla y `aria-labelledby`. Solo queda visible lo funcional (botón de acción,
- * buscador). Sin elementos funcionales (o con `--title-only`) la cabecera no ocupa espacio.
+ * Cabecera de página.
+ * Móvil (< 48rem): título compacto (y contador en la misma línea) para ubicar al usuario sin robar altura; el botón de
+ * acción o el buscador comparten la fila si caben. Escritorio (≥ 48rem): el título y el contador se ocultan
+ * visualmente (el menú lateral ya indica la sección) y siguen en el DOM para lectores de pantalla y `aria-labelledby`.
  */
 .kr-page-header {
   align-items: center;
-  justify-content: flex-end;
-  margin-block-end: var(--kr-space-4);
+  justify-content: space-between;
+  gap: var(--kr-space-2) var(--kr-space-3);
+  margin-block-end: 0.75rem;
 }
 
 .kr-page-header > :first-child:not(.kr-btn) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--kr-space-2);
+  align-items: baseline;
+  min-width: 0;
 }
 
-.kr-page-header:not(:has(> :nth-child(2))),
+.kr-page-header h1 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--brand-primary, #1e3a8a);
+}
+
+.kr-page-header .kr-count {
+  margin: 0;
+}
+
 .kr-page-header--title-only {
   display: block;
-  margin: 0;
 }
 
 @media (min-width: 48rem) {
   .kr-page-header {
+    justify-content: flex-end;
     margin-block-end: var(--kr-space-6);
+  }
+
+  .kr-page-header > :first-child:not(.kr-btn) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .kr-page-header:not(:has(> :nth-child(2))),
+  .kr-page-header--title-only {
+    display: block;
+    margin: 0;
   }
 }
 
