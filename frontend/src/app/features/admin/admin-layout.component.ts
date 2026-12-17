@@ -29,16 +29,9 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
   styles: [
     `
       :host { display: block; min-width: 0; max-width: 100%; }
-      .head { display: flex; align-items: center; gap: var(--kr-space-3); margin-block-end: var(--kr-space-4); }
+      /* El título y la etiqueta Admin/Super Admin se ocultan visualmente en todas las resoluciones (siguen para lectores de pantalla): las pestañas son la cabecera funcional. */
+      .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
       h1 { margin: 0; }
-      /* Móvil: el título repite la sección; se oculta visualmente (sigue para lectores de pantalla) sin dejar hueco. */
-      @media (max-width: 47.99rem) {
-        .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
-      }
-      @media (min-width: 48rem) {
-        .head { margin-block-end: var(--kr-space-5); }
-        .head h1 { padding-inline-start: var(--kr-space-3); font-weight: 700; letter-spacing: -0.02em; color: var(--brand-primary, #1e3a8a); border-inline-start: 4px solid var(--kr-orange-500); }
-      }
       .role { display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; margin-inline-start: auto; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 600; color: var(--kr-blue-700); background: var(--kr-blue-100); border-radius: var(--kr-radius-full); }
       .role--super { color: #fff; background: var(--kr-orange-600); }
       /* Control segmentado: en móvil, si no caben, se desliza en horizontal sin barra de scroll visible. */

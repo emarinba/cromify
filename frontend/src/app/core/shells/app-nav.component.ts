@@ -78,6 +78,9 @@ interface NavItem {
           </li>
         }
       </ul>
+      <div class="foot">
+        <span class="role" [class.role--super]="auth.isSuperAdmin()" [class.role--admin]="auth.isAdmin() && !auth.isSuperAdmin()">{{ auth.isSuperAdmin() ? 'Super Admin' : auth.isAdmin() ? 'Admin' : 'Coleccionista' }}</span>
+      </div>
     </nav>
   `,
   styles: [
@@ -163,6 +166,11 @@ interface NavItem {
       }
 
       li.space {
+        display: none;
+      }
+
+      /* El pie (rol) solo existe en escritorio. */
+      .foot {
         display: none;
       }
 
@@ -554,6 +562,85 @@ interface NavItem {
         }
       }
 
+      /* Pie del menú: rol del usuario, abajo del todo (carril y menú lateral). */
+      @media (min-width: 48rem) {
+        nav {
+          display: flex;
+          flex-direction: column;
+        }
+
+        ul {
+          gap: var(--kr-space-2);
+        }
+
+        .foot {
+          display: flex;
+          justify-content: center;
+          margin-block-start: auto;
+          padding: var(--kr-space-4) var(--kr-space-2) var(--kr-space-2);
+          border-block-start: 1px solid var(--kr-line);
+        }
+
+        .role {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          max-width: 100%;
+          padding: 0.25rem 0.625rem;
+          font-size: 0.6875rem;
+          font-weight: 600;
+          line-height: 1.15;
+          text-align: center;
+          color: var(--kr-muted);
+          background: var(--kr-surface);
+          border: 1px solid var(--kr-line);
+          border-radius: var(--kr-radius-full);
+        }
+
+        .role--admin {
+          color: var(--kr-blue-700);
+          background: var(--kr-blue-100);
+          border-color: transparent;
+        }
+
+        .role--super {
+          color: #fff;
+          background: var(--kr-orange-600);
+          border-color: transparent;
+        }
+
+        li a:hover:not(.active) {
+          background: rgba(30, 58, 138, 0.08);
+        }
+
+        li a.active {
+          background: rgba(30, 58, 138, 0.1);
+        }
+      }
+
+      @media (min-width: 75rem) {
+        .foot {
+          justify-content: flex-start;
+          padding-inline: var(--kr-space-4);
+        }
+
+        li a.active {
+          box-shadow: inset 3px 0 0 var(--kr-orange-500);
+        }
+      }
+
+      @media (min-width: 48rem) and (max-height: 42rem) {
+        ul {
+          gap: var(--kr-space-1);
+        }
+      }
+
+      @media (min-width: 48rem) and (max-height: 36rem) {
+        .foot {
+          display: none;
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         li a {
           transition: none;
@@ -563,7 +650,7 @@ interface NavItem {
   ]
 })
 export class AppNavComponent {
-  private readonly auth = inject(AuthSessionService);
+  protected readonly auth = inject(AuthSessionService);
   private readonly platformId = inject(PLATFORM_ID);
   /** Oculta cabecera y pastilla móviles al bajar y las muestra al subir (solo afecta a < 768 px por CSS). */
   protected readonly hidden = signal(false);

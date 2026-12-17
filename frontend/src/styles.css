@@ -209,49 +209,35 @@ a {
 }
 
 /*
- * Cabecera de página.
- * Móvil: el título repite el nombre de la sección (ya marcada en el menú), así que se oculta visualmente (se mantiene
- * para lectores de pantalla: `aria-labelledby` y el h1 siguen existiendo) y solo queda la acción importante, a la derecha.
- * `--title-only` (sin acción): la cabecera entera desaparece sin dejar hueco.
+ * Cabecera de página (en todas las resoluciones).
+ * El título («Mis colecciones», «Catálogo»…) y el contador se ocultan visualmente porque el menú ya indica dónde estás;
+ * siguen en el DOM para lectores de pantalla y `aria-labelledby`. Solo queda visible lo funcional (botón de acción,
+ * buscador). Sin elementos funcionales (o con `--title-only`) la cabecera no ocupa espacio.
  */
-@media (max-width: 47.99rem) {
-  .kr-page-header {
-    justify-content: flex-end;
-    margin-block-end: var(--kr-space-3);
-  }
-
-  .kr-page-header > :first-child:not(.kr-btn) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    white-space: nowrap;
-    clip-path: inset(50%);
-  }
-
-  .kr-page-header--title-only {
-    display: block;
-    margin: 0;
-  }
+.kr-page-header {
+  align-items: center;
+  justify-content: flex-end;
+  margin-block-end: var(--kr-space-4);
 }
 
-/* Escritorio: título en azul marino de marca con barrita naranja (mismo acento que las tarjetas de /perfil). */
+.kr-page-header > :first-child:not(.kr-btn) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.kr-page-header:not(:has(> :nth-child(2))),
+.kr-page-header--title-only {
+  display: block;
+  margin: 0;
+}
+
 @media (min-width: 48rem) {
   .kr-page-header {
-    align-items: center;
     margin-block-end: var(--kr-space-6);
-  }
-
-  .kr-page-header > :first-child:not(.kr-btn) {
-    min-width: 0;
-    padding-inline-start: var(--kr-space-3);
-    border-inline-start: 4px solid var(--kr-orange-500);
-  }
-
-  .kr-page-header h1 {
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--brand-primary, #1e3a8a);
   }
 }
 
