@@ -102,9 +102,9 @@ import { SharedCollectionService } from './shared-collection.service';
       .copy--done { color: var(--kr-green-700, #0f6b3a); background: var(--kr-green-100, #e3f6ec); border-color: var(--kr-green-700, #0f6b3a); }
       .copied { min-height: 1.25rem; margin: var(--kr-space-1, 0.25rem) 0 0; font-size: 0.8125rem; font-weight: 600; color: var(--kr-green-700, #0f6b3a); }
 
-      /* Acción principal: acento naranja de la marca con texto oscuro (contraste ≥ 6:1). */
-      .share-main { display: flex; align-items: center; justify-content: center; gap: var(--kr-space-3, 0.75rem); box-sizing: border-box; width: 100%; min-height: 4rem; padding: var(--kr-space-3, 0.75rem) var(--kr-space-4, 1rem); font: inherit; color: #0f1b33; text-align: start; text-decoration: none; cursor: pointer; background: var(--brand-accent, #f97316); border: 0; border-radius: var(--kr-radius-lg, 1rem); box-shadow: 0 2px 0 rgba(15, 27, 51, 0.18); }
-      .share-main:hover:not([disabled]) { background: #fb8a3c; }
+      /* Acción principal: verde de la marca (--brand-success, mismo verde que «¡Copiado!») con texto oscuro (contraste ≈ 7:1). */
+      .share-main { display: flex; align-items: center; justify-content: center; gap: var(--kr-space-3, 0.75rem); box-sizing: border-box; width: 100%; min-height: 4rem; padding: var(--kr-space-3, 0.75rem) var(--kr-space-4, 1rem); font: inherit; color: #0f1b33; text-align: start; text-decoration: none; cursor: pointer; background: var(--brand-success, #10b981); border: 0; border-radius: var(--kr-radius-lg, 1rem); box-shadow: 0 2px 0 rgba(15, 27, 51, 0.18); }
+      .share-main:hover:not([disabled]) { background: #34d399; }
       .share-main:focus-visible, .copy:focus-visible, .ghost:focus-visible, .close:focus-visible { outline: 3px solid var(--kr-blue-600, #2f5fd0); outline-offset: 2px; }
       .share-main svg { flex: none; }
       .share-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.125rem; }
