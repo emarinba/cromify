@@ -135,13 +135,13 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         --obtained: #f97316;
         --qty: #1d4ed8;
         --strip: 1.625rem;
-        --slot-w: 7.5rem;
-        --slot-h: 2.5rem;
-        --slot-gap: 0.375rem;
-        --step-w: 2.125rem;
-        --fs-slot: 0.9375rem;
-        --fs-qty: 1.125rem;
-        --fs-step: 1.375rem;
+        --slot-w: 6.5rem;
+        --slot-h: 2rem;
+        --slot-gap: 0.3125rem;
+        --step-w: 1.75rem;
+        --fs-slot: 0.8125rem;
+        --fs-qty: 0.9375rem;
+        --fs-step: 1.25rem;
         position: relative;
         display: block;
         box-sizing: border-box;
@@ -420,7 +420,7 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
       }
 
       .swap {
-        padding: 0 0.5rem;
+        padding: 0 0.375rem;
         font: inherit;
         font-size: var(--fs-slot);
         font-weight: 700;
@@ -453,10 +453,14 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         border-radius: 0.625rem;
       }
 
+      /* El número solo muestra la cantidad: fondo blanco plano con borde sutil, sin aspecto de botón. */
       .qty output {
         display: flex;
         align-items: center;
         justify-content: center;
+        color: #202124;
+        background: #fff;
+        border-inline: 1px solid rgba(29, 78, 216, 0.35);
         font-size: var(--fs-qty);
         font-weight: 800;
         line-height: 1;
@@ -471,12 +475,12 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         color: #fff;
         cursor: pointer;
         touch-action: manipulation;
-        background: transparent;
+        background: rgba(255, 255, 255, 0.14);
         border: 0;
       }
 
       .step:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.3);
       }
 
       .step:disabled {
@@ -489,12 +493,12 @@ type CardState = 'missing' | 'owned' | 'obtained' | 'catalog';
         :host(:not([data-compact])) {
           --strip: 1.5rem;
           --slot-w: calc(100% - 3.75rem);
-          --slot-h: 2.5rem;
+          --slot-h: 2rem;
           --slot-gap: 0.3125rem;
-          --step-w: 1.75rem;
-          --fs-slot: 0.875rem;
-          --fs-qty: 1rem;
-          --fs-step: 1.375rem;
+          --step-w: 1.625rem;
+          --fs-slot: 0.75rem;
+          --fs-qty: 0.875rem;
+          --fs-step: 1.125rem;
           border-radius: 0.625rem;
         }
 
