@@ -60,101 +60,119 @@ interface AlbumGroup {
               <h4>{{ group.title }}</h4>
             }
             @for (view of group.active; track view.trade.id) {
-              <article class="trade" [style.--trade]="view.trade.color">
+              <article class="trade" [style.--trade]="view.trade.color" [class.is-open]="isOpen(view.trade.id)">
                 <header class="band">
-                  <h5>
-                    <span class="dot" aria-hidden="true"></span>
-                    <span class="tname">{{ view.trade.name }}</span>
-                  </h5>
-                  <p class="count">
-                    <strong>{{ view.pending.length }}</strong>
-                    {{ view.pending.length === 1 ? 'cromo' : 'cromos' }} por recibir@if (view.received.length > 0) {
-                      · {{ view.received.length }} {{ view.received.length === 1 ? 'recibido' : 'recibidos' }}
-                    }
-                  </p>
-                </header>
-                <div class="actions">
-                  @if (view.pending.length > 1) {
-                    <button type="button" class="primary" (click)="receiveAll(view.trade)">
-                      Todo recibido (pasar a Lo tengo)
-                    </button>
-                  }
-                  <button type="button" (click)="startEdit(view.trade)" [attr.aria-expanded]="editingId() === view.trade.id">
-                    Editar
-                  </button>
                   <button
                     type="button"
-                    class="remove"
-                    (click)="cancel(view.trade)"
-                    [attr.aria-label]="'Cancelar el cambio con ' + view.trade.name + ' y liberar sus cromos'"
+                    class="toggle"
+                    [attr.aria-expanded]="isOpen(view.trade.id)"
+                    [attr.aria-controls]="'trade-body-' + view.trade.id"
+                    (click)="toggleOpen(view.trade.id)"
                   >
-                    {{ view.total === 0 ? 'Eliminar cambio' : 'Cancelar cambio' }}
-                  </button>
-                </div>
-                @if (editingId() === view.trade.id) {
-                  <div class="edit">
-                    <label>
-                      <span class="kr-visually-hidden">Nombre del cambio</span>
-                      <input
-                        type="text"
-                        maxlength="40"
-                        [value]="editName()"
-                        (input)="editName.set($any($event.target).value)"
-                      />
-                    </label>
-                    <div class="swatches" role="radiogroup" aria-label="Color del cambio">
-                      @for (color of colors; track color) {
-                        <button
-                          type="button"
-                          role="radio"
-                          class="swatch"
-                          [style.background]="color"
-                          [attr.aria-checked]="editColor() === color"
-                          [attr.aria-label]="'Color ' + color"
-                          (click)="editColor.set(color)"
-                        ></button>
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="tname">{{ view.trade.name }}</span>
+                    <span class="count">
+                      <strong>{{ view.pending.length }}</strong>
+                      {{ view.pending.length === 1 ? 'cromo' : 'cromos' }}@if (view.received.length > 0) {
+                        · {{ view.received.length }} {{ view.received.length === 1 ? 'recibido' : 'recibidos' }}
                       }
-                    </div>
-                    <button type="button" class="primary" (click)="saveEdit(view.trade)">Guardar</button>
-                    <button type="button" (click)="editingId.set(null)">Cancelar</button>
-                  </div>
-                }
-                @if (view.total === 0) {
-                  <p class="empty">Todavía no hay cromos en este cambio.</p>
-                }
-                <ul>
-                  @for (item of view.pending; track item.id) {
-                    <li>
-                      <span class="what">
-                        <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
-                      </span>
-                      <span class="status">Conseguido</span>
-                      <button
-                        type="button"
-                        (click)="receive(view.trade.id, item.id)"
-                        [attr.aria-label]="'Marcar como recibido ' + item.sticker?.title + ' de ' + view.trade.name"
-                      >
-                        Recibido <small>(pasar a Lo tengo)</small>
+                    </span>
+                    <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                  @if (view.pending.length > 0) {
+                    <button
+                      type="button"
+                      class="recv"
+                      (click)="receiveAll(view.trade)"
+                      [attr.aria-label]="'Marcar recibido el cambio ' + view.trade.name"
+                    >
+                      Marcar recibido
+                    </button>
+                  }
+                </header>
+                @if (isOpen(view.trade.id)) {
+                  <div class="body" [id]="'trade-body-' + view.trade.id">
+                    <div class="actions">
+                      <button type="button" (click)="startEdit(view.trade)" [attr.aria-expanded]="editingId() === view.trade.id">
+                        Editar
                       </button>
                       <button
                         type="button"
                         class="remove"
-                        (click)="remove(view.trade.id, item.id)"
-                        [attr.aria-label]="'Quitar de este cambio ' + item.sticker?.title + ' (' + view.trade.name + ')'"
+                        (click)="cancel(view.trade)"
+                        [attr.aria-label]="'Cancelar el cambio con ' + view.trade.name + ' y liberar sus cromos'"
                       >
-                        Quitar del cambio
+                        {{ view.total === 0 ? 'Eliminar cambio' : 'Cancelar cambio' }}
                       </button>
-                    </li>
-                  }
-                  @for (item of view.received; track item.id) {
-                    <li class="done">
-                      <span class="what">
-                        <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
-                      </span>
-                      <span class="status">✓ Recibido</span>
-                    </li>
-                  }
-                </ul>
+                    </div>
+                    @if (editingId() === view.trade.id) {
+                      <div class="edit">
+                        <label>
+                          <span class="kr-visually-hidden">Nombre del cambio</span>
+                          <input
+                            type="text"
+                            maxlength="40"
+                            [value]="editName()"
+                            (input)="editName.set($any($event.target).value)"
+                          />
+                        </label>
+                        <div class="swatches" role="radiogroup" aria-label="Color del cambio">
+                          @for (color of colors; track color) {
+                            <button
+                              type="button"
+                              role="radio"
+                              class="swatch"
+                              [style.background]="color"
+                              [attr.aria-checked]="editColor() === color"
+                              [attr.aria-label]="'Color ' + color"
+                              (click)="editColor.set(color)"
+                            ></button>
+                          }
+                        </div>
+                        <button type="button" class="primary" (click)="saveEdit(view.trade)">Guardar</button>
+                        <button type="button" (click)="editingId.set(null)">Cancelar</button>
+                      </div>
+                    }
+                    @if (view.total === 0) {
+                      <p class="empty">Todavía no hay cromos en este cambio.</p>
+                    }
+                    <ul>
+                      @for (item of view.pending; track item.id) {
+                        <li>
+                          <span class="what">
+                            <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
+                          </span>
+                          <button
+                            type="button"
+                            class="ico ico--ok"
+                            title="Lo tengo"
+                            (click)="receive(view.trade.id, item.id)"
+                            [attr.aria-label]="'Marcar como recibido ' + item.sticker?.title + ' de ' + view.trade.name"
+                          >
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="ico ico--no"
+                            title="Quitar cambio"
+                            (click)="remove(view.trade.id, item.id)"
+                            [attr.aria-label]="'Quitar cambio de ' + item.sticker?.title + ' (' + view.trade.name + ')'"
+                          >
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                          </button>
+                        </li>
+                      }
+                      @for (item of view.received; track item.id) {
+                        <li class="done">
+                          <span class="what">
+                            <strong>{{ item.sticker?.visibleCode ?? '–' }}</strong> {{ item.sticker?.title }}
+                          </span>
+                          <span class="status">✓ Recibido</span>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
               </article>
             }
             @if (group.done.length > 0) {
@@ -280,41 +298,134 @@ interface AlbumGroup {
       }
 
       .trade {
-        margin-block: 0.75rem;
-        padding: 0.75rem;
-        border: 1px solid #bdc1c6;
-        border-inline-start: 8px solid var(--trade);
+        margin-block: 0.5rem;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid #dfe3ea;
+        border-inline-start: 5px solid var(--trade);
+        border-radius: 0.75rem;
+        box-shadow: 0 1px 2px rgba(15, 27, 51, 0.06);
+      }
+
+      /* Cabecera compacta: alternar plegado (nombre, nº de cromos y chevron) y acción de recibir el cambio entero. */
+      .band {
+        display: flex;
+        gap: 0.25rem;
+        align-items: center;
+        padding-inline-end: 0.5rem;
+        background: #fff7ed;
+        background: color-mix(in srgb, var(--trade) 10%, #fff);
+      }
+
+      .trade.is-open .band {
+        border-block-end: 1px solid #dfe3ea;
+      }
+
+      .toggle {
+        display: flex;
+        flex: 1;
+        gap: 0.5rem;
+        align-items: center;
+        min-width: 0;
+        min-height: 3rem;
+        padding: 0 0.5rem 0 0.75rem;
+        text-align: start;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+      }
+
+      .toggle .tname {
+        flex: 0 1 auto;
+        min-width: 0;
+        font-size: 1rem;
+        font-weight: 700;
+      }
+
+      .toggle .count {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        font-size: 0.8125rem;
+        color: #3c4043;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chev {
+        flex: none;
+        margin-inline-start: auto;
+        color: #5f6368;
+        transition: transform 150ms ease;
+      }
+
+      .toggle[aria-expanded='true'] .chev {
+        transform: rotate(180deg);
+      }
+
+      .recv {
+        flex: none;
+        min-height: 2.25rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        color: #fff;
+        background: #16a34a;
+        border-color: #16a34a;
+      }
+
+      .recv:hover {
+        background: #15803d;
+      }
+
+      .body {
+        padding: 0.5rem 0.75rem 0.75rem;
+      }
+
+      .toggle:focus-visible,
+      .recv:focus-visible,
+      .ico:focus-visible {
+        outline: 3px solid #1d4fd7;
+        outline-offset: -3px;
+      }
+
+      .ico {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 2.25rem;
+        min-width: 2.25rem;
+        height: 2.25rem;
+        min-height: 2.25rem;
+        padding: 0;
         border-radius: 0.5rem;
       }
 
-      /* Banda de cabecera: tinte del color elegido para el cambio, con su punto y nombre. */
-      .band {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.25rem 0.75rem;
-        margin: -0.75rem -0.75rem 0.5rem;
-        padding: 0.625rem 0.75rem;
-        background: #fff7ed;
-        background: color-mix(in srgb, var(--trade) 14%, #fff);
-        border-block-end: 2px solid var(--trade);
-        border-start-end-radius: 0.375rem;
+      .ico--ok {
+        color: #fff;
+        background: #16a34a;
+        border-color: #16a34a;
       }
 
-      .trade h5 {
-        display: flex;
-        flex: 1 1 8rem;
-        gap: 0.375rem;
-        align-items: center;
-        min-width: 0;
-        margin: 0;
-        font-size: 1.0625rem;
+      .ico--ok:hover {
+        background: #15803d;
       }
 
-      .tname {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+      .ico--no {
+        color: #b91c1c;
+        background: #fef2f2;
+        border-color: #ef4444;
+      }
+
+      .ico--no:hover {
+        background: #fee2e2;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .chev {
+          transition: none;
+        }
       }
 
       .edit {
@@ -358,9 +469,15 @@ interface AlbumGroup {
         gap: 0.5rem;
       }
 
-      .trade li button small {
-        font-size: 0.75rem;
-        font-weight: 400;
+      .actions button {
+        min-height: 2.25rem;
+        padding: 0 0.875rem;
+        font-size: 0.875rem;
+      }
+
+      .actions .remove {
+        color: #b91c1c;
+        border-color: #fca5a5;
       }
 
       .dot {
@@ -371,11 +488,6 @@ interface AlbumGroup {
         margin-inline-end: 0.25rem;
         background: var(--trade);
         border-radius: 50%;
-      }
-
-      .count {
-        margin: 0;
-        color: #3c4043;
       }
 
       .part {
@@ -395,15 +507,19 @@ interface AlbumGroup {
 
       .trade li {
         display: flex;
-        flex-wrap: wrap;
+        gap: 0.5rem;
         align-items: center;
-        gap: 0.25rem 0.75rem;
-        padding-block: 0.25rem;
-        border-block-start: 1px solid #e8eaed;
+        padding-block: 0.375rem;
+        border-block-start: 1px solid #eef0f4;
+      }
+
+      .trade li:first-child {
+        border-block-start: 0;
       }
 
       .what {
-        flex: 1 1 8rem;
+        flex: 1 1 auto;
+        min-width: 0;
         overflow-wrap: anywhere;
       }
 
@@ -459,6 +575,20 @@ export class TradesComponent {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly opener = signal<HTMLElement | null>(null);
   protected readonly message = signal<string | null>(null);
+  /** Cambios desplegados: todos empiezan plegados. */
+  private readonly openIds = signal<ReadonlySet<string>>(new Set());
+
+  protected isOpen(id: string): boolean {
+    return this.openIds().has(id);
+  }
+
+  protected toggleOpen(id: string): void {
+    this.openIds.update((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
 
   private readonly scoped = computed(() => {
     const id = this.albumId();
