@@ -7,7 +7,8 @@ import {
   effect,
   inject,
   signal,
-  untracked
+  untracked,
+  viewChild
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -27,6 +28,7 @@ import {
 } from './stickers';
 import { BulkPrevious, CollectionStore, StickerPending, TRADE_COLORS } from './collection-store';
 import { ToastService } from '../../shared/toast/toast.service';
+import { TradesComponent } from './trades.component';
 import { FavoritesStore } from './favorites-store';
 import { getAlbumPages } from './album-pages';
 import { AlbumBookComponent } from './album-book.component';
@@ -94,7 +96,8 @@ interface SectionNode {
     AlbumBookComponent,
     StickerFaceComponent,
     ListExportModalComponent,
-    ShareLinkModalComponent
+    ShareLinkModalComponent,
+    TradesComponent
   ],
   template: `
     <section aria-labelledby="collection-heading">
@@ -114,6 +117,12 @@ interface SectionNode {
                 <p class="subtitle">{{ caption() }}</p>
                 @if (currentAlbum.description) {
                   <p class="subtitle desc">{{ currentAlbum.description }}</p>
+                }
+                @if (isEditable() && obtainedCount() > 0) {
+                  <button type="button" class="pending-pill" (click)="openTrades()">
+                    <span class="pending-dot" aria-hidden="true"></span>
+                    {{ obtainedCount() === 1 ? '1 cambio pendiente' : obtainedCount() + ' cambios pendientes' }}
+                  </button>
                 }
               </div>
               <div class="menu-wrap">
@@ -139,6 +148,9 @@ interface SectionNode {
                       </button>
                       <button type="button" role="menuitem" (click)="openQuick('trade')">
                         Marcar cambios
+                      </button>
+                      <button type="button" role="menuitem" (click)="openTrades()">
+                        Ver cambios{{ obtainedCount() > 0 ? ' (' + obtainedCount() + ')' : '' }}
                       </button>
                       <hr class="menu-sep" />
                       @if (confirmClear()) {
@@ -551,6 +563,10 @@ interface SectionNode {
           </ng-template>
         }
 
+        @if (isEditable()) {
+          <app-trades [albumId]="currentAlbum.id" label="Cambios de este álbum" [showTrigger]="false" />
+        }
+
         @if (shareOpen() && isEditable()) {
           <app-share-link-modal [albumId]="currentAlbum.id" [albumTitle]="currentAlbum.title" (closed)="shareOpen.set(false)" />
         }
@@ -820,6 +836,35 @@ interface SectionNode {
           padding: 0;
           width: 2.5rem;
         }
+      }
+
+      .pending-pill {
+        display: inline-flex;
+        gap: 0.375rem;
+        align-items: center;
+        min-height: 2rem;
+        margin-block-start: 0.5rem;
+        padding: 0 0.75rem;
+        font: inherit;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        color: #9a3412;
+        cursor: pointer;
+        touch-action: manipulation;
+        background: #ffedd5;
+        border: 1.5px solid #f97316;
+        border-radius: 999px;
+      }
+
+      .pending-pill:hover {
+        background: #fed7aa;
+      }
+
+      .pending-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        background: #f97316;
+        border-radius: 50%;
       }
 
       .menu-sep {
@@ -1970,6 +2015,14 @@ export class CollectionComponent {
     this.confirmClear.set(false);
   }
 
+  private readonly trades = viewChild(TradesComponent);
+
+  /** Abre el panel de cambios filtrado por este álbum. */
+  protected openTrades(): void {
+    this.closeMenus();
+    this.trades()?.show();
+  }
+
   protected toggleMenu(): void {
     const open = !this.menuOpen();
     this.closeMenus();
@@ -2228,7 +2281,8 @@ export class CollectionComponent {
   /** Abiertas al inicio: primer nivel y, si la URL trae ?section=, el camino hasta esa sección. */
   private initialExpanded(): ReadonlySet<string> {
     const content = this.content();
-    const open = new Set(childSections(content, null).map((section) => section.id));
+    // Todas las secciones plegadas al abrir el álbum; solo se despliega el camino de ?section= si viene en la URL.
+    const open = new Set<string>();
     const requested = this.route.snapshot.queryParamMap.get('section');
     if (requested !== null) for (const node of sectionPath(content, requested)) open.add(node.id);
     return open;

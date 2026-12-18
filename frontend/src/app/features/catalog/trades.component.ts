@@ -30,11 +30,14 @@ interface AlbumGroup {
 @Component({
   selector: 'app-trades',
   standalone: true,
+  host: { '[style.display]': "showTrigger() ? 'inline-block' : 'contents'" },
   template: `
-    <button type="button" class="open" (click)="show()">
-      {{ label() }}
-      <span class="badge" [attr.title]="badgeText()" [attr.aria-label]="badgeText()">{{ pendingTotal() }}</span>
-    </button>
+    @if (showTrigger()) {
+      <button type="button" class="open" (click)="show()">
+        {{ label() }}
+        <span class="badge" [attr.title]="badgeText()" [attr.aria-label]="badgeText()">{{ pendingTotal() }}</span>
+      </button>
+    }
 
     <dialog #dialog class="panel" [attr.aria-labelledby]="headingId" (click)="backdrop($event)">
       <div class="inner">
@@ -48,7 +51,7 @@ interface AlbumGroup {
         }
 
         @if (groups().length === 0) {
-          <p class="empty">No hay cambios en marcha.</p>
+          <p class="empty">{{ albumId() ? 'Sin cambios pendientes en este álbum.' : 'No hay cambios en marcha.' }}</p>
         }
 
         @for (group of groups(); track group.albumId) {
@@ -220,6 +223,17 @@ interface AlbumGroup {
 
       .panel::backdrop {
         background: rgba(0, 0, 0, 0.5);
+      }
+
+      /* Móvil: bottom sheet pegado al borde inferior y a los laterales. */
+      @media (max-width: 47.99rem) {
+        .panel {
+          width: 100%;
+          max-width: 100%;
+          max-height: 90dvh;
+          margin: auto 0 0;
+          border-radius: 1.5rem 1.5rem 0 0;
+        }
       }
 
       .head {
@@ -437,6 +451,8 @@ export class TradesComponent {
   /** Si se indica, solo se muestran los intercambios de ese álbum. */
   readonly albumId = input<string | null>(null);
   readonly label = input('Cambios en marcha');
+  /** `false` para abrirlo solo desde fuera con `show()` (p. ej. desde un menú). */
+  readonly showTrigger = input(true);
 
   private static counter = 0;
   protected readonly headingId = `trades-heading-${TradesComponent.counter++}`;
