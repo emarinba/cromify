@@ -50,6 +50,7 @@ interface AlbumGroup {
           <p class="message" role="status">{{ current }}</p>
         }
 
+        <div class="list">
         @if (groups().length === 0) {
           <p class="empty">{{ albumId() ? 'Sin cambios pendientes en este álbum.' : 'No hay cambios en marcha.' }}</p>
         }
@@ -188,6 +189,7 @@ interface AlbumGroup {
             }
           </section>
         }
+        </div>
       </div>
     </dialog>
   `,
@@ -236,7 +238,32 @@ interface AlbumGroup {
       }
 
       .inner {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
         padding: 1rem;
+      }
+
+      /* Tamaño fijo: cabecera arriba, y la lista de cambios ocupa el resto con scroll interno. */
+      .panel[open] {
+        display: flex;
+        flex-direction: column;
+        height: min(36rem, 80vh);
+        overflow: hidden;
+      }
+
+      .head,
+      .message {
+        flex-shrink: 0;
+      }
+
+      .list {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
       }
 
       .panel::backdrop {
@@ -245,10 +272,12 @@ interface AlbumGroup {
 
       /* Móvil: bottom sheet pegado al borde inferior y a los laterales. */
       @media (max-width: 47.99rem) {
-        .panel {
+        .panel,
+        .panel[open] {
           width: 100%;
           max-width: 100%;
-          max-height: 90dvh;
+          height: 80dvh;
+          max-height: 85dvh;
           margin: auto 0 0;
           border-radius: 1.5rem 1.5rem 0 0;
         }
@@ -330,9 +359,14 @@ interface AlbumGroup {
         min-height: 3rem;
         padding: 0 0.5rem 0 0.75rem;
         text-align: start;
+        cursor: pointer;
         background: transparent;
         border: 0;
         border-radius: 0;
+      }
+
+      .toggle:hover {
+        background: rgba(15, 27, 51, 0.06);
       }
 
       .toggle .tname {
@@ -354,9 +388,19 @@ interface AlbumGroup {
 
       .chev {
         flex: none;
+        box-sizing: content-box;
         margin-inline-start: auto;
-        color: #5f6368;
-        transition: transform 150ms ease;
+        padding: 0.25rem;
+        color: #1d4fd7;
+        background: #fff;
+        border: 1px solid #cfd5df;
+        border-radius: 50%;
+        transition: transform 150ms ease, background-color 150ms ease;
+      }
+
+      .toggle:hover .chev {
+        background: #e7eefd;
+        border-color: #1d4fd7;
       }
 
       .toggle[aria-expanded='true'] .chev {
